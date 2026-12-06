@@ -4,6 +4,11 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-06 (steward)
+
+- reconciled at `8347f47`: `NOW.md` re-stamped. The only product commit since `76bdca6` is the daily citability line (2026-12-05, 9/10, reading 48 with band 43 to 53); `trial_trends` slipped to 20 of 30 days (clears 2026-12-19), the earliest streak start stays 2026-12-31 (inferred from the log, not re-run).
+- checked, left to a session: audit finding `north_star_check` (check dated 2026-11-20, limit 7 days). Only a session that re-reads the North Star against its work may re-date it; the recalibration line is carried forward unchanged.
+
 ## 2026-12-05 (steward)
 
 - reconciled at `76bdca6`: `NOW.md` re-stamped. The only product commit since `a81f023` is the daily citability line (2026-12-04, 9/10, reading 48 with band 43 to 52; `serpapi_linkedin` slipped to 12 of 30, so the earliest streak start moves to 2026-12-31 and 30 days lands 2027-01-29, inferred). The five stale stamps in the digest were not re-read.
