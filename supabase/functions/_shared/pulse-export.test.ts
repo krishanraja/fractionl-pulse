@@ -61,6 +61,10 @@ const cov = (o: Partial<Parameters<typeof coverageFor>[0]>) => coverageFor({
 
 test('coverage tells the five failure states apart', () => {
   assert.equal(cov({}).state, 'delivered');
+  // A reading older than the revision log was never exported, whatever the checkpoint says.
+  const pre = cov({ lastRevisionId: null, checkpoint: 0, pendingRevisions: 0 });
+  assert.equal(pre.state, 'not_exported');
+  assert.match(pre.reason, /predates the revision log/);
   assert.equal(cov({ lastObserved: null, firstObserved: null, lastRevisionId: null }).state, 'no_evidence');
   assert.equal(cov({ lastObserved: '2026-12-01' }).state, 'too_stale');
   assert.equal(cov({ lastObserved: '2026-12-07', health: { status: 'failed', last_checked: '2026-12-08T06:02:00Z', last_success: '2026-12-07T06:01:00Z' } }).state, 'not_collected');
