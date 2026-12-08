@@ -1,0 +1,70 @@
+# Daily export of Pulse's numeric signals to Control Center's trend store.
+#
+# Pulse pipeline repair plan of 2026-12-08, section E. Krish's fleet rule:
+# scheduled jobs run from GitHub Actions only, never a claude.ai routine.
+#
+# What it sends: counts, ratios and index readings only (scripts/trend-export-lib.mjs
+# lists every series). This repository is public, so its logs are public, and
+# Control Center refuses text from a public caller anyway. It never sends
+# document text, topic labels or questions.
+#
+# 10:20 UTC: after the 06:00 ingest, the 08:00 backstop and the 09:15
+# publication check, and on Mondays after the 06:50 Content Radar harvest.
+#
+# Needs the repository secret PULSE_TREND_TOKEN (a Control Center fleet bearer
+# for caller "pulse"). Until it exists, and until Control Center registers the
+# caller, the job runs as a dry run: it prints what it would send and passes.
+# With the token, it fails whenever any batch is not accepted by the reply
+# body's own counts (refused, partly refused, unverified or uncertain).
+name: Trend export to Control Center
+
+on:
+  schedule:
+    - cron: '20 10 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print what would be sent and send nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trend-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Unit tests for the export and its receipts
+        run: node --test scripts/trend-export-lib.test.mjs
+
+      - name: Export
+        env:
+          PULSE_TREND_TOKEN: ${{ secrets.PULSE_TREND_TOKEN }}
+          PULSE_TREND_URL: ${{ vars.PULSE_TREND_URL }}
+          RECEIPT_PATH: trend-export-receipt.json
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            node scripts/trend-export.mjs --dry-run
+          else
+            node scripts/trend-export.mjs
+          fi
+
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trend-export-receipt
+          path: trend-export-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
