@@ -106,6 +106,7 @@ serve(async (req) => {
       .from('data_source_health')
       .select('source, status')
       .eq('status', 'healthy')
+      .eq('pipeline', 'fwi')
       .in('source', [...tracked]);
 
     const healthyCount = healthData?.length || 0;

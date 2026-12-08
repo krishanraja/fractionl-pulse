@@ -62,7 +62,7 @@ export async function writePromotedHealth(supabase: SupabaseClient, owned: strin
   // Healthy and failed upsert separately so a failure keeps the prior last_success.
   for (const batch of [rows.filter((r) => r.status === 'healthy'), rows.filter((r) => r.status !== 'healthy')]) {
     if (!batch.length) continue;
-    const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'source' });
+    const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'pipeline,source' });
     if (error) console.warn('[Health] promoted-source health write failed:', error.message);
   }
 }

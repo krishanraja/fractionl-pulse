@@ -42,6 +42,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { buildReceipt, sourceState } from './receipt-lib.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -49,6 +50,8 @@ const BASELINE_PATH = join(ROOT, 'docs', 'audit-baseline.json');
 
 const JSON_MODE = process.argv.includes('--json');
 const UPDATE_BASELINE = process.argv.includes('--update-baseline');
+// --receipt <path> (or RECEIPT_PATH): also write the machine-readable receipt (scripts/receipt-lib.mjs).
+const RECEIPT_PATH = (() => { const i = process.argv.indexOf('--receipt'); return i > -1 ? process.argv[i + 1] : process.env.RECEIPT_PATH || ''; })();
 const TODAY = process.env.AUDIT_TODAY || new Date().toISOString().slice(0, 10);
 
 // Provenance vocabulary, in three buckets. The distinction matters more than it
@@ -257,6 +260,7 @@ async function audit() {
   // --- Ground truth reads -------------------------------------------------
   const since30 = shift(TODAY, -30);
   const since60 = shift(TODAY, -60);
+  let healthScoped = true, healthRead = true;
   const [health, signals, scores] = await Promise.all([
     // Only the FWI source universe. harvest-content-signals writes its own rows
     // into this table for the content radar; reconciling those against the index
@@ -264,7 +268,8 @@ async function audit() {
     // `pipeline` was added in migration 017 with default 'fwi', so a project
     // that has not applied it yet returns 400 and falls back to the full table.
     restAll("data_source_health?select=source,pipeline,status,last_success,last_checked,error_count,metadata&pipeline=eq.fwi&order=source.asc")
-      .catch(() => restAll('data_source_health?select=source,status,last_success,last_checked,error_count,metadata&order=source.asc')),
+      .catch(() => { healthScoped = false; return restAll('data_source_health?select=source,status,last_success,last_checked,error_count,metadata&order=source.asc'); })
+      .catch(() => { healthRead = false; return []; }),
     restAll(`signals?select=source,date,created_at,signal_type,category,normalized_value&date=gte.${since60}&order=date.asc`),
     restAll('fwi_scores?select=date,confidence,overall_score,supply_score,metadata&order=date.asc'),
   ]);
@@ -789,9 +794,23 @@ async function audit() {
       ? 'AMBER'
       : 'GREEN';
 
+  // The receipt: one state per intended input, from the same reads.
+  const lastReadingBy = {};
+  for (const r of signals) if (!lastReadingBy[r.source] || r.date > lastReadingBy[r.source]) lastReadingBy[r.source] = r.date;
+  const healthBy = Object.fromEntries(health.map((h) => [h.source, h]));
+  const receiptSources = intended.map((source) => {
+    const h = !healthRead ? undefined : (healthBy[source] ?? null);
+    return { source, weight: weights[source], last_reading: lastReadingBy[source] ?? null,
+      last_success: h?.last_success ?? null, health_status: h?.status ?? null,
+      ...sourceState({ today: TODAY, source, health: h, lastReading: lastReadingBy[source] ?? null }) };
+  });
+  const receipt = buildReceipt({ kind: 'pipeline-audit', date: TODAY, sources: receiptSources, runUrl: process.env.RUN_URL || null,
+    extra: { verdict, health_scoped_to_fwi: healthScoped, findings: findings.map((f) => ({ severity: f.severity, area: f.area, title: f.title })) } });
+
   return {
     verdict,
     findings,
+    receipt,
     summary: {
       date: TODAY,
       sourcesConfigured: intended.length,
@@ -896,6 +915,7 @@ try {
     process.exit(0);
   }
 
+  if (RECEIPT_PATH && result.receipt) writeFileSync(RECEIPT_PATH, `${JSON.stringify(result.receipt, null, 2)}\n`);
   console.log(JSON_MODE ? JSON.stringify(result, null, 2) : report(result));
   process.exit(result.verdict === 'RED' ? 2 : result.verdict === 'AMBER' ? 1 : 0);
 } catch (err) {

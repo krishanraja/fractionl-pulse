@@ -22,7 +22,7 @@
 // addresses (it refused the sprint container on 2026-10-23).
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { dataForSeoGet, parseGoogleJobs } from '../_shared/dataforseo.ts';
+import { dataForSeoGet, parseGoogleJobs, depthReceipt } from '../_shared/dataforseo.ts';
 import { METHOD_V2_EFFECTIVE, addDays } from '../_shared/fwi-method.ts';
 import { guardPromoted, writePromotedHealth } from '../_shared/promoted.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
@@ -64,7 +64,7 @@ async function googleJobs(date: string): Promise<Row[]> {
     if (!t.id) continue;
     const res = await dataForSeoGet<Record<string, unknown>>(`/serp/google/jobs/task_get/advanced/${encodeURIComponent(t.id)}`, DATAFORSEO);
     const count = parseGoogleJobs(res[0]).length;
-    rows.push(row(date, 'trial_google_jobs', t.category, count, logScale(count, SCALE_FULL.trial_google_jobs), { task_id: t.id, phrase: t.phrase, depth: 100, at_cap: count >= 100 }));
+    rows.push(row(date, 'trial_google_jobs', t.category, count, logScale(count, SCALE_FULL.trial_google_jobs), { task_id: t.id, phrase: t.phrase, query: t.phrase, depth: 100, at_cap: count >= 100, geography: 'US', location_code: 2840, language_code: 'en', ...depthReceipt(100, count) }));
   }
   return rows;
 }

@@ -1,6 +1,6 @@
 // content-api: public, no-auth agent/JSON API for the Content Radar. Mirrors fwi-api.
 //   GET /content-api/radar            -> current week's rising topics + questions + angles (brief_json)
-//   GET /content-api/topics?weeks=4   -> topic history (velocity over weeks)
+//   GET /content-api/topics?weeks=4//   GET /content-api/topics?weeks=4   -> topic history (velocity over weeks)limit=200//   GET /content-api/topics?weeks=4   -> topic history (velocity over weeks)cursor=  -> topic history (velocity over weeks), paged
 //   GET /content-api/brief?format=markdown|json -> the weekly brief
 // Reads only the curated, public-read content_* outputs (never the raw content_signals).
 
@@ -71,16 +71,33 @@ serve(async (req) => {
 
     if (route === 'topics') {
       const weeks = Math.max(1, Math.min(26, Number(url.searchParams.get('weeks')) || 4));
+      const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 200));
       const since = new Date(Date.now() - weeks * 7 * 86400000).toISOString().slice(0, 10);
-      // slug breaks radar_score ties so the order is the same on every read.
-      const { data, error } = await supabase.from('content_topics')
-        .select('week_start, label, slug, taxonomy, radar_score, velocity, novelty, is_breakout, role, summary')
-        .eq('is_seed', false).gte('week_start', since)
-        .order('week_start', { ascending: false }).order('radar_score', { ascending: false }).order('slug', { ascending: true });
+      // Paging: an opaque cursor holds the offset and the newest week the first
+      // page saw. The order is total (slug breaks radar_score ties), and a week
+      // is published in one transaction (publish_content_radar), so a cursor is
+      // exact until a new week lands; then it is refused rather than skipping or
+      // repeating rows.
+      const cursor = readCursor(url.searchParams.get('cursor'));
+      if (cursor === 'invalid') return new Response(JSON.stringify({ error: 'invalid_cursor' }), { status: 400, headers: jsonHeaders });
+      const offset = cursor?.offset ?? 0;
+      const { data, error, count } = await supabase.from('content_topics')
+        .select('week_start, label, slug, taxonomy, radar_score, velocity, novelty, is_breakout, role, summary', { count: 'exact' })
+        .eq('is_seed', false).gte('week_start', cursor?.since ?? since)
+        .order('week_start', { ascending: false }).order('radar_score', { ascending: false }).order('slug', { ascending: true })
+        .range(offset, offset + limit - 1);
       if (error) throw new Error(`content_topics read failed: ${error.message}`);
       const topics = data || [];
-      const latestWeek = topics[0]?.week_start ?? null;
-      return new Response(JSON.stringify({ weeks, since, latest_week: latestWeek, topics }), { headers: jsonHeaders });
+      const latestWeek = cursor?.latest_week ?? topics[0]?.week_start ?? null;
+      if (cursor && topics.length && topics[0].week_start > (cursor.latest_week ?? '')) {
+        return new Response(JSON.stringify({ error: 'cursor_stale', reason: 'a newer week was published after the first page; start again without a cursor' }), { status: 409, headers: jsonHeaders });
+      }
+      const total = count ?? null;
+      const nextOffset = offset + topics.length;
+      const next_cursor = total !== null && nextOffset < total
+        ? writeCursor({ offset: nextOffset, since: cursor?.since ?? since, latest_week: latestWeek })
+        : null;
+      return new Response(JSON.stringify({ weeks, since: cursor?.since ?? since, latest_week: latestWeek, total, limit, next_cursor, topics }), { headers: jsonHeaders });
     }
 
     if (route === 'brief') {
@@ -93,9 +110,22 @@ serve(async (req) => {
       return new Response(md, { headers: { ...cors, 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-Radar-Freshness': f.freshness } });
     }
 
-    return new Response(JSON.stringify({ error: 'Unknown route', routes: ['/content-api/radar', '/content-api/topics?weeks=4', '/content-api/brief?format=markdown|json'] }), { status: 404, headers: jsonHeaders });
+    return new Response(JSON.stringify({ error: 'Unknown route', routes: ['/content-api/radar', '/content-api/topics?weeks=4&limit=200&cursor=', '/content-api/brief?format=markdown|json'] }), { status: 404, headers: jsonHeaders });
   } catch (e) {
     // Never cached: a transient database error must not be served for an hour.
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   }
 });
+
+type TopicsCursor = { offset: number; since: string; latest_week: string | null };
+function writeCursor(c: TopicsCursor): string {
+  return btoa(JSON.stringify(c)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function readCursor(raw: string | null): TopicsCursor | null | 'invalid' {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/')));
+    if (!Number.isInteger(c.offset) || c.offset < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(c.since)) return 'invalid';
+    return { offset: c.offset, since: c.since, latest_week: typeof c.latest_week === 'string' ? c.latest_week : null };
+  } catch { return 'invalid'; }
+}

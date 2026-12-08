@@ -218,3 +218,32 @@ export function parseGoogleJobs(task: DataForSeoTask<Record<string, unknown>>): 
   const result = requireTaskResult(task);
   return result.flatMap((entry) => Array.isArray(entry.items) ? entry.items as Array<Record<string, unknown>> : []);
 }
+
+/**
+ * The production Google Jobs request, in one place so the preparer and ingest
+ * record the same thing. Ingest reads the depth back from the preparation
+ * ledger, never from here, so a ledger written before this constant existed
+ * falls back to the depth that was in force then (10).
+ */
+export const JOBS_REQUEST = { depth: 10, location_code: 2840, language_code: 'en', geography: 'US' } as const;
+export const TRIAL_DEPTH = 100;
+
+/**
+ * What a depth-limited search asked for and what came back. A count equal to
+ * the requested depth is the provider's cap, not a measurement: CFO, CMO, COO
+ * and CTO read exactly 10 every day to 2026-10-23 at depth 10. `at_cap` is
+ * recorded so a reader can tell a ceiling from a level.
+ */
+export function depthReceipt(requestedDepth: number, returned: number): {
+  requested_depth: number; returned_count: number; at_cap: boolean; truncated: boolean;
+} {
+  const depth = Number.isFinite(requestedDepth) && requestedDepth > 0 ? requestedDepth : 0;
+  const at = depth > 0 && returned >= depth;
+  return { requested_depth: depth, returned_count: returned, at_cap: at, truncated: at };
+}
+
+/** Items DataForSEO returned on an organic page, beside its estimated total. */
+export function parseOrganicItemsCount(task: DataForSeoTask<Record<string, unknown>>): number {
+  const result = requireTaskResult(task);
+  return result.reduce((n, entry) => n + (Array.isArray(entry.items) ? entry.items.length : 0), 0);
+}

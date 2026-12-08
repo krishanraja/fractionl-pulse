@@ -36,7 +36,7 @@ jobs:
         id: audit
         run: |
           set +e
-          node scripts/pipeline-audit.mjs > audit.txt 2>&1
+          node scripts/pipeline-audit.mjs --receipt audit-receipt.json > audit.txt 2>&1
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
           cat audit.txt
           {
@@ -44,6 +44,17 @@ jobs:
             cat audit.txt
             echo 'AUDIT_EOF'
           } >> "$GITHUB_OUTPUT"
+
+      # The machine-readable receipt (scripts/receipt-lib.mjs): one state per
+      # index input, kept with the run so a reader need not parse the report.
+      - name: Keep the audit receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-audit-receipt
+          path: audit-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
 
       # The trial lane's gate, every week, so candidate inputs reach Krish with
       # their evidence without anyone scheduling a review (2026-10-23).

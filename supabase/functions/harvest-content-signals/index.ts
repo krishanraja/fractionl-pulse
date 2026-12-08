@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { dataForSeoPost, parsePeopleAlsoAsk, parseRelatedQueries } from '../_shared/dataforseo.ts';
-import { RADAR_SOURCES, radarHealthPlan, readGeneration, type RadarGeneration } from '../_shared/radar-health.ts';
+import { HEALTH_CONFLICT, RADAR_SOURCES, radarHealthPlan, readGeneration, type RadarGeneration } from '../_shared/radar-health.ts';
 
 // Content Radar harvester. Where ingest-signals COUNTS sources into a 0-100 number,
 // this keeps the TEXT (rising queries, questions, headlines, post/episode/video titles,
@@ -519,29 +519,21 @@ serve(async (req) => {
     // ingest wrote an hour earlier (radar-health.ts says why). A radar source
     // that produced nothing is recorded as failed with its reason.
     const now = new Date().toISOString();
-    const { data: existingHealth, error: healthReadError } = await supabase.from('data_source_health')
-      .select('source, pipeline').in('source', [...RADAR_SOURCES]);
-    let healthPlan: ReturnType<typeof radarHealthPlan> | null = null;
+    // Keyed by (pipeline, source) from migration 024: the radar writes only its
+    // own content_radar rows, newsapi included, and never the index's.
+    const healthPlan = radarHealthPlan({ sources: RADAR_SOURCES, produced: bySource, skipped: SKIP_SOURCES, diag: SRC_DIAG, now });
     const healthWriteErrors: string[] = [];
-    if (healthReadError) {
-      // Without the owners the radar cannot tell which rows are its own, so it
-      // writes none rather than risk taking over an index row.
-      healthWriteErrors.push(`health owner read failed: ${healthReadError.message}`);
-    } else {
-      healthPlan = radarHealthPlan({ sources: RADAR_SOURCES, produced: bySource, skipped: SKIP_SOURCES, diag: SRC_DIAG, existing: existingHealth || [], now });
-      // Uniform columns per batch; the failed and idle batches omit last_success
-      // so a source's last genuine success is preserved.
-      for (const batch of [healthPlan.healthy, healthPlan.failed, healthPlan.idle]) {
-        if (!batch.length) continue;
-        const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'source' });
-        if (error) healthWriteErrors.push(error.message);
-      }
+    // Uniform columns per batch; the failed and idle batches omit last_success
+    // so a source's last genuine success is preserved.
+    for (const batch of [healthPlan.healthy, healthPlan.failed, healthPlan.idle]) {
+      if (!batch.length) continue;
+      const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: HEALTH_CONFLICT });
+      if (error) healthWriteErrors.push(error.message);
     }
     const health = {
-      healthy: healthPlan?.healthy.map(r => r.source) ?? [],
-      failed: healthPlan?.failed.map(r => r.source) ?? [],
-      skipped: healthPlan?.idle.map(r => r.source) ?? [],
-      not_owned: healthPlan?.notOwned ?? [],
+      healthy: healthPlan.healthy.map(r => r.source),
+      failed: healthPlan.failed.map(r => r.source),
+      skipped: healthPlan.idle.map(r => r.source),
       errors: healthWriteErrors,
     };
 
