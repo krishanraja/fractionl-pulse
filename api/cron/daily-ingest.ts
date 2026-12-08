@@ -72,7 +72,7 @@ async function callWithRetry<T = IngestResult>(
 async function fetchFailedSources(): Promise<string> {
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/data_source_health?status=eq.failed&select=source,last_success,metadata`,
+      `${SUPABASE_URL}/rest/v1/data_source_health?status=eq.failed&pipeline=eq.fwi&select=source,last_success,metadata`,
       {
         headers: {
           'apikey': SUPABASE_SERVICE_ROLE_KEY,

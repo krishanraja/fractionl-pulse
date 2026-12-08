@@ -18,6 +18,9 @@ async function fetchSourceHealth(): Promise<SourceHealth[]> {
   const { data } = await supabase
     .from('data_source_health')
     .select('source, status, last_checked, metadata')
+    // The index's own inputs only. The Content Radar's sources share this
+    // table under pipeline 'content_radar' and are not inputs to the number.
+    .eq('pipeline', 'fwi')
     .order('source');
   return data ?? [];
 }
