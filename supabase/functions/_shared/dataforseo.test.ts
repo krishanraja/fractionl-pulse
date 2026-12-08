@@ -118,3 +118,25 @@ test('rejects HTTP 200 when a task has an error status', async () => {
     /DataForSEO task failed \(40501\)/,
   );
 });
+
+test('depthReceipt tells a provider cap from a measured count', async () => {
+  const { depthReceipt } = await import('./dataforseo.ts');
+  assert.deepEqual(depthReceipt(10, 10), { requested_depth: 10, returned_count: 10, at_cap: true, truncated: true });
+  assert.deepEqual(depthReceipt(10, 7), { requested_depth: 10, returned_count: 7, at_cap: false, truncated: false });
+  assert.deepEqual(depthReceipt(100, 100).at_cap, true);
+  assert.equal(depthReceipt(Number.NaN, 4).at_cap, false);
+});
+
+test('parseOrganicItemsCount counts the page, not the estimate', async () => {
+  const { parseOrganicItemsCount, parseOrganicCount } = await import('./dataforseo.ts');
+  const task = { status_code: 20000, result: [{ se_results_count: 5400, items: [{}, {}, {}] }] };
+  assert.equal(parseOrganicItemsCount(task as never), 3);
+  assert.equal(parseOrganicCount(task as never), 5400);
+});
+
+test('JOBS_REQUEST keeps production at depth 10 in the US', async () => {
+  const { JOBS_REQUEST, TRIAL_DEPTH } = await import('./dataforseo.ts');
+  assert.equal(JOBS_REQUEST.depth, 10);
+  assert.equal(JOBS_REQUEST.location_code, 2840);
+  assert.equal(TRIAL_DEPTH, 100);
+});

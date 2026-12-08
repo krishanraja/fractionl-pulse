@@ -135,8 +135,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -s cite.json ] || node scripts/citability.mjs --json 2>/dev/null > cite.json
-          node scripts/input-watch.mjs cite.json > watch.json
+          RECEIPT_PATH=input-receipt.json node scripts/input-watch.mjs cite.json > watch.json
           cat watch.json
+
+      - name: Keep the input receipt
+        if: always() && steps.watch.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-watch-receipt
+          path: input-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Open, update or close the input issue
         id: inputfail

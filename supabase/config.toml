@@ -84,3 +84,8 @@ verify_jwt = true
 # Trial lane (docs/CITABILITY.md "Rebuild plan"): service-role only, called by pg_cron.
 [functions.collect-trials]
 verify_jwt = true
+
+# Pulse export: authenticated in code with its own bearer (PULSE_EXPORT_TOKEN),
+# not a Supabase JWT, so the gateway check is off. Read-only but for /ack.
+[functions.pulse-export]
+verify_jwt = false

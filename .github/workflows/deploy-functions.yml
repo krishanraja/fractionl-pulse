@@ -52,7 +52,9 @@ jobs:
                       supabase/functions/_shared/trials.test.ts \
                       supabase/functions/_shared/dataforseo.test.ts \
                       supabase/functions/_shared/outlier.test.ts \
-                      supabase/functions/_shared/radar-health.test.ts
+                      supabase/functions/_shared/radar-health.test.ts \
+                      supabase/functions/_shared/source-registry.test.ts \
+                      supabase/functions/_shared/pulse-export.test.ts
 
       - name: Work out which functions changed
         id: plan

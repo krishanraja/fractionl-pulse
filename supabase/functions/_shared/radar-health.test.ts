@@ -1,32 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RADAR_SOURCES, briefFreshness, radarHealthPlan, readGeneration } from './radar-health.ts';
+import { HEALTH_CONFLICT, RADAR_SOURCES, briefFreshness, radarHealthPlan, readGeneration } from './radar-health.ts';
 
 const now = '2026-12-14T06:51:00.000Z';
 const base = { sources: RADAR_SOURCES, skipped: [] as string[], diag: {} as Record<string, string>, now };
 
-test('the radar never writes the index row for a composite input it also harvests (newsapi)', () => {
-  const plan = radarHealthPlan({ ...base, produced: { newsapi: 12, reddit: 5 }, existing: [{ source: 'newsapi', pipeline: 'fwi' }, { source: 'reddit', pipeline: 'content_radar' }] });
-  const written = [...plan.healthy, ...plan.failed, ...plan.idle].map((r) => r.source);
-  assert.equal(written.includes('newsapi'), false);
-  assert.deepEqual(plan.notOwned, [{ source: 'newsapi', owner: 'fwi', produced: 12 }]);
-  assert.ok(plan.healthy.some((r) => r.source === 'reddit' && r.pipeline === 'content_radar'));
-});
-
-test('newsapi stays the index\'s even when its row is missing or was taken over earlier', () => {
-  for (const existing of [[], [{ source: 'newsapi', pipeline: 'content_radar' }]]) {
-    const plan = radarHealthPlan({ ...base, produced: { newsapi: 3 }, existing });
-    assert.deepEqual(plan.notOwned.map((r) => r.source), ['newsapi']);
-  }
-});
-
-test('a row another pipeline owns is left alone, even for a source not in the composite', () => {
-  const plan = radarHealthPlan({ ...base, produced: { guardian: 4 }, existing: [{ source: 'guardian', pipeline: 'fwi' }], indexOwned: [] });
-  assert.deepEqual(plan.notOwned, [{ source: 'guardian', owner: 'fwi', produced: 4 }]);
+test('the radar records its own newsapi row under content_radar, never the index row', () => {
+  const plan = radarHealthPlan({ ...base, produced: { newsapi: 12, reddit: 5 } });
+  const all = [...plan.healthy, ...plan.failed, ...plan.idle];
+  assert.ok(all.every((r) => r.pipeline === 'content_radar'), 'every radar row carries pipeline = content_radar');
+  assert.ok(plan.healthy.some((r) => r.source === 'newsapi'));
+  assert.equal(HEALTH_CONFLICT, 'pipeline,source');
 });
 
 test('a radar source that produced nothing is failed, keeps its last success and says why', () => {
-  const plan = radarHealthPlan({ ...base, produced: {}, diag: { serpapi_related: 'provider=dataforseo credentials=set docs=0' }, existing: [{ source: 'serpapi_related', pipeline: 'content_radar' }] });
+  const plan = radarHealthPlan({ ...base, produced: {}, diag: { serpapi_related: 'provider=dataforseo credentials=set docs=0' } });
   const row = plan.failed.find((r) => r.source === 'serpapi_related');
   assert.ok(row);
   assert.equal(row.status, 'failed');
@@ -37,7 +25,7 @@ test('a radar source that produced nothing is failed, keeps its last success and
 });
 
 test('a source switched off on purpose is neither healthy nor failed', () => {
-  const plan = radarHealthPlan({ ...base, produced: {}, skipped: ['marketplace'], existing: [] });
+  const plan = radarHealthPlan({ ...base, produced: {}, skipped: ['marketplace'] });
   const row = plan.idle.find((r) => r.source === 'marketplace');
   assert.equal(row?.status, 'unknown');
   assert.equal(plan.failed.some((r) => r.source === 'marketplace'), false);
@@ -45,8 +33,8 @@ test('a source switched off on purpose is neither healthy nor failed', () => {
 });
 
 test('every radar source gets exactly one outcome', () => {
-  const plan = radarHealthPlan({ ...base, produced: { hn: 2 }, skipped: ['youtube'], existing: [{ source: 'newsapi', pipeline: 'fwi' }] });
-  const all = [...plan.healthy, ...plan.failed, ...plan.idle].map((r) => r.source as string).concat(plan.notOwned.map((r) => r.source));
+  const plan = radarHealthPlan({ ...base, produced: { hn: 2 }, skipped: ['youtube'] });
+  const all = [...plan.healthy, ...plan.failed, ...plan.idle].map((r) => r.source as string);
   assert.deepEqual([...all].sort(), [...RADAR_SOURCES].sort());
 });
 

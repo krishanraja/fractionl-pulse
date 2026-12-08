@@ -3,8 +3,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   dataForSeoGet,
   dataForSeoPost,
+  depthReceipt,
   parseGoogleJobs,
   parseOrganicCount,
+  parseOrganicItemsCount,
   parseTrendsSeries,
   recentTermAverage,
 } from '../_shared/dataforseo.ts';
@@ -455,6 +457,14 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
   const preparedTasks = Array.isArray(preparation?.metadata?.tasks)
     ? preparation.metadata.tasks as Array<{ id?: string; category?: string; phrase?: string }>
     : [];
+  // What was asked for, from the ledger that asked. A ledger written before the
+  // request was recorded used depth 10, US, English (prepare-dataforseo-jobs).
+  const request = (preparation?.metadata?.request ?? {}) as { depth?: number; location_code?: number; language_code?: string; geography?: string };
+  const requestedDepth = Number(request.depth) || 10;
+  const requestShape = {
+    location_code: request.location_code ?? 2840, language_code: request.language_code ?? 'en',
+    geography: request.geography ?? 'US', request_recorded: preparation?.metadata?.request ? 'ledger' : 'inferred_default',
+  };
   if (preparedTasks.length === 0) {
     return [{ source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
       raw_value: 0, normalized_value: 15, success: false, error: `No prepared DataForSEO Jobs tasks for ${date}` }];
@@ -476,7 +486,8 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
         source: 'serpapi_jobs', signal_type: 'demand', category: role.category,
         raw_value: count, normalized_value: normalized,
         metadata: {
-          provider: 'dataforseo', task_id: prepared.id, role_phrase: role.phrase,
+          provider: 'dataforseo', task_id: prepared.id, role_phrase: role.phrase, query: role.phrase,
+          ...requestShape, ...depthReceipt(requestedDepth, count),
           sample_titles: jobs.slice(0, 3).map((job) => job.title),
         },
         success: true
@@ -498,7 +509,10 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
       source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
       raw_value: totalJobs,
       normalized_value: Math.round(successScores.reduce((a, b) => a + b, 0) / successScores.length),
-      metadata: { provider: 'dataforseo', total_jobs: totalJobs }, success: true
+      metadata: {
+        provider: 'dataforseo', total_jobs: totalJobs, requested_depth: requestedDepth, ...requestShape,
+        roles_at_cap: results.filter(r => r.success && r.metadata?.at_cap).map(r => r.category),
+      }, success: true
     });
   }
   return results;
@@ -1027,7 +1041,13 @@ async function collectDataForSeoLinkedInSupply(_date: string): Promise<SignalRes
         source: 'serpapi_linkedin', signal_type: 'supply',
         category: role.split(' ')[1]?.toLowerCase() || 'other',
         raw_value: count, normalized_value: normalizeSupplyCount(count),
-        metadata: { provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in' }, success: true
+        // The value is Google's estimated total (se_results_count), not a count of
+        // what was returned: depth 10 caps the items on the page, never the estimate.
+        metadata: {
+          provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in',
+          measure: 'provider_estimated_total', location_code: 2840, language_code: 'en', geography: 'US',
+          requested_depth: 10, items_returned: parseOrganicItemsCount(tasks[0]), truncated: false,
+        }, success: true
       };
     } catch (error) {
       console.error(`[DataForSEO LinkedIn] ${role} failed:`, error.message);
@@ -1937,8 +1957,12 @@ serve(async (req) => {
         failedRows.push({ source: src, pipeline: 'fwi', last_checked: now, status: 'failed', error_count: errors.length, metadata: { last_error: errors[0]?.error || null, ...providerMetadata(src) }, updated_at: now });
       }
     }
-    if (healthyRows.length > 0) await supabase.from('data_source_health').upsert(healthyRows, { onConflict: 'source' });
-    if (failedRows.length > 0) await supabase.from('data_source_health').upsert(failedRows, { onConflict: 'source' });
+    // Keyed by (pipeline, source) from migration 024; a failed write is logged, not silent.
+    for (const batch of [healthyRows, failedRows]) {
+      if (!batch.length) continue;
+      const { error: healthError } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'pipeline,source' });
+      if (healthError) console.warn('[Health] index health write failed:', healthError.message);
+    }
     // From the seam the retired inputs are not collected, so their health rows
     // would sit stale forever. Removed here, every run, idempotently, rather
     // than by a migration someone has to remember to apply after the first v2

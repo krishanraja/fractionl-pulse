@@ -207,11 +207,15 @@ CREATE TABLE pipeline_runs (
 
 ### `data_source_health`
 
-Per-source health monitoring.
+Per-source health monitoring, one row per (pipeline, source) from migration 024.
+`pipeline = 'fwi'` is the index; `content_radar` is the weekly radar harvest, so a
+source both collect (newsapi) has a row in each. Readers that mean the index filter
+`pipeline = 'fwi'` or read the `data_source_health_fwi` view.
 
 ```sql
 CREATE TABLE data_source_health (
-  source text PRIMARY KEY,
+  pipeline text NOT NULL DEFAULT 'fwi' CHECK (pipeline IN ('fwi','content_radar')),
+  source text NOT NULL,
   last_checked timestamptz,
   last_success timestamptz,
   status text DEFAULT 'unknown'
@@ -219,9 +223,38 @@ CREATE TABLE data_source_health (
   error_count integer DEFAULT 0,
   avg_response_time_ms numeric(8,2),
   metadata jsonb DEFAULT '{}',
-  updated_at timestamptz DEFAULT now()
+  updated_at timestamptz DEFAULT now(),
+  PRIMARY KEY (pipeline, source)
 );
 ```
+
+What each source measures (unit, method, cadence, when an empty day is normal) is
+in the typed registry `supabase/functions/_shared/source-registry.ts`.
+
+### `measurement_revisions`, `export_checkpoints`, `export_receipts` (migration 026)
+
+Every insert, changed value or delete on `signals` and `fwi_scores` is appended to
+`measurement_revisions` by trigger; the table refuses update and delete. Its
+`revision_id` is the cursor of the `pulse-export` function:
+
+- `GET /pulse-export/revisions?after=<id>&limit=<1..1000>&include=candidate,context,trial`:
+  measured rows by default, each with unit, method, geography and provenance
+  (schema_version 1).
+- `POST /pulse-export/ack`: a consumer records what its store said about a batch
+  (inserted, duplicate, refused) and moves its checkpoint forward, never back.
+- `GET /pulse-export/coverage?consumer=<name>`: per index input, its window, last
+  accepted reading, lag, the consumer's last receipt and one state: delivered,
+  no_evidence, not_collected, too_stale, not_exported or rejected.
+
+Auth is `Authorization: Bearer <PULSE_EXPORT_TOKEN>` (a function secret); with no
+secret the function answers 503. History before migration 026 is not in the record.
+
+### `content_radar_generations` (migration 025)
+
+Each radar run is recorded under a generation id and published by
+`publish_content_radar(...)` in one transaction: topics, questions and the brief
+land together or not at all. `content-api/topics` pages with `limit` and an opaque
+`cursor`, refused with 409 once a newer week is published.
 
 ### `waitlist`
 

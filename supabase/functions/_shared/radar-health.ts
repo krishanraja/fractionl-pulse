@@ -1,34 +1,25 @@
-// Content Radar source health, and who owns each data_source_health row.
+// Content Radar source health.
 //
-// data_source_health is keyed by source alone, and two pipelines write it. The
-// weekly Content Radar harvest (Monday 06:50 UTC, after the 06:00 index ingest)
-// used to upsert every source that produced a document with
-// pipeline = 'content_radar', on conflict source. For a source the index also
-// collects (newsapi, a composite input since the seam), that took the index's
-// row over each Monday: it moved out of every `pipeline = fwi` read, and its
-// status and last_success were replaced by the radar's, which can hide a
-// failed index collection for the rest of the day. Migration 017 already ruled
-// that the index is the stricter owner of a shared row; this module enforces it.
+// data_source_health is keyed by (pipeline, source) from migration 024. Before
+// that it was keyed by source alone and two pipelines wrote it: the weekly
+// Content Radar harvest (Monday 06:50 UTC, after the 06:00 index ingest) took
+// over the index's newsapi row each Monday, moving it out of every
+// `pipeline = fwi` read and hiding a failed index collection for the day.
+// Now each pipeline writes only its own rows, so the radar records every one of
+// its sources under pipeline = 'content_radar', newsapi included, and the
+// index's row is never touched.
 //
 // It also records the radar's own failures. A radar source that produced no
 // document used to be left as it was, so a source that stopped delivering kept
 // reading "healthy" (serpapi_related: last success 2026-11-09, still healthy on
 // 2026-12-08). Now it is written as failed with the reason, and last_success is
 // left out so the prior genuine success and the staleness clock survive.
-//
-// A forward migration keying the table by (pipeline, source) is the longer fix
-// (Pulse pipeline repair plan of 2026-12-08, section B); until then a row has
-// exactly one owner, and the radar never writes one it does not own.
-
-import { V2_SOURCES } from './fwi-method.ts';
 
 // The radar's sources, in the order the harvest reports them.
 export const RADAR_SOURCES = [
   'serpapi_related', 'serpapi_paa', 'google_autocomplete', 'newsapi', 'mediastack', 'guardian',
   'brave_news', 'brave_web', 'reddit', 'hn', 'ats_boards', 'youtube', 'marketplace',
 ] as const;
-
-export interface HealthRowOwner { source: string; pipeline: string | null }
 
 export interface RadarHealthInput {
   sources: readonly string[];
@@ -38,10 +29,6 @@ export interface RadarHealthInput {
   skipped: readonly string[];
   // Per-source diagnostics from the collectors, used as the failure reason.
   diag: Record<string, string>;
-  // The current rows for these sources, as read before writing.
-  existing: readonly HealthRowOwner[];
-  // The sources the index owns regardless of what the table holds today.
-  indexOwned?: readonly string[];
   now: string;
 }
 
@@ -49,18 +36,15 @@ export interface RadarHealthPlan {
   healthy: Array<Record<string, unknown>>;
   failed: Array<Record<string, unknown>>;
   idle: Array<Record<string, unknown>>;
-  // Rows the radar left alone because another pipeline owns them.
-  notOwned: Array<{ source: string; owner: string; produced: number }>;
 }
 
+/** The conflict target every health writer uses from migration 024. */
+export const HEALTH_CONFLICT = 'pipeline,source';
+
 export function radarHealthPlan(input: RadarHealthInput): RadarHealthPlan {
-  const indexOwned = new Set(input.indexOwned ?? Object.keys(V2_SOURCES));
-  const ownerOf = new Map(input.existing.map((r) => [r.source, r.pipeline || 'fwi']));
-  const plan: RadarHealthPlan = { healthy: [], failed: [], idle: [], notOwned: [] };
+  const plan: RadarHealthPlan = { healthy: [], failed: [], idle: [] };
   for (const source of input.sources) {
     const produced = input.produced[source] || 0;
-    const owner = indexOwned.has(source) ? 'fwi' : (ownerOf.get(source) ?? 'content_radar');
-    if (owner !== 'content_radar') { plan.notOwned.push({ source, owner, produced }); continue; }
     const base = { source, pipeline: 'content_radar', last_checked: input.now, updated_at: input.now };
     const provider = source === 'serpapi_related' || source === 'serpapi_paa' ? { provider: 'dataforseo' } : {};
     if (produced > 0) {

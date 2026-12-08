@@ -1,6 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { dataForSeoPost } from '../_shared/dataforseo.ts';
+import { dataForSeoPost, JOBS_REQUEST, TRIAL_DEPTH } from '../_shared/dataforseo.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -133,9 +133,9 @@ serve(async (req) => {
   try {
     const requestTasks = FRACTIONAL_ROLES.map((role) => ({
       keyword: role.phrase,
-      location_code: 2840,
-      language_code: 'en',
-      depth: 10,
+      location_code: JOBS_REQUEST.location_code,
+      language_code: JOBS_REQUEST.language_code,
+      depth: JOBS_REQUEST.depth,
       tag: `pulse:${targetDate}:${role.category}`,
     }));
     const submitted = await dataForSeoPost<Record<string, unknown>>(
@@ -163,6 +163,7 @@ serve(async (req) => {
         provider: 'dataforseo',
         submission_state: 'accepted',
         tasks: acceptedTasks,
+        request: JOBS_REQUEST,
         request_count: acceptedTasks.length,
         reported_cost: totalCost,
       },
@@ -179,13 +180,14 @@ serve(async (req) => {
       const trialSubmitted = await dataForSeoPost<Record<string, unknown>>(
         '/serp/google/jobs/task_post',
         FRACTIONAL_ROLES.map((role) => ({
-          keyword: role.phrase, location_code: 2840, language_code: 'en', depth: 100,
+          keyword: role.phrase, location_code: JOBS_REQUEST.location_code, language_code: JOBS_REQUEST.language_code, depth: TRIAL_DEPTH,
           tag: `pulse-trial:${targetDate}:${role.category}`,
         })),
         { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
         { acceptedTaskCodes: [20000, 20100] },
       );
       trial = {
+        trial_request: { ...JOBS_REQUEST, depth: TRIAL_DEPTH },
         trial_tasks: trialSubmitted.map((task, index) => ({ id: task.id, category: FRACTIONAL_ROLES[index].category, phrase: FRACTIONAL_ROLES[index].phrase })),
         trial_reported_cost: trialSubmitted.reduce((sum, task) => sum + (Number(task.cost) || 0), 0),
       };
@@ -196,7 +198,7 @@ serve(async (req) => {
     await supabase.from('pipeline_runs').update({
       metadata: {
         target_date: targetDate, provider: 'dataforseo', submission_state: 'accepted',
-        tasks: acceptedTasks, request_count: acceptedTasks.length, reported_cost: totalCost, ...trial,
+        tasks: acceptedTasks, request: JOBS_REQUEST, request_count: acceptedTasks.length, reported_cost: totalCost, ...trial,
       },
     }).eq('id', run.id);
 
