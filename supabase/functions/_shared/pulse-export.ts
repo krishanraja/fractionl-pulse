@@ -175,6 +175,13 @@ export function coverageFor(i: CoverageInput): CoverageRow {
     return { ...base, state: 'not_collected', reason: `collector failed at ${i.health.last_checked}; last reading ${i.lastObserved} is carried` };
   }
   if (i.refusedInLastReceipt) return { ...base, state: 'rejected', reason: 'the store refused this source in the last delivery' };
+  // A reading written before the revision log existed (migration 026) has no
+  // revision, so no consumer can have received it: it is not exported until
+  // its next write records one. Calling it delivered would claim a delivery
+  // that never happened.
+  if (i.checkpoint !== null && i.lastRevisionId === null) {
+    return { ...base, state: 'not_exported', reason: `the reading of ${i.lastObserved} predates the revision log; it is exported with its next revision` };
+  }
   if (i.checkpoint !== null && i.lastRevisionId !== null && i.lastRevisionId > i.checkpoint) {
     return { ...base, state: 'not_exported', reason: `revision ${i.lastRevisionId} is past the checkpoint ${i.checkpoint}` };
   }
