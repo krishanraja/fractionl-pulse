@@ -29,7 +29,7 @@
     "citability": "node scripts/citability.mjs",
     "test:watch": "node --test scripts/input-watch-lib.test.mjs",
     "test:dataforseo": "node --test supabase/functions/_shared/dataforseo.test.ts supabase/functions/_shared/outlier.test.ts",
-    "test:method": "node --test supabase/functions/_shared/fwi-method.test.ts supabase/functions/_shared/trials.test.ts",
+    "test:method": "node --test supabase/functions/_shared/fwi-method.test.ts supabase/functions/_shared/trials.test.ts supabase/functions/_shared/radar-health.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
     "backfill:supply-simulated": "npx tsx scripts/simulate-supply-backfill.ts",

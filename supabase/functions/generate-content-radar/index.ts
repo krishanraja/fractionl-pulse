@@ -55,24 +55,38 @@ serve(async (req) => {
 
   try {
     // Freshness: if a fresh brief exists for the week, return it (unless forced).
-    const { data: existing } = await supabase.from('content_briefs').select('brief_json, valid_until').eq('week_start', weekStart).maybeSingle();
+    // Every read and delete below checks its error. A failed read used to look
+    // like an empty table (no cached brief, no documents, no history), so a
+    // database fault could be reported as "insufficient_docs" or could score
+    // every topic as brand new.
+    const { data: existing, error: existingErr } = await supabase.from('content_briefs').select('brief_json, valid_until').eq('week_start', weekStart).maybeSingle();
+    if (existingErr) throw new Error(`content_briefs read failed: ${existingErr.message}`);
     if (!force && existing && existing.valid_until && new Date(existing.valid_until) > new Date()) {
       return new Response(JSON.stringify({ ok: true, cached: true, week_start: weekStart, brief: existing.brief_json }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Load this week's harvested docs.
-    const { data: docs } = await supabase.from('content_signals')
-      .select('id, source, doc_type, text, url, role, rising_label, rising_value, engagement')
-      .eq('week_start', weekStart).limit(1200);
+    // At most DOC_LIMIT rows are read, in a fixed order, and the total
+    // available is counted, so a week larger than the read is reported as
+    // truncated rather than silently defined by whichever rows came back first.
+    const DOC_LIMIT = 1200;
+    const { data: docs, error: docsErr, count: docsAvailable } = await supabase.from('content_signals')
+      .select('id, source, doc_type, text, url, role, rising_label, rising_value, engagement', { count: 'exact' })
+      .eq('week_start', weekStart).order('id', { ascending: true }).limit(DOC_LIMIT);
+    if (docsErr) throw new Error(`content_signals read failed: ${docsErr.message}`);
+    const docsRead = docs?.length || 0;
+    const selection = { docs_available: docsAvailable ?? docsRead, docs_read: docsRead, truncated: (docsAvailable ?? docsRead) > docsRead, order: 'id ascending', read_limit: DOC_LIMIT, model_input_limit: 450 };
 
     if (!docs || docs.length < 8) {
-      return new Response(JSON.stringify({ ok: false, week_start: weekStart, error: 'insufficient_docs', docs: docs?.length || 0 }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: false, week_start: weekStart, error: 'insufficient_docs', docs: docsRead, selection }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Seed taxonomy + last week's topic slugs (for continuity + velocity).
-    const { data: seeds } = await supabase.from('content_topics').select('label, slug, taxonomy').eq('is_seed', true);
+    const { data: seeds, error: seedsErr } = await supabase.from('content_topics').select('label, slug, taxonomy').eq('is_seed', true);
+    if (seedsErr) throw new Error(`seed topics read failed: ${seedsErr.message}`);
     const prevWeek = isoMonday(new Date(new Date(weekStart + 'T00:00:00Z').getTime() - 7 * 86400000).toISOString().slice(0, 10));
-    const { data: prevTopics } = await supabase.from('content_topics').select('slug, label, doc_count, total_engagement').eq('week_start', prevWeek).eq('is_seed', false);
+    const { data: prevTopics, error: prevErr } = await supabase.from('content_topics').select('slug, label, doc_count, total_engagement').eq('week_start', prevWeek).eq('is_seed', false);
+    if (prevErr) throw new Error(`previous week's topics read failed: ${prevErr.message}`);
     const prevBySlug: Record<string, PreviousTopic> = {};
     for (const p of (prevTopics || [])) prevBySlug[p.slug] = p;
 
@@ -147,7 +161,8 @@ Be specific and grounded in the signals. No fluff.`;
 
     // Novelty: how long this slug has existed (non-seed history).
     const slugs = scored.map(s => s.slug);
-    const { data: history } = await supabase.from('content_topics').select('slug, week_start').in('slug', slugs).eq('is_seed', false).lt('week_start', weekStart);
+    const { data: history, error: historyErr } = await supabase.from('content_topics').select('slug, week_start').in('slug', slugs).eq('is_seed', false).lt('week_start', weekStart);
+    if (historyErr) throw new Error(`topic history read failed: ${historyErr.message}`);
     const firstSeen: Record<string, string> = {};
     for (const h of (history || [])) if (!firstSeen[h.slug] || h.week_start < firstSeen[h.slug]) firstSeen[h.slug] = h.week_start;
     for (const s of scored) {
@@ -184,9 +199,14 @@ Be specific and grounded in the signals. No fluff.`;
       week_start: weekStart, question: String(q.question).slice(0, 280), topic_slug: q.topic_slug || null, is_new: q.is_new !== false, source_count: 1,
     }));
 
-    await supabase.from('content_topics').delete().eq('week_start', weekStart).eq('is_seed', false);
+    // Not yet one transaction: a failure between these writes can leave this
+    // week's topics replaced under an older brief. Staging under a generation
+    // id and publishing once is the repair plan's next step (section C).
+    const { error: topicDelErr } = await supabase.from('content_topics').delete().eq('week_start', weekStart).eq('is_seed', false);
+    if (topicDelErr) throw new Error(`content_topics delete failed: ${topicDelErr.message}`);
     if (topicRows.length) { const { error } = await supabase.from('content_topics').upsert(topicRows, { onConflict: 'week_start,slug' }); if (error) throw error; }
-    await supabase.from('content_questions').delete().eq('week_start', weekStart);
+    const { error: qDelErr } = await supabase.from('content_questions').delete().eq('week_start', weekStart);
+    if (qDelErr) throw new Error(`content_questions delete failed: ${qDelErr.message}`);
     if (qRows.length) { const { error } = await supabase.from('content_questions').insert(qRows); if (error) throw error; }
 
     // Confidence = share of expected sources that produced docs this week.
@@ -201,7 +221,7 @@ Be specific and grounded in the signals. No fluff.`;
       breakout_questions: qRows.filter(q => q.is_new).slice(0, 6).map(q => q.question),
       priority_angles: topN.flatMap(s => (s.angles || []).map((angle) => ({ topic: s.label, ...angle }))).slice(0, 5),
       saturated,
-      stats: { docs: docs.length, topics: scored.length, questions: qRows.length, confidence },
+      stats: { docs: docs.length, topics: scored.length, questions: qRows.length, confidence, selection },
     };
     const md = [
       `# Fractional Content Radar: week of ${weekStart}`,
@@ -229,7 +249,7 @@ Be specific and grounded in the signals. No fluff.`;
     }, { onConflict: 'week_start' });
     if (briefErr) throw briefErr;
 
-    return new Response(JSON.stringify({ ok: true, cached: false, week_start: weekStart, topics: scored.length, questions: qRows.length, confidence, brief: briefJson }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ ok: true, cached: false, week_start: weekStart, topics: scored.length, questions: qRows.length, confidence, selection, brief: briefJson }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   } catch (error) {
     console.error('[ContentRadar] Failed:', (error as Error).message);
     return new Response(JSON.stringify({ error: (error as Error).message, week_start: weekStart }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
