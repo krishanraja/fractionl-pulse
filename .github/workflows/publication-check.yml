@@ -1,0 +1,307 @@
+# Daily check that the published index is what the method says it should be.
+#
+# Krish, 2026-10-23: "all of this needs to be antifragile, claude schedules
+# suck." This replaces session check-ins: it runs whether or not anyone is
+# watching, fails loudly, and heals its own issue when the next run passes.
+#
+# 09:15 UTC: after the 06:00 ingest, the 06:40 rebuild, the 08:00 backstop
+# ingest and the 08:40 rebuild, so a day the backstop rescued is not reported
+# as a failure. The checks are read-only. The run also commits the day's
+# citability line, opens an issue when an index input is down (the input
+# watch), rewrites the pinned "Pulse status" issue, and, when it opens
+# a new incident issue, starts one bounded Claude investigation (ANTHROPIC_API_KEY)
+# that reports on that issue and proposes fixes only as pull requests.
+#
+# Note: GitHub pauses scheduled workflows in a repository with no activity for
+# 60 days. This repository commits daily (the docs steward), so it does not.
+name: Daily publication check
+
+on:
+  schedule:
+    - cron: '15 9 * * *'
+  workflow_dispatch:
+    inputs:
+      investigate_issue:
+        description: 'Issue number for Claude to investigate (blank = only incidents this run opens)'
+        required: false
+
+permissions:
+  contents: write   # commits the day's line to docs/citability-log.jsonl
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      # The issue opened by this run, if any; the investigate job works it.
+      incident: ${{ github.event.inputs.investigate_issue || steps.pubfail.outputs.issue || steps.drop.outputs.issue || steps.scorerfail.outputs.issue || steps.inputfail.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check today's publication
+        id: check
+        run: |
+          set +e
+          node scripts/publication-check.mjs > check.txt 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat check.txt
+          {
+            echo 'report<<CHECK_EOF'
+            cat check.txt
+            echo 'CHECK_EOF'
+          } >> "$GITHUB_OUTPUT"
+          { echo '```'; cat check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The North Star (Krish, 2026-10-26): hold 10/10 for months. Score all ten
+      # points from live evidence every day and keep the record in the repo,
+      # where a buyer can audit it. Runs whatever the publication check found.
+      - name: Score citability and record the day
+        id: cite
+        continue-on-error: true   # never blocks the publication alert below
+        run: |
+          set +e
+          node scripts/citability.mjs --record > cite.txt 2>&1
+          code=$?
+          cat cite.txt
+          { echo '```'; cat cite.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node scripts/citability.mjs --json 2>/dev/null > cite.json
+          echo "score=$(node -e "console.log(require('./cite.json').score)")" >> "$GITHUB_OUTPUT"
+          echo "prev=$(tail -n 2 docs/citability-log.jsonl | head -n 1 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).score)}catch{console.log('')}})")" >> "$GITHUB_OUTPUT"
+          {
+            echo 'report<<CITE_EOF'
+            cat cite.txt
+            echo 'CITE_EOF'
+          } >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Commit the citability record
+        if: steps.cite.outcome == 'success'
+        continue-on-error: true
+        run: |
+          git config user.name 'pulse-citability'
+          git config user.email 'pulse-citability@users.noreply.github.com'
+          git add docs/citability-log.jsonl
+          git diff --cached --quiet && { echo 'already recorded today'; exit 0; }
+          git commit -m "citability: $(date -u +%F) scored ${{ steps.cite.outputs.score }}/10"
+          for i in 1 2 3 4; do
+            git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 5))
+          done
+          echo '::error::could not push the citability record'; exit 1
+
+      - name: Raise an issue when the scorer itself fails
+        id: scorerfail
+        if: steps.cite.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            await github.rest.issues.createLabel({ owner, repo, name: 'citability', color: 'd93f0b' }).catch(() => {});
+            const open = await github.rest.issues.listForRepo({ owner, repo, labels: 'citability', state: 'open' });
+            const body = `The daily citability score did not run, so today is missing from docs/citability-log.jsonl and the streak cannot be shown. Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            if (open.data.some((i) => i.title.startsWith('Citability scorer failed'))) return;
+            const made = await github.rest.issues.create({ owner, repo, title: `Citability scorer failed ${new Date().toISOString().slice(0, 10)}`, labels: ['citability'], assignees: ['krishanraja'], body });
+            core.setOutput('issue', String(made.data.number));
+
+      - name: Raise an issue when the score falls from 10
+        id: drop
+        if: steps.cite.outputs.prev == '10' && steps.cite.outputs.score != '10'
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ steps.cite.outputs.report }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const label = 'citability';
+            await github.rest.issues.createLabel({ owner, repo, name: label, color: 'd93f0b' }).catch(() => {});
+            const today = new Date().toISOString().slice(0, 10);
+            const made = await github.rest.issues.create({ owner, repo, title: `Citability fell from 10/10 on ${today}`, labels: [label], assignees: ['krishanraja'],
+              body: [`Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`, '', '```', process.env.REPORT, '```', '',
+                'The streak restarts from zero. Fix the named gap; the rules are in `docs/CITABILITY.md`, the daily record in `docs/citability-log.jsonl`.'].join('\n') });
+            core.setOutput('issue', String(made.data.number));
+
+      # 2026-11-18: DataForSEO refused Pulse's login from 13 November and three
+      # index inputs went dark for six days with no issue assigned to anyone.
+      # The watch names an input the day its provider refuses the account (only
+      # Krish can fix that), or the second day in a row it delivers nothing.
+      - name: Watch the index inputs
+        id: watch
+        if: always()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -s cite.json ] || node scripts/citability.mjs --json 2>/dev/null > cite.json
+          RECEIPT_PATH=input-receipt.json node scripts/input-watch.mjs cite.json > watch.json
+          cat watch.json
+
+      - name: Keep the input receipt
+        if: always() && steps.watch.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-watch-receipt
+          path: input-receipt.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Open, update or close the input issue
+        id: inputfail
+        if: always() && steps.watch.outcome == 'success'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const w = JSON.parse(fs.readFileSync('watch.json', 'utf8'));
+            const { owner, repo } = context.repo;
+            const label = 'input-failure';
+            await github.rest.issues.createLabel({ owner, repo, name: label, color: 'b60205', description: 'An index input is down: opened by the input watch' }).catch(() => {});
+            const open = (await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open' })).data;
+            if (!w.alerts.length) {
+              for (const issue of open) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Every index input delivered on ${w.date}. Closing.` });
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+              }
+              return;
+            }
+            if (open.length) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body: `Still failing on ${w.date}.\n\n${w.body}` });
+              return;
+            }
+            const names = w.alerts.map((a) => a.source).join(', ');
+            const refused = w.alerts.some((a) => a.rule === 'account');
+            const made = await github.rest.issues.create({ owner, repo, labels: [label], assignees: ['krishanraja'],
+              title: `${refused ? 'Provider refused Pulse' : 'Index input down'}: ${names} (${w.date})`, body: w.body });
+            // A refused account has a known cause and a fix only Krish can make,
+            // so an investigation would spend tokens to restate the issue. Any
+            // other two-day miss has an unknown cause and gets one.
+            if (w.alerts.some((a) => a.rule === 'missed')) core.setOutput('issue', String(made.data.number));
+
+      - name: Open or update the failure issue
+        id: pubfail
+        if: steps.check.outputs.exit_code != '0'
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ steps.check.outputs.report }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const label = 'publication-check';
+            await github.rest.issues.createLabel({ owner, repo, name: label, color: 'b60205' }).catch(() => {});
+            const today = new Date().toISOString().slice(0, 10);
+            const body = [
+              `Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+              '', '```', process.env.REPORT, '```', '',
+              'Read the failing line, not the exit code. The method and the rulings are in `docs/CITABILITY.md`; the seam logic is in `supabase/functions/calculate-fwi/v2.ts`.',
+              'This issue closes itself when a later daily run passes.',
+            ].join('\n');
+            const open = await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open' });
+            if (open.data.length) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: open.data[0].number, body: `Still failing on ${today}.\n\n${body}` });
+            } else {
+              const made = await github.rest.issues.create({ owner, repo, title: `Publication check failed ${today}`, labels: [label], assignees: ['krishanraja'], body });
+              core.setOutput('issue', String(made.data.number));
+            }
+            core.setFailed('publication check failed');
+
+      - name: Close the failure issue once passing
+        if: steps.check.outputs.exit_code == '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, labels: 'publication-check', state: 'open' });
+            for (const issue of open.data) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Passing again: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}` });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+            }
+
+      # One pinned issue, rewritten every day, is where Krish looks (2026-10-26:
+      # no hidden schedules to investigate). It comments, and so notifies, only
+      # when the streak starts, reaches its target, or resets.
+      - name: Build the status issue body
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -s cite.json ] || node scripts/citability.mjs --json 2>/dev/null > cite.json
+          [ -s check.txt ] || echo 'publication check did not run' > check.txt
+          gh issue list --state open --json number,title,labels \
+            --jq '[.[] | select(any(.labels[]; .name == "publication-check" or .name == "citability" or .name == "input-failure"))]' > open.json 2>/dev/null || echo '[]' > open.json
+          node scripts/status-issue.mjs cite.json check.txt open.json > status.md
+          cat status.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rewrite the pinned status issue
+        if: always()
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('status.md')) return;
+            const { owner, repo } = context.repo;
+            const label = 'pulse-status';
+            await github.rest.issues.createLabel({ owner, repo, name: label, color: '0e8a16', description: 'The one issue to read: rewritten daily' }).catch(() => {});
+            const body = fs.readFileSync('status.md', 'utf8');
+            const title = 'Pulse status (rewritten daily)';
+            const found = await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open' });
+            let issue = found.data[0];
+            if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, body, title });
+            else issue = (await github.rest.issues.create({ owner, repo, title, labels: [label], assignees: ['krishanraja'], body })).data;
+            await github.graphql('mutation($id: ID!) { pinIssue(input: { issueId: $id }) { issue { number } } }', { id: issue.node_id })
+              .catch((e) => core.warning(`pin: ${e.message}`));
+            // Milestones only: these are the comments that notify.
+            const c = JSON.parse(fs.readFileSync('cite.json', 'utf8'));
+            const log = fs.readFileSync('docs/citability-log.jsonl', 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+            const prev = log.filter((l) => l.date < c.date).at(-1);
+            let note = null;
+            if (c.streak_days_at_10 === 1) note = `The 10/10 streak started on ${c.date}. Target: ${c.streak_target_days} days in a row.`;
+            else if (c.streak_target_days && c.streak_days_at_10 === c.streak_target_days) note = `The streak reached its target: ${c.streak_days_at_10} days in a row at 10/10, on ${c.date}. Time to set the next length in docs/NORTH_STAR.md.`;
+            else if (prev?.score === 10 && c.score !== 10) note = `The streak reset on ${c.date} at ${c.score}/10. ${c.gaps.join('; ')}`;
+            if (note) await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: note });
+
+  # A new incident gets one investigation by Claude, which reports back on the
+  # incident's own issue and proposes any fix as a pull request. Nothing reaches
+  # production without Krish merging it (functions deploy on merge to main).
+  # Bounded: runs only when this run opened a new issue, at most 40 turns and
+  # 30 minutes. ANTHROPIC_API_KEY added by Krish on 2026-10-26.
+  investigate:
+    needs: check
+    if: always() && needs.check.outputs.incident != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Bash(node scripts/*),Bash(npm run *),Bash(npm ci),Bash(git *),Bash(gh issue *),Bash(gh pr *),Bash(curl -sS https://pulse.fractionl.ai/*),Bash(curl -sS https://dtlcprcpvdomrehbejhw.supabase.co/*),Read,Edit,Write,Grep,Glob"
+          prompt: |
+            You are investigating a monitoring incident on krishanraja/fractionl-pulse, issue #${{ needs.check.outputs.incident }}. Read that issue first: gh issue view ${{ needs.check.outputs.incident }}
+
+            Read AGENTS.md, NOW.md and docs/CITABILITY.md before anything else; they are the rules. The North Star is 30 days in a row at 10/10 citability.
+
+            1. Reproduce: run node scripts/publication-check.mjs and npm run citability; for an input-failure issue also run node scripts/citability.mjs --json > cite.json && node scripts/input-watch.mjs cite.json. Read the public API, pages and signals table with the public key in src/lib/supabase.ts if you need more. You have no production credentials and must not look for any.
+            2. Find the root cause. A transient provider failure that has already recovered is a finding, not a fix: say so.
+            3. If the fix is in this repository's code, make the smallest change, run npm ci, npm run lint, npm run test:method and node scripts/docs-audit.mjs, then open a pull request against main from a new branch named claude/incident-${{ needs.check.outputs.incident }}. Never push to main, never merge, never change a secret, a schedule or a published reading, never restate history.
+            4. Comment once on issue #${{ needs.check.outputs.incident }}: the cause in one sentence, the evidence, what the pull request changes (with its link) or why no code change is needed, and anything only Krish can do. Plain English, short.

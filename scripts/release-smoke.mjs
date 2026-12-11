@@ -57,7 +57,9 @@ await check('six-role demand contract', async () => {
 await check('brief count and methodology contract', async () => {
   const { response, body, text } = await json(`${FUNCTIONS}/export-brief?format=json`);
   assert.equal(response.status, 200);
-  assert.equal(body?.tracked_inputs, 21);
+  // 20 tracked inputs until the 2026-10-26 seam, 14 from it (10 in the
+  // composite, 4 context). The hard-coded 21 here went stale on 2026-09-21.
+  assert.equal(body?.tracked_inputs, body?.date >= '2026-10-26' ? 14 : 20);
   assert.ok(body.sources_healthy >= 0 && body.sources_healthy <= body.tracked_inputs);
   assert.doesNotMatch(text, /People Data Labs|NY Times|\bPDL\b|\bNYT\b/i);
 });
@@ -66,6 +68,8 @@ await check('public FWI feed', async () => {
   const { response, body } = await json(`${FUNCTIONS}/fwi-feed?format=json`);
   assert.equal(response.status, 200);
   assert.ok(Array.isArray(body?.items) && body.items.length > 0);
+  const top = body.items[0];
+  if (top.date >= '2026-10-26') assert.ok(top.band && top.title.includes(`${top.score} (${top.band.low} to ${top.band.high})`), `feed item lacks its band: ${top.title}`);
 });
 
 await check('pipeline trigger rejects anonymous callers', async () => {
@@ -188,6 +192,21 @@ if (!SKIP_SITE) {
       const response = await fetch(`${SITE}${path}`, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
       assert.equal(response.status, 200, `${path} returned ${response.status}`);
     }
+  });
+
+  // Every unknown path answers 200 with the app shell, so a 200 proves nothing:
+  // until 2026-10-23 /methodology and /changelog "worked" that way while no page
+  // existed. Check each standing page serves its own title.
+  await check('standing pages serve their own content', async () => {
+    for (const [path, title] of [['/methodology', /How the Fractional Working Index is made/], ['/changelog', /Fractional Working Index changelog/]]) {
+      const page = await (await fetch(`${SITE}${path}`, { signal: AbortSignal.timeout(30000) })).text();
+      assert.match(page.match(/<title>([^<]*)<\/title>/)?.[1] ?? '', title, `${path} served another page`);
+      assert.match(page, /hello@krishraja\.com/, `${path} has no corrections address`);
+      // fractionl.ai stopped receiving mail on 2026-10-23 (Workspace shut down).
+      assert.doesNotMatch(page, /(data|research|krish)@fractionl\.ai/, `${path} still points readers at a dead fractionl.ai mailbox`);
+    }
+    const truth = await (await fetch(`${SITE}/product-truth.json`, { signal: AbortSignal.timeout(30000) })).text();
+    assert.doesNotMatch(truth.replace(/10\.7 published|quote 10\.7/g, ''), /10\.7 effective/, 'the corrected 10.7 claim is back');
   });
 
   await check('site metadata and static role truth', async () => {

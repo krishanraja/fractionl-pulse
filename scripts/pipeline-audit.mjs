@@ -42,6 +42,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { buildReceipt, sourceState } from './receipt-lib.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -49,6 +50,8 @@ const BASELINE_PATH = join(ROOT, 'docs', 'audit-baseline.json');
 
 const JSON_MODE = process.argv.includes('--json');
 const UPDATE_BASELINE = process.argv.includes('--update-baseline');
+// --receipt <path> (or RECEIPT_PATH): also write the machine-readable receipt (scripts/receipt-lib.mjs).
+const RECEIPT_PATH = (() => { const i = process.argv.indexOf('--receipt'); return i > -1 ? process.argv[i + 1] : process.env.RECEIPT_PATH || ''; })();
 const TODAY = process.env.AUDIT_TODAY || new Date().toISOString().slice(0, 10);
 
 // Provenance vocabulary, in three buckets. The distinction matters more than it
@@ -91,9 +94,17 @@ function parseWeights() {
 // and a weekly finding nobody can act on is how real findings stop being read.
 function parseProbationary() {
   const src = read('supabase/functions/ingest-signals/index.ts');
-  const m = src.match(/PROBATIONARY_SOURCES\s*=\s*\[([\s\S]*?)\]/);
+  const m = src.match(/PROBATIONARY_SOURCES[^=]*=\s*\[([\s\S]*?)\]/);
   if (!m) return [];
   return [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map((x) => x[1]);
+}
+
+// Held-out anchors (collected permanently, never in the composite) and the
+// inputs retired at the 2026-10-26 seam (still delivering in the 30-day window
+// until it rolls past the seam). Neither is drift.
+function parseListIn(file, name) {
+  const m = read(file).match(new RegExp(`${name}[^=]*=\\s*\\[([\\s\\S]*?)\\]`));
+  return m ? [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map((x) => x[1]) : [];
 }
 
 function parseThresholds() {
@@ -105,6 +116,7 @@ function parseThresholds() {
   return {
     completeness: num('COMPLETENESS_ALERT_THRESHOLD', 0.75),
     minHealthySources: num('MIN_HEALTHY_SOURCES', 14),
+    minHealthySourcesV2: num('MIN_HEALTHY_SOURCES_V2', 10),
     // The aspirational target lives in the roadmap's §6 table, not in code.
     target: (() => {
       const m = read('docs/DATA_SOURCES_ROADMAP.md').match(/Data completeness\s*\|\s*>?\s*([0-9.]+)/i);
@@ -235,6 +247,11 @@ async function audit() {
   const vendors = parseVendorMap(weights);
   SB = parseSupabase();
   PROBATIONARY = parseProbationary();
+  const HELD_OUT = parseListIn('supabase/functions/ingest-signals/index.ts', 'HELD_OUT_SOURCES');
+  // Replaced inputs (hn, wikipedia_pageviews -> their trial_* repairs) leave at
+  // the same seam and are treated the same way.
+  const RETIRED_AT_SEAM = [...parseListIn('supabase/functions/_shared/fwi-method.ts', 'RETIRED_AT_V2'),
+    ...parseListIn('supabase/functions/_shared/fwi-method.ts', 'REPLACED_AT_V2')];
 
   const intended = Object.keys(weights);
   const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
@@ -243,6 +260,7 @@ async function audit() {
   // --- Ground truth reads -------------------------------------------------
   const since30 = shift(TODAY, -30);
   const since60 = shift(TODAY, -60);
+  let healthScoped = true, healthRead = true;
   const [health, signals, scores] = await Promise.all([
     // Only the FWI source universe. harvest-content-signals writes its own rows
     // into this table for the content radar; reconciling those against the index
@@ -250,8 +268,9 @@ async function audit() {
     // `pipeline` was added in migration 017 with default 'fwi', so a project
     // that has not applied it yet returns 400 and falls back to the full table.
     restAll("data_source_health?select=source,pipeline,status,last_success,last_checked,error_count,metadata&pipeline=eq.fwi&order=source.asc")
-      .catch(() => restAll('data_source_health?select=source,status,last_success,last_checked,error_count,metadata&order=source.asc')),
-    restAll(`signals?select=source,date,created_at&date=gte.${since60}&order=date.asc`),
+      .catch(() => { healthScoped = false; return restAll('data_source_health?select=source,status,last_success,last_checked,error_count,metadata&order=source.asc'); })
+      .catch(() => { healthRead = false; return []; }),
+    restAll(`signals?select=source,date,created_at,signal_type,category,normalized_value&date=gte.${since60}&order=date.asc`),
     restAll('fwi_scores?select=date,confidence,overall_score,supply_score,metadata&order=date.asc'),
   ]);
 
@@ -267,8 +286,50 @@ async function audit() {
 
   // --- A. Source universe reconciliation ---------------------------------
   const intendedNotDelivering = intended.filter((s) => !delivering.includes(s));
-  const deliveringNotIntended = delivering.filter((s) => !intended.includes(s) && !PROBATIONARY.includes(s));
+  // trial_* sources are the trial lane (collect-trials): stored as 'candidate',
+  // never scored, reported by `npm run trial`, not drift.
+  const deliveringNotIntended = delivering.filter((s) => !intended.includes(s) && !PROBATIONARY.includes(s) && !HELD_OUT.includes(s) && !RETIRED_AT_SEAM.includes(s) && !s.startsWith('trial_') && s !== 'guard_held');
   const onTrial = delivering.filter((s) => PROBATIONARY.includes(s));
+
+  // --- A2. Inputs that cannot move -----------------------------------------
+  // Added 2026-10-23: eight weighted inputs read one value for months (four
+  // stored the collector's page size, two stored 0, two sat at the normalizer
+  // ceiling) and every check above passed, because each delivered every day.
+  // A weighted input whose normalized value did not change once in 28 days is
+  // not evidence, whatever its health row says (docs/CITABILITY.md point 2).
+  const since28 = shift(TODAY, -28);
+  const valuesBy = {};
+  for (const r of signals) {
+    if (r.date < since28 || r.signal_type === 'context' || !intended.includes(r.source)) continue;
+    ((valuesBy[r.source] ||= {})[r.category] ||= new Set()).add(String(r.normalized_value));
+  }
+  // At least 14 stored days before an input can be called frozen: found
+  // 2026-10-26, census_bfs_pbs flagged on its first 3 days, a monthly release
+  // that holds its value between releases by design.
+  const daysBy = {};
+  for (const r of signals) if (r.date >= since28 && intended.includes(r.source)) (daysBy[r.source] ||= new Set()).add(r.date);
+  const frozen = Object.entries(valuesBy)
+    .filter(([src]) => (daysBy[src]?.size || 0) >= 14)
+    .filter(([, cats]) => Object.values(cats).every((v) => v.size === 1))
+    .map(([src, cats]) => `${src} (${Object.entries(cats).map(([c, v]) => `${c}=${[...v][0]}`).join(', ')})`);
+  // Per category too: a source can move overall while most of its rows sit at
+  // a cap. Found 2026-10-23: serpapi_jobs read exactly 10 (the requested
+  // depth) for CFO, CMO, COO and CTO on all 31 days while CEO and CRO moved.
+  const capped = Object.entries(valuesBy)
+    .filter(([, cats]) => !Object.values(cats).every((v) => v.size === 1))
+    .map(([src, cats]) => [src, Object.entries(cats).filter(([c, v]) => c !== 'aggregate' && v.size === 1)])
+    .filter(([, frozenCats]) => frozenCats.length)
+    .map(([src, frozenCats]) => `${src}: ${frozenCats.map(([c, v]) => `${c}=${[...v][0]}`).join(', ')}`);
+  if (capped.length) {
+    add('amber', 'integrity', `${capped.length} weighted input(s) have categories that did not move in 28 days`,
+      `${capped.join('; ')}. The source moves, but these rows are fixed, usually at a provider page size or a normalizer bound.`,
+      'Read the raw value against the request: a value equal to the requested page size or depth is a cap, not a count.');
+  }
+  if (frozen.length) {
+    add('amber', 'integrity', `${frozen.length} weighted input(s) did not move in 28 days`,
+      `${frozen.join('; ')}. A reading that cannot move sets the composite's level without carrying information.`,
+      'Check the raw value against the collector: a page size, a 0 or a normalizer floor or ceiling is a constant, not a market reading. Fix it, or propose its retirement with its measured impact (npm run seam:impact).');
+  }
   const orphanHealth = monitored.filter((s) => !intended.includes(s) && !delivering.includes(s));
 
   if (onTrial.length) {
@@ -485,8 +546,9 @@ async function audit() {
     add('amber', 'quality', `Completeness ${confidence} is below the ${thresholds.target} target`,
       `${sourcesToday ?? '?'} sources contributed on ${todayScore.date}.`);
   }
-  if (sourcesToday !== null && sourcesToday < thresholds.minHealthySources) {
-    add('red', 'quality', `Only ${sourcesToday} healthy sources (minimum ${thresholds.minHealthySources})`,
+  const minHealthy = todayScore.date >= '2026-10-26' ? thresholds.minHealthySourcesV2 : thresholds.minHealthySources;
+  if (sourcesToday !== null && sourcesToday < minHealthy) {
+    add('red', 'quality', `Only ${sourcesToday} healthy sources (minimum ${minHealthy})`,
       `Configured: ${intended.length}.`);
   }
 
@@ -732,9 +794,23 @@ async function audit() {
       ? 'AMBER'
       : 'GREEN';
 
+  // The receipt: one state per intended input, from the same reads.
+  const lastReadingBy = {};
+  for (const r of signals) if (!lastReadingBy[r.source] || r.date > lastReadingBy[r.source]) lastReadingBy[r.source] = r.date;
+  const healthBy = Object.fromEntries(health.map((h) => [h.source, h]));
+  const receiptSources = intended.map((source) => {
+    const h = !healthRead ? undefined : (healthBy[source] ?? null);
+    return { source, weight: weights[source], last_reading: lastReadingBy[source] ?? null,
+      last_success: h?.last_success ?? null, health_status: h?.status ?? null,
+      ...sourceState({ today: TODAY, source, health: h, lastReading: lastReadingBy[source] ?? null }) };
+  });
+  const receipt = buildReceipt({ kind: 'pipeline-audit', date: TODAY, sources: receiptSources, runUrl: process.env.RUN_URL || null,
+    extra: { verdict, health_scoped_to_fwi: healthScoped, findings: findings.map((f) => ({ severity: f.severity, area: f.area, title: f.title })) } });
+
   return {
     verdict,
     findings,
+    receipt,
     summary: {
       date: TODAY,
       sourcesConfigured: intended.length,
@@ -839,6 +915,7 @@ try {
     process.exit(0);
   }
 
+  if (RECEIPT_PATH && result.receipt) writeFileSync(RECEIPT_PATH, `${JSON.stringify(result.receipt, null, 2)}\n`);
   console.log(JSON_MODE ? JSON.stringify(result, null, 2) : report(result));
   process.exit(result.verdict === 'RED' ? 2 : result.verdict === 'AMBER' ? 1 : 0);
 } catch (err) {

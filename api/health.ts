@@ -82,7 +82,7 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
   // 3. Check data source health
   try {
     const healthRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/data_source_health?select=source,status,last_checked`,
+      `${SUPABASE_URL}/rest/v1/data_source_health?select=source,status,last_checked&pipeline=eq.fwi`,
       { headers },
     );
     const sources = await healthRes.json() as SourceHealthRow[];

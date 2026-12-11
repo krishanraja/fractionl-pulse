@@ -3,12 +3,19 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   dataForSeoGet,
   dataForSeoPost,
+  depthReceipt,
   parseGoogleJobs,
   parseOrganicCount,
+  parseOrganicItemsCount,
   parseTrendsSeries,
   recentTermAverage,
 } from '../_shared/dataforseo.ts';
-import { isRatioOutlier } from '../_shared/outlier.ts';
+import { anomalyDecision, isRatioOutlier } from '../_shared/outlier.ts';
+import { METHOD_V2_EFFECTIVE, REPLACED_AT_V2, RETIRED_AT_V2, officialScore, yoy } from '../_shared/fwi-method.ts';
+import { PROMOTED } from '../_shared/trials.ts';
+import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
+import { guardPromoted, trendsRowFor, writePromotedHealth } from '../_shared/promoted.ts';
+import { RELEASE_DAY, fetchOfficialSupply } from '../_shared/official-supply.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -108,9 +115,40 @@ const BRAVE_WEB_SEARCH_TERMS = [
 // it silently changes the published number before anything has validated it;
 // give it none and the weekly audit reports it as an unreconciled source every
 // week until someone gets tired of the noise and does the wrong thing.
-const PROBATIONARY_SOURCES = ['sec_exec_transitions'];
+const PROBATIONARY_SOURCES: string[] = [];
 
+// Held-out anchors: collected and stored permanently, never in the composite and
+// never in the published input count, so they can test the index without being
+// part of it. sec_exec_transitions left probation for this list on a ruling
+// (Krish, 2026-10-23): it is the one hard record of the event the index is about.
+const HELD_OUT_SOURCES = ['sec_exec_transitions'];
+
+// Completeness weights from the 2026-10-26 seam (FWI method v2, Ruling, Krish,
+// 2026-10-23). The nine inputs that never moved are gone; the two official
+// supply series take the retired supply share, so supply keeps 0.17. Mirrors
+// COMPLETENESS_WEIGHTS_V2 in calculate-fwi/v2.ts. Runs dated before the seam use
+// SOURCE_CONFIDENCE_WEIGHTS_V1 below, so nothing published before it changes.
+// The three trial_* inputs were promoted at the same seam (Ruling, Krish,
+// 2026-10-23): collect-trials collects them at 05:40 UTC and writes their
+// health rows; this run counts them as delivered when today's rows exist.
 const SOURCE_CONFIDENCE_WEIGHTS: Record<string, number> = {
+  adzuna: 0.12,
+  serpapi_jobs: 0.07,
+  sec_edgar: 0.09,
+  newsapi: 0.04,
+  trial_hn_wide: 0.01,
+  serpapi_linkedin: 0.06,
+  census_bfs_pbs: 0.06,
+  bls_incorporated: 0.05,
+  fred: 0.01,
+  census_acs: 0.01,
+  bls: 0.04,
+  trial_wikipedia: 0.06,
+  trial_trends: 0.05,
+  openalex: 0.02,
+};
+
+const SOURCE_CONFIDENCE_WEIGHTS_V1: Record<string, number> = {
   adzuna: 0.12,
   serpapi_jobs: 0.07,
   serpapi_trends: 0.05,
@@ -160,17 +198,10 @@ const BLS_SERIES = [
   { id: 'CES0500000003', name: 'Avg Hourly Earnings (Private)', category: 'wages', baseline: 35 },
 ];
 
-const OPENALEX_PHRASES = [
-  '"fractional CFO"',
-  '"fractional CMO"',
-  '"fractional CTO"',
-  '"fractional executive"',
-  '"interim executive"',
-];
 
 interface SignalResult {
   source: string;
-  signal_type: 'demand' | 'supply' | 'momentum' | 'context';
+  signal_type: 'demand' | 'supply' | 'momentum' | 'context' | 'candidate';
   category: string;
   raw_value: number;
   normalized_value: number;
@@ -344,9 +375,12 @@ function normalizePrestigeMedia(count: number): number {
   return Math.min(100, 75 + safe);
 }
 
-function calculateWeightedConfidence(successfulSources: string[]): number {
-  const total = Object.values(SOURCE_CONFIDENCE_WEIGHTS).reduce((a, b) => a + b, 0);
-  const achieved = successfulSources.reduce((sum, src) => sum + (SOURCE_CONFIDENCE_WEIGHTS[src] || 0), 0);
+const weightsFor = (date: string) => (date >= METHOD_V2_EFFECTIVE ? SOURCE_CONFIDENCE_WEIGHTS : SOURCE_CONFIDENCE_WEIGHTS_V1);
+
+function calculateWeightedConfidence(successfulSources: string[], date: string): number {
+  const w = weightsFor(date);
+  const total = Object.values(w).reduce((a, b) => a + b, 0);
+  const achieved = successfulSources.reduce((sum, src) => sum + (w[src] || 0), 0);
   return Math.round((achieved / total) * 100) / 100;
 }
 
@@ -363,7 +397,7 @@ async function collectAdzunaSignals(date: string): Promise<SignalResult[]> {
     try {
       const url = `https://api.adzuna.com/v1/api/jobs/us/search/1?app_id=${ADZUNA_APP_ID}&app_key=${ADZUNA_APP_KEY}&what_phrase=${encodeURIComponent(role.phrase)}&results_per_page=1`;
       const response = await fetchWithRetry(url, {
-        headers: { 'User-Agent': 'FWI-Pulse/1.0 data@fractionl.ai' }
+        headers: { 'User-Agent': 'FWI-Pulse/1.0 hello@krishraja.com' }
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
@@ -423,6 +457,14 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
   const preparedTasks = Array.isArray(preparation?.metadata?.tasks)
     ? preparation.metadata.tasks as Array<{ id?: string; category?: string; phrase?: string }>
     : [];
+  // What was asked for, from the ledger that asked. A ledger written before the
+  // request was recorded used depth 10, US, English (prepare-dataforseo-jobs).
+  const request = (preparation?.metadata?.request ?? {}) as { depth?: number; location_code?: number; language_code?: string; geography?: string };
+  const requestedDepth = Number(request.depth) || 10;
+  const requestShape = {
+    location_code: request.location_code ?? 2840, language_code: request.language_code ?? 'en',
+    geography: request.geography ?? 'US', request_recorded: preparation?.metadata?.request ? 'ledger' : 'inferred_default',
+  };
   if (preparedTasks.length === 0) {
     return [{ source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
       raw_value: 0, normalized_value: 15, success: false, error: `No prepared DataForSEO Jobs tasks for ${date}` }];
@@ -444,7 +486,8 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
         source: 'serpapi_jobs', signal_type: 'demand', category: role.category,
         raw_value: count, normalized_value: normalized,
         metadata: {
-          provider: 'dataforseo', task_id: prepared.id, role_phrase: role.phrase,
+          provider: 'dataforseo', task_id: prepared.id, role_phrase: role.phrase, query: role.phrase,
+          ...requestShape, ...depthReceipt(requestedDepth, count),
           sample_titles: jobs.slice(0, 3).map((job) => job.title),
         },
         success: true
@@ -466,10 +509,32 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
       source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
       raw_value: totalJobs,
       normalized_value: Math.round(successScores.reduce((a, b) => a + b, 0) / successScores.length),
-      metadata: { provider: 'dataforseo', total_jobs: totalJobs }, success: true
+      metadata: {
+        provider: 'dataforseo', total_jobs: totalJobs, requested_depth: requestedDepth, ...requestShape,
+        roles_at_cap: results.filter(r => r.success && r.metadata?.at_cap).map(r => r.category),
+      }, success: true
     });
   }
   return results;
+}
+
+// SEC's fair-access rules: a User-Agent naming the organisation and a contact
+// address, and at most 10 requests a second. Over the threshold it answers 403,
+// which fetchWithRetry rightly treats as final for every other host. Form D
+// went missing on 5 of the 30 days to 2026-10-23, 4 of them recorded as HTTP
+// 403, while the 8-K collector hit the same host in parallel. So: one shared
+// User-Agent in the form SEC asks for, and up to three spaced retries on 403
+// from SEC alone.
+const SEC_USER_AGENT = 'Fractionl Pulse hello@krishraja.com';
+async function fetchSec(url: string): Promise<Response> {
+  let res = await fetchWithRetry(url, { headers: { 'User-Agent': SEC_USER_AGENT, 'Accept': 'application/json' } }, 2, 15000);
+  for (const wait of [3000, 8000, 15000]) {
+    if (res.status !== 403) return res;
+    console.warn(`[SEC] 403 from ${new URL(url).hostname}; waiting ${wait}ms before retrying`);
+    await new Promise((r) => setTimeout(r, wait));
+    res = await fetchWithRetry(url, { headers: { 'User-Agent': SEC_USER_AGENT, 'Accept': 'application/json' } }, 0, 15000);
+  }
+  return res;
 }
 
 async function collectSecEdgarSignal(date: string): Promise<SignalResult> {
@@ -479,9 +544,7 @@ async function collectSecEdgarSignal(date: string): Promise<SignalResult> {
     const startDate = new Date(endDate);
     startDate.setDate(startDate.getDate() - 90);
     const url = `https://efts.sec.gov/LATEST/search-index?forms=D&dateRange=custom&startdt=${startDate.toISOString().slice(0, 10)}&enddt=${endDate.toISOString().slice(0, 10)}&q=%22software%22+OR+%22technology%22+OR+%22SaaS%22`;
-    const response = await fetchWithRetry(url, {
-      headers: { 'User-Agent': 'FWI-Pulse/1.0 research@fractionl.ai' }
-    }, 3, 15000);
+    const response = await fetchSec(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     const count = safeNumber(data.hits?.total?.value, 0);
@@ -949,7 +1012,11 @@ async function collectDataForSeoLinkedInSupply(_date: string): Promise<SignalRes
   const priorByRole: Record<string, number[]> = {};
   for (const r of (priorRows || [])) (priorByRole[r.category] ||= []).push(Number(r.raw_value));
 
-  for (const role of roles) {
+  // The four live queries run side by side, not one after another: in series
+  // they can run past the 55 s collector budget (missed on many days since 2026-11-23), and a
+  // timed-out collector writes no row and no error (issues #85, #89, #94, #98). Each paid POST
+  // is still attempted once; results keep the role order.
+  const perRole = await Promise.all(roles.map(async (role): Promise<SignalResult> => {
     try {
       const tasks = await dataForSeoPost<Record<string, unknown>>(
         '/serp/google/organic/live/advanced',
@@ -958,33 +1025,42 @@ async function collectDataForSeoLinkedInSupply(_date: string): Promise<SignalRes
       );
       const count = parseOrganicCount(tasks[0]);
       const category = role.split(' ')[1]?.toLowerCase() || 'other';
-      if (isRatioOutlier(count, priorByRole[category] || [])) {
+      // Committed 2026-10-13 but never deployed (production ran v65 of
+      // 2026-09-24 until 2026-10-23). Switched on with method v2 at the seam,
+      // so the v1 days still to be published are computed as before.
+      if (_date >= METHOD_V2_EFFECTIVE && isRatioOutlier(count, priorByRole[category] || [])) {
         console.warn(`[DataForSEO LinkedIn] "${role}": ${count} is >10x off its 14-day level; treated as missing`);
-        results.push({
+        return {
           source: 'serpapi_linkedin', signal_type: 'supply', category,
           raw_value: 0, normalized_value: 10, metadata: { provider: 'dataforseo' },
           success: false, error: `Result count ${count} is more than 10x from its 14-day median; provider estimate unstable`,
-        });
-        continue;
+        };
       }
-      totalResults += count;
-      results.push({
+      console.log(`[DataForSEO LinkedIn] "${role}": ~${count} profiles`);
+      return {
         source: 'serpapi_linkedin', signal_type: 'supply',
         category: role.split(' ')[1]?.toLowerCase() || 'other',
         raw_value: count, normalized_value: normalizeSupplyCount(count),
-        metadata: { provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in' }, success: true
-      });
-      console.log(`[DataForSEO LinkedIn] "${role}": ~${count} profiles`);
+        // The value is Google's estimated total (se_results_count), not a count of
+        // what was returned: depth 10 caps the items on the page, never the estimate.
+        metadata: {
+          provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in',
+          measure: 'provider_estimated_total', location_code: 2840, language_code: 'en', geography: 'US',
+          requested_depth: 10, items_returned: parseOrganicItemsCount(tasks[0]), truncated: false,
+        }, success: true
+      };
     } catch (error) {
       console.error(`[DataForSEO LinkedIn] ${role} failed:`, error.message);
-      results.push({
+      return {
         source: 'serpapi_linkedin', signal_type: 'supply',
         category: role.split(' ')[1]?.toLowerCase() || 'other',
         raw_value: 0, normalized_value: 10, metadata: { provider: 'dataforseo' },
         success: false, error: error.message,
-      });
+      };
     }
-  }
+  }));
+  results.push(...perRole);
+  for (const r of perRole) if (r.success) totalResults += r.raw_value;
 
   const successful = results.filter((result) => result.success);
   if (successful.length > 0) {
@@ -1201,13 +1277,12 @@ async function collectSecExecTransitions(_date: string): Promise<SignalResult> {
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
   // SEC asks for a contact address in the User-Agent and rate-limits hard; the
   // requests are sequential and spaced for that reason, not by accident.
-  const ua = 'FWI-Pulse/1.0 data@fractionl.ai';
   try {
     const counts: Record<string, number> = {};
     for (const term of terms) {
       const url = `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(`"${term}"`)}`
         + `&forms=8-K&dateRange=custom&startdt=${fmt(start)}&enddt=${fmt(end)}`;
-      const res = await fetchWithRetry(url, { headers: { 'User-Agent': ua } }, 2, 10000);
+      const res = await fetchSec(url);
       if (!res.ok) throw new Error(`SEC full-text search HTTP ${res.status}`);
       const body = await res.json();
       const total = Number(body?.hits?.total?.value);
@@ -1371,6 +1446,36 @@ async function collectBLSSignals(_date: string): Promise<SignalResult[]> {
   return results;
 }
 
+// Official supply series for FWI v2 (Ruling, Krish, 2026-10-23). Each is the
+// latest monthly release known on `date`, scored against its own trailing 36
+// months (50 + 10z). Stored as 'context' before the seam so the v1 composite,
+// which averages every supply row, is untouched; 'supply' from the seam.
+async function collectOfficialSupply(date: string): Promise<SignalResult[]> {
+  const signalType = date >= METHOD_V2_EFFECTIVE ? 'supply' : 'context';
+  try {
+    const off = await fetchOfficialSupply();
+    const out: SignalResult[] = [];
+    const c = officialScore(off.census_bfs_pbs, date, RELEASE_DAY.census_bfs_pbs);
+    out.push(c
+      ? { source: 'census_bfs_pbs', signal_type: signalType, category: 'naics54_applications', raw_value: c.value, normalized_value: c.score, success: true,
+          metadata: { series: 'Census BFS business applications, NAICS 54, seasonally adjusted', period: c.period, z_vs_trailing_36: c.z, via: off.via.census_bfs_pbs } }
+      : { source: 'census_bfs_pbs', signal_type: signalType, category: 'naics54_applications', raw_value: 0, normalized_value: 50, success: false, error: 'fewer than 13 released months or zero variance' });
+    const b = officialScore(yoy(off.bls_incorporated), date, RELEASE_DAY.bls_incorporated);
+    out.push(b
+      ? { source: 'bls_incorporated', signal_type: signalType, category: 'incorporated_self_employed_yoy', raw_value: Math.round(b.value * 100) / 100, normalized_value: b.score, success: true,
+          metadata: { series: 'BLS CPS incorporated self-employed (LNU02048984), year-over-year %', period: b.period, z_vs_trailing_36: b.z, via: off.via.bls_incorporated } }
+      : { source: 'bls_incorporated', signal_type: signalType, category: 'incorporated_self_employed_yoy', raw_value: 0, normalized_value: 50, success: false, error: 'fewer than 13 released months or zero variance' });
+    for (const r of out) console.log(`[Official supply] ${r.source}: ${r.success ? `${r.raw_value} -> ${r.normalized_value}` : r.error}`);
+    return out;
+  } catch (error) {
+    console.error('[Official supply] Failed:', error.message);
+    return ['census_bfs_pbs', 'bls_incorporated'].map((source) => ({
+      source, signal_type: signalType, category: source === 'census_bfs_pbs' ? 'naics54_applications' : 'incorporated_self_employed_yoy',
+      raw_value: 0, normalized_value: 50, success: false, error: error.message,
+    }));
+  }
+}
+
 async function collectWikipediaPageviews(date: string): Promise<SignalResult> {
   console.log('[Wikipedia Pageviews] Collecting interest signals from Wikimedia API...');
   try {
@@ -1431,25 +1536,37 @@ async function collectOpenAlex(_date: string): Promise<SignalResult> {
     since.setUTCFullYear(since.getUTCFullYear() - 1);
     const sinceStr = since.toISOString().slice(0, 10);
 
+    // OpenAlex needs a key: keyless requests draw on a daily budget shared by
+    // everyone on the caller's IP, and Supabase's shared egress spends it
+    // (failing since 2026-10-24 with HTTP 429 "Insufficient budget"). Keys are
+    // free; OPENALEX_API_KEY is the edge-function secret.
+    const OPENALEX_KEY = Deno.env.get('OPENALEX_API_KEY') || '';
+    const headers = openAlexHeaders(OPENALEX_KEY);
+    let firstError = '';
     const fetches = OPENALEX_PHRASES.map(async (phrase) => {
       try {
-        const encoded = encodeURIComponent(phrase);
-        const url = `https://api.openalex.org/works?search=${encoded}&filter=from_publication_date:${sinceStr},concepts.id:C144133560|C162324750|C39389867&per-page=1&mailto=krishanraja@gmail.com`;
-        const res = await fetchWithRetry(url, {}, 2, 10000);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const url = openAlexUrl(phrase, sinceStr);
+        const res = await fetchWithRetry(url, { headers }, 2, 10000);
+        if (!res.ok) {
+          const body = await res.json().catch(() => null) as { error?: string; message?: string } | null;
+          throw new Error(`HTTP ${res.status}${body?.error ? `: ${body.error}` : ''}`);
+        }
         const data = await res.json();
         const count = safeNumber(data.meta?.count, 0);
         perPhrase[phrase] = count;
         totalWorks += count;
       } catch (err) {
         perPhrase[phrase] = 0;
-        console.warn(`[OpenAlex] ${phrase} failed: ${err.message}`);
+        // fetchWithRetry throws a bare "HTTP 429" once its retries are spent.
+        const why = (err as Error).message + (/429/.test((err as Error).message) && !OPENALEX_KEY ? ' (no OPENALEX_API_KEY set; the keyless budget is shared per IP)' : '');
+        firstError ||= why;
+        console.warn(`[OpenAlex] ${phrase} failed: ${why}`);
       }
     });
     await Promise.all(fetches);
 
     if (totalWorks === 0 && Object.values(perPhrase).every(v => v === 0)) {
-      throw new Error('Zero works across all phrases (likely network or filter mismatch)');
+      throw new Error(firstError ? `Every phrase failed; first error: ${firstError}` : 'Zero works across all phrases (the filter matched nothing)');
     }
     const normalized = Math.min(100, Math.max(10, Math.round(Math.log10(totalWorks + 1) / Math.log10(500) * 100)));
     return {
@@ -1559,6 +1676,15 @@ serve(async (req) => {
     // pg_cron caller timeout, so the run always completes and the pipeline_runs row always closes.
     const PER_COLLECTOR_MS = 55000;
     const t = <T>(p: Promise<T>, fb: T, label: string) => withTimeout(p, PER_COLLECTOR_MS, fb, label);
+    // From the seam the nine retired inputs are not collected at all: they
+    // carried no information and cost Brave and Apify spend (Ruling, Krish,
+    // 2026-10-23). Their historical rows stay; published days are not restated.
+    const retiredNow = today >= METHOD_V2_EFFECTIVE;
+    // hn and wikipedia_pageviews stop too: replaced at the seam by the
+    // corrected trial_hn_wide and trial_wikipedia, which collect-trials owns.
+    const leftAtSeam: readonly string[] = [...RETIRED_AT_V2, ...REPLACED_AT_V2];
+    const unlessRetired = <T>(src: string, run: () => Promise<T>, none: T): Promise<T> =>
+      retiredNow && leftAtSeam.includes(src) ? Promise.resolve(none) : run();
     const [
       adzunaResults,
       dataForSeoJobsResults,
@@ -1580,29 +1706,37 @@ serve(async (req) => {
       censusResult,
       blsResults,
       wikipediaPageviewsResult,
-      openAlexResult
+      openAlexResult,
+      officialSupplyResults
     ] = await Promise.all([
       t(collectAdzunaSignals(today), [] as SignalResult[], 'adzuna'),
       t(collectDataForSeoJobsSignals(today), [] as SignalResult[], 'serpapi_jobs'),
       t(collectSecEdgarSignal(today), failedSignal('sec_edgar', 'demand', 'vc_pipeline'), 'sec_edgar'),
-      t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends'),
+      // Retired from the composite at the seam, but its raw value keeps being
+      // collected into the trial lane: rescored against its own history it
+      // moves (trial_trends in collect-trials). Same DataForSEO cost as before.
+      retiredNow
+        ? t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends')
+            .then((r) => ({ ...r, source: 'trial_trends_raw', signal_type: 'candidate' as const }))
+        : t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends'),
       t(collectNewsApiSignal(today), failedSignal('newsapi', 'momentum', 'media_coverage'), 'newsapi'),
-      t(collectMediastackSignal(today), failedSignal('mediastack', 'momentum', 'media_coverage'), 'mediastack'),
-      t(collectGuardianSignal(today), failedSignal('guardian', 'momentum', 'prestige_media'), 'guardian'),
-      t(collectPodchaserSignal(today), failedSignal('podchaser', 'momentum', 'audio_culture'), 'podchaser'),
-      t(collectRedditSignal(today), failedSignal('reddit', 'momentum', 'community_discourse'), 'reddit'),
-      t(collectHNSignal(today), failedSignal('hn', 'momentum', 'community_discourse'), 'hn'),
-      t(collectBraveNewsSignal(today), failedSignal('brave_news', 'momentum', 'media_coverage'), 'brave_news'),
-      t(collectBraveWebMentionsSignal(today), failedSignal('brave_web', 'momentum', 'web_discourse'), 'brave_web'),
-      t(collectDataForSeoLinkedInSupply(today), [] as SignalResult[], 'serpapi_linkedin'),
-      t(collectBraveTalentSupply(today), [] as SignalResult[], 'brave_talent'),
-      t(collectGoFractionalSupply(today), failedSignal('gofractional', 'supply', 'marketplace'), 'gofractional'),
+      unlessRetired('mediastack', () => t(collectMediastackSignal(today), failedSignal('mediastack', 'momentum', 'media_coverage'), 'mediastack'), null),
+      unlessRetired('guardian', () => t(collectGuardianSignal(today), failedSignal('guardian', 'momentum', 'prestige_media'), 'guardian'), null),
+      unlessRetired('podchaser', () => t(collectPodchaserSignal(today), failedSignal('podchaser', 'momentum', 'audio_culture'), 'podchaser'), null),
+      unlessRetired('reddit', () => t(collectRedditSignal(today), failedSignal('reddit', 'momentum', 'community_discourse'), 'reddit'), null),
+      unlessRetired('hn', () => t(collectHNSignal(today), failedSignal('hn', 'momentum', 'community_discourse'), 'hn'), null),
+      unlessRetired('brave_news', () => t(collectBraveNewsSignal(today), failedSignal('brave_news', 'momentum', 'media_coverage'), 'brave_news'), null),
+      unlessRetired('brave_web', () => t(collectBraveWebMentionsSignal(today), failedSignal('brave_web', 'momentum', 'web_discourse'), 'brave_web'), null),
+      t(collectDataForSeoLinkedInSupply(today), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'),
+      unlessRetired('brave_talent', () => t(collectBraveTalentSupply(today), [] as SignalResult[], 'brave_talent'), [] as SignalResult[]),
+      unlessRetired('gofractional', () => t(collectGoFractionalSupply(today), failedSignal('gofractional', 'supply', 'marketplace'), 'gofractional'), null),
       t(collectSecExecTransitions(today), failedSignal('sec_exec_transitions', 'context', 'exec_transitions'), 'sec_exec_transitions'),
       t(collectFredContext(today), [] as SignalResult[], 'fred'),
       t(collectCensusACS(today), failedSignal('census_acs', 'context', 'self_employment'), 'census_acs'),
       t(collectBLSSignals(today), [] as SignalResult[], 'bls'),
-      t(collectWikipediaPageviews(today), failedSignal('wikipedia_pageviews', 'momentum', 'wiki_interest'), 'wikipedia_pageviews'),
-      t(collectOpenAlex(today), failedSignal('openalex', 'context', 'research_interest'), 'openalex')
+      unlessRetired('wikipedia_pageviews', () => t(collectWikipediaPageviews(today), failedSignal('wikipedia_pageviews', 'momentum', 'wiki_interest'), 'wikipedia_pageviews'), null),
+      t(collectOpenAlex(today), failedSignal('openalex', 'context', 'research_interest'), 'openalex'),
+      t(collectOfficialSupply(today), [] as SignalResult[], 'official_supply')
     ]);
 
     const allSignals: SignalResult[] = [
@@ -1626,8 +1760,9 @@ serve(async (req) => {
       censusResult,
       ...blsResults,
       wikipediaPageviewsResult,
-      openAlexResult
-    ];
+      openAlexResult,
+      ...officialSupplyResults
+    ].filter((x): x is SignalResult => x != null);
 
     const successfulSignals = allSignals.filter(s => s.success);
     const failedSignals = allSignals.filter(s => !s.success);
@@ -1638,46 +1773,101 @@ serve(async (req) => {
       throw new Error(`Insufficient signals: ${successfulSignals.length} sources succeeded`);
     }
 
-    // Anomaly guard: reject signals >3 stddev from recent 8-week history
-    const { data: recentHistory } = await supabase
-      .from('signals')
-      .select('source, category, normalized_value')
-      .lt('date', today)
-      .order('date', { ascending: false })
-      .limit(500);
+    // Anomaly guard. Before the 2026-10-26 seam: the v1 guard, unchanged, so the
+    // v1 days still to be published are computed as they always were. From the
+    // seam: hold-then-confirm (Ruling, Krish, 2026-10-23; _shared/outlier.ts),
+    // judged against each source's own last eight stored readings, not the last
+    // 500 rows across all sources (about 11 days).
+    let validatedSignals: SignalResult[];
+    const heldRows: Array<Record<string, unknown>> = [];
+    if (today < METHOD_V2_EFFECTIVE) {
+      // Anomaly guard: reject signals >3 stddev from recent 8-week history
+      const { data: recentHistory } = await supabase
+        .from('signals')
+        .select('source, category, normalized_value')
+        .lt('date', today)
+        .order('date', { ascending: false })
+        .limit(500);
 
-    const historyMap: Record<string, number[]> = {};
-    for (const h of (recentHistory || [])) {
-      const key = `${h.source}_${h.category}`;
-      if (!historyMap[key]) historyMap[key] = [];
-      if (historyMap[key].length < 8) historyMap[key].push(h.normalized_value);
-    }
-
-    const validatedSignals = successfulSignals.filter(signal => {
-      const key = `${signal.source}_${signal.category}`;
-      const history = historyMap[key];
-      if (!history || history.length < 3) return true; // not enough data to judge
-      const mean = history.reduce((a, b) => a + b, 0) / history.length;
-      const stddev = Math.sqrt(history.reduce((s, v) => s + (v - mean) ** 2, 0) / history.length);
-      if (stddev < 1) return true; // too little variance to judge
-      const zScore = Math.abs(signal.normalized_value - mean) / stddev;
-      if (zScore > 3) {
-        console.warn(`[Anomaly Guard] REJECTED ${key}: value ${signal.normalized_value} is ${zScore.toFixed(1)} stddev from mean ${mean.toFixed(1)} (stddev=${stddev.toFixed(1)})`);
-        return false;
+      const historyMap: Record<string, number[]> = {};
+      for (const h of (recentHistory || [])) {
+        const key = `${h.source}_${h.category}`;
+        if (!historyMap[key]) historyMap[key] = [];
+        if (historyMap[key].length < 8) historyMap[key].push(h.normalized_value);
       }
-      return true;
-    });
 
-    const rejected = successfulSignals.length - validatedSignals.length;
-    if (rejected > 0) console.log(`[Anomaly Guard] Rejected ${rejected} outlier signal(s)`);
+      validatedSignals = successfulSignals.filter(signal => {
+        const key = `${signal.source}_${signal.category}`;
+        const history = historyMap[key];
+        if (!history || history.length < 3) return true; // not enough data to judge
+        const mean = history.reduce((a, b) => a + b, 0) / history.length;
+        const stddev = Math.sqrt(history.reduce((s, v) => s + (v - mean) ** 2, 0) / history.length);
+        if (stddev < 1) return true; // too little variance to judge
+        const zScore = Math.abs(signal.normalized_value - mean) / stddev;
+        if (zScore > 3) {
+          console.warn(`[Anomaly Guard] REJECTED ${key}: value ${signal.normalized_value} is ${zScore.toFixed(1)} stddev from mean ${mean.toFixed(1)} (stddev=${stddev.toFixed(1)})`);
+          return false;
+        }
+        return true;
+      });
+
+      const rejected = successfulSignals.length - validatedSignals.length;
+      if (rejected > 0) console.log(`[Anomaly Guard] Rejected ${rejected} outlier signal(s)`);
+
+    } else {
+      const since = new Date(Date.parse(today + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10);
+      const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+      const history: Record<string, number[]> = {};
+      for (let o = 0; ; o += 1000) {
+        const { data } = await supabase.from('signals').select('date, source, category, signal_type, normalized_value')
+          .gte('date', since).lt('date', today).in('signal_type', ['demand', 'supply', 'momentum', 'context'])
+          .order('date', { ascending: false }).range(o, o + 999);
+        for (const h of data || []) {
+          const key = `${h.source}_${h.category}`;
+          if ((history[key] ||= []).length < 8) history[key].push(Number(h.normalized_value));
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const { data: heldData } = await supabase.from('signals').select('category, normalized_value')
+        .eq('source', 'guard_held').eq('date', yesterday);
+      const heldYesterday: Record<string, number> = {};
+      for (const h of heldData || []) heldYesterday[String(h.category)] = Number(h.normalized_value);
+
+      validatedSignals = successfulSignals.filter((signal) => {
+        const key = `${signal.source}_${signal.category}`;
+        const d = anomalyDecision(signal.normalized_value, history[key] || [], heldYesterday[key] ?? null);
+        if (d.action === 'confirm') {
+          console.log(`[Anomaly Guard] ${key}: ${signal.normalized_value} confirms yesterday's held ${d.held}; accepted as a level change (z ${d.z})`);
+          signal.metadata = { ...(signal.metadata || {}), guard: 'confirmed_level_change', held_yesterday: d.held, z: d.z };
+          return true;
+        }
+        if (d.action === 'hold') {
+          console.warn(`[Anomaly Guard] HELD ${key}: ${signal.normalized_value} is ${d.z} sd from ${d.mean} (sd ${d.sd}); scored only if tomorrow confirms it`);
+          heldRows.push({
+            date: today, source: 'guard_held', signal_type: 'candidate', category: key,
+            normalized_value: signal.normalized_value, raw_value: signal.raw_value,
+            metadata: { source: signal.source, category: signal.category, z: d.z, mean: d.mean, sd: d.sd },
+          });
+          return false;
+        }
+        return true;
+      });
+      const held = successfulSignals.length - validatedSignals.length;
+      if (held > 0) console.log(`[Anomaly Guard] Held ${held} reading(s) for confirmation`);
+    }
 
     // Defensive layer: never persist a supply reading that measured nothing (raw_value 0).
     // A collector can return HTTP 200 with an empty body (success === true) yet contain no
     // profiles/listings; that is the soft-failure that floored the talent-availability index.
     // calculate-fwi also excludes these, but dropping them here keeps the signals table clean
     // so an empty reading can never influence the supply average.
+    // Not for the official series: bls_incorporated's raw value is a
+    // year-over-year change and is negative in a falling month (-3.73 on the
+    // 2026-10-26 seam day, dropped here and its health marked failed while the
+    // score used the vote rebuilt from the release record).
+    const OFFICIAL_SUPPLY = ['census_bfs_pbs', 'bls_incorporated'];
     const cleanedSignals = validatedSignals.filter(signal => {
-      if (signal.signal_type === 'supply' && (signal.raw_value == null || signal.raw_value <= 0)) {
+      if (signal.signal_type === 'supply' && !OFFICIAL_SUPPLY.includes(signal.source) && (signal.raw_value == null || signal.raw_value <= 0)) {
         console.log(`[Persist] dropping empty supply signal ${signal.source}/${signal.category} (raw_value=${signal.raw_value})`);
         return false;
       }
@@ -1692,12 +1882,36 @@ serve(async (req) => {
 
     const { error: upsertError } = await supabase
       .from('signals')
-      .upsert(signalRecords, { onConflict: 'date,source,signal_type,category' });
+      .upsert([...signalRecords, ...heldRows], { onConflict: 'date,source,signal_type,category' });
 
     if (upsertError) throw upsertError;
 
+    // trial_trends, promoted at the seam: today's Trends reading against its own
+    // trailing 28 readings, through the same guard, with its own health row.
+    if (retiredNow) {
+      const rawTrends = successfulSignals.find(s => s.source === 'trial_trends_raw' && s.raw_value > 0);
+      let trendsError: string | undefined = rawTrends ? undefined : 'no Trends reading collected today';
+      let wrote: string[] = [];
+      try {
+        const r = rawTrends ? await trendsRowFor(supabase, today, rawTrends.raw_value) : null;
+        if (rawTrends && !r) trendsError = 'too little trailing history to score';
+        if (r) {
+          const { keep, held } = await guardPromoted(supabase, [r], today);
+          const { error } = await supabase.from('signals').upsert([...keep, ...held], { onConflict: 'date,source,signal_type,category' });
+          if (error) trendsError = error.message; else wrote = keep.map(k => k.source);
+          if (held.length) trendsError = `held by the anomaly guard (z ${held[0].metadata.z})`;
+        }
+      } catch (e) { trendsError = (e as Error).message; }
+      await writePromotedHealth(supabase, ['trial_trends'], wrote, { trial_trends: trendsError }, 'ingest-signals');
+    }
+
     const successfulSources = [...new Set(successfulSignals.map(s => s.source))];
-    const confidence = calculateWeightedConfidence(successfulSources);
+    if (retiredNow) {
+      const { data: promotedToday } = await supabase.from('signals').select('source')
+        .eq('date', today).in('source', PROMOTED);
+      for (const src of new Set((promotedToday || []).map((r: { source: string }) => r.source))) successfulSources.push(src);
+    }
+    const confidence = calculateWeightedConfidence(successfulSources, today);
 
     if (runData?.id) {
       await supabase.from('pipeline_runs').update({
@@ -1725,7 +1939,7 @@ serve(async (req) => {
     const now = new Date().toISOString();
     const healthyRows: Array<Record<string, unknown>> = [];
     const failedRows: Array<Record<string, unknown>> = [];
-    for (const src of Object.keys(SOURCE_CONFIDENCE_WEIGHTS)) {
+    for (const src of Object.keys(weightsFor(today))) {
       const srcSignals = allSignals.filter(s => s.source === src);
       if (srcSignals.length === 0) continue;
       const errors = srcSignals.filter(s => !s.success);
@@ -1743,8 +1957,21 @@ serve(async (req) => {
         failedRows.push({ source: src, pipeline: 'fwi', last_checked: now, status: 'failed', error_count: errors.length, metadata: { last_error: errors[0]?.error || null, ...providerMetadata(src) }, updated_at: now });
       }
     }
-    if (healthyRows.length > 0) await supabase.from('data_source_health').upsert(healthyRows, { onConflict: 'source' });
-    if (failedRows.length > 0) await supabase.from('data_source_health').upsert(failedRows, { onConflict: 'source' });
+    // Keyed by (pipeline, source) from migration 024; a failed write is logged, not silent.
+    for (const batch of [healthyRows, failedRows]) {
+      if (!batch.length) continue;
+      const { error: healthError } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'pipeline,source' });
+      if (healthError) console.warn('[Health] index health write failed:', healthError.message);
+    }
+    // From the seam the retired inputs are not collected, so their health rows
+    // would sit stale forever. Removed here, every run, idempotently, rather
+    // than by a migration someone has to remember to apply after the first v2
+    // run (Krish, 2026-10-23: this has to be antifragile, not schedule-bound).
+    if (retiredNow) {
+      const { error: cleanupError } = await supabase.from('data_source_health').delete()
+        .eq('pipeline', 'fwi').in('source', [...leftAtSeam]);
+      if (cleanupError) console.warn('[Health] retired-source cleanup failed:', cleanupError.message);
+    }
 
     console.log('[Pipeline] Triggering FWI calculation...');
     let fwiResult: FwiResult = { error: 'FWI calculation not attempted' };

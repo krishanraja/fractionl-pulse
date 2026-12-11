@@ -237,6 +237,59 @@ The dated script preserves the earlier method for reproducing that result;
 merging the two measurements does not turn either exploratory result into
 a validated claim.
 
+**Pre-registered 2026-10-23, written and committed before the data was
+pulled: a fourth anchor, Indeed Hiring Lab job postings.** Indeed publishes a
+daily, keyless job-postings index by occupational category from February 2020
+(`github.com/hiring-lab/job_postings_tracker`, `US/job_postings_by_sector_US.csv`,
+`total postings`). It is the only free anchor at the FWI's own frequency, and
+it measures advertised demand for the functions the six FWI roles lead. The
+anchor is the unweighted mean of four categories chosen for their role
+mapping, fixed now: Accounting (CFO), Marketing (CMO), Software Development
+(CTO), Management (COO, CEO). Held out of the composite permanently.
+
+- **Single primary test:** weekly (Saturday-ending, daily era, complete weeks
+  only) week-on-week change in the FWI **demand pillar** against week-on-week
+  change in that anchor, lag 0. Hypothesis: positive. Report r, n and the 95%
+  CI whichever way it falls.
+- **Secondary, reported but not claimed:** the same on levels, and on the FWI
+  overall. No lag scan; a scan is how the 288-cell result above found its one
+  cell.
+- **Pass, stated in advance:** r > 0 with a CI excluding zero. A CI that spans
+  zero is reported as "no detectable relationship at this n", not retried.
+
+Found during the 2026-10-23 citability sprint (`docs/CITABILITY.md`), which
+also found that 8 of the 16 weighted inputs never moved in the daily era. That
+finding does not change this test; it is the published series that is tested.
+
+**Fourth measurement, 2026-10-23, the pre-registered test above**
+(`scripts/validate-anchor-indeed.mjs`, `npm run validate:indeed`; the
+pre-registration is commit `e4d5572`, this result the commit after it).
+
+```
+PRIMARY   FWI demand WoW change vs Indeed anchor WoW change, lag 0
+          r = -0.53   n = 18   95% CI [-0.80, -0.09]    FAIL, opposite sign
+SECONDARY (reported, not claimed)
+          overall WoW change   r = -0.30  n = 18  CI [-0.67, 0.20]
+          demand level         r =  0.57  n = 19  CI [ 0.16, 0.82]
+          overall level        r =  0.37  n = 19  CI [-0.10, 0.71]
+```
+
+**The hypothesis failed, and it failed the wrong way.** Week to week, the
+demand pillar moved against advertised postings for the functions its roles
+lead. Measured: the sign and the n above. The first explanation tried,
+that the pillar's weekly change is composition noise from which role rows
+arrived, **does not survive a check**: rebuilding the demand pillar with one
+vote per source and a missing source carried forward (`node
+scripts/seam-impact.mjs --series`, variants B and C) gives r = -0.42 and
+-0.55 at the same n=18. That check was post hoc and is not a test. The
+mechanism is unknown. One untested reading is that postings naming
+"fractional" move against full-time postings for the same functions; nothing
+here supports it beyond the sign. The positive levels correlation is
+secondary and both series drifted over the summer, so it is not claimed
+either. This is the
+publishable statement: **as of 2026-10-23 the FWI is not validated against any
+held-out official or market measure at n = 17 to 20 weeks.**
+
 ---
 
 ## 2. Independence: publish the effective number of inputs
@@ -285,6 +338,19 @@ keeps its correct predictions is not evidence of anything.
 The claim to publish is therefore **"20 tracked inputs, 10.7 effective"** — and
 it is a stronger claim than expected, which is the opposite of the usual reason
 for publishing your own weakest number.
+
+**Correction, 2026-10-23: the 10.7 was a measurement error, and the hypothesis
+was right.** The script set the correlation of a zero-variance input to 0, and
+the participation ratio reads a row of zeros as a perfectly independent input,
+so every input that never moves added about one to the count. Eight weighted
+inputs never moved in the daily era (`brave_news`, `brave_web`, `reddit`,
+`brave_talent` read the collector's page size of 20; `guardian` and
+`mediastack` read 0; `podchaser` and `gofractional` sit at the normalizer's
+ceiling). With them reported separately rather than counted, the measured
+figure on 2026-10-23 is **4.4 effective inputs** (145 days, 8 moving
+sources). "Closer to 5 than to 20" stands. The 10.7 and 11.3 figures are
+superseded, and the public surfaces that quote 10.7 are corrected under
+`docs/CITABILITY.md`.
 
 ---
 
@@ -382,6 +448,45 @@ in `ingest-signals` and understood by the weekly audit. It earns weight from a
 measured result under §5 or it is dropped. A candidate source that silently
 starts moving the published number before anything has validated it is how an
 index loses the right to be called one.
+
+**First evaluation, 2026-10-22: not promoted, and the stored series cannot be
+promoted as specified** (`scripts/evaluate-sec-candidate.mjs`,
+`npm run evaluate:sec`, outcome 2). Track record: 26 daily rows since
+2026-09-21, which is 31 days, so a short series by this section's own standard.
+Worse, the stored value is a rolling 90-day count: raw 687 to 743 (CV 1.9%),
+normalised 48 to 52 across all 26 rows. That is the `serpapi_supply_trends`
+defect again, a near-constant, produced here by the window rather than a
+reporting floor. The same filings counted per calendar week (SEC full-text
+search is keyless and has history) swing 35 to 115 a week (CV 35%), so the
+information is in the data and the 90-day window averages it away.
+
+Measured on the weekly counts, daily era, n = 20 independent weeks
+(2026-06-01 to 2026-10-18). The test was fixed before reading any data: total
+weekly filings against the demand pillar, levels, lag 0.
+
+```
+filings vs demand pillar, lag 0     n = 20   r = 0.35   95% CI [-0.11, 0.69]
+  leave-one-week-out range 0.26 to 0.42
+```
+
+The CI spans zero: no relationship is demonstrated, and this is not a rejection
+of the idea either, since the CI does not rule out a moderate one. The 15
+exploratory cells (leads 0-2 weeks and week-on-week changes, four fields) are
+not claimed. Four exclude zero against about 0.8 expected by chance: culture
+levels (r = 0.54), culture week-on-week (0.68), culture at a 2-week lag
+(-0.49, wrong-signed), supply week-on-week (-0.48). The two culture positives
+fall to 0.27 and 0.37 when the single week of 2026-08-03 (115 filings, the
+series maximum) is dropped, so one week produced them. That is measured; that
+a news-led culture pillar reacted to the same event that produced the filings
+is an inference.
+
+**Verdict: stay probationary, zero weight, no promotion on this evidence.**
+Proposed, not applied (it changes what a collected series means, so it is
+Krish's call): re-specify the collected value as a 7-day filing count in place
+of the 90-day count, with an effective date and no restatement of the stored
+rows. Re-run this script at n >= 30 weeks (about 2026-12-28); promotion needs
+the pre-registered primary CI to exclude zero and a max |r| below 0.8 against
+every existing input.
 
 Explicitly rejected: anything requiring a scraper against a site whose terms
 forbid it, and anything that is a fourth news API. The first is a legal risk for

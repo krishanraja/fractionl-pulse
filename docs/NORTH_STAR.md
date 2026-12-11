@@ -8,6 +8,33 @@
 
 Set by Krish on 18 October 2026, and not reached yet. Everything below serves it, every session in this repository works toward it, and only Krish changes it.
 
+## The number
+
+**Consecutive days at 10/10 citability**, scored every day from live evidence by `scripts/citability.mjs` against [CITABILITY.md](CITABILITY.md) and recorded in [`citability-log.jsonl`](citability-log.jsonl). Target: **30 days in a row**, set by Krish on 26 October 2026 ("one month for now and then let's move from there"). The goal behind it, in his words: "maintain 10/10 data collection consistently for a number of months so that this becomes a sellable product eventually."
+
+The streak cannot start before 17 November 2026, when the last of three inputs clears the delivery bar (if none misses again), so the earliest the target can be met is 16 December 2026. Any day below 10 resets it to zero. When it is met, Krish sets the next length.
+
+```yaml north-star-metric
+metric: "Consecutive days at 10/10 citability (docs/citability-log.jsonl)"
+unit: days
+direction: up
+target: 30
+deadline: 2026-12-16
+ladder_shape: linear
+source: "docs/citability-log.jsonl, written daily by scripts/citability.mjs in .github/workflows/publication-check.yml"
+status: active
+ladder:
+  - [2026-11-17, 1]
+  - [2026-11-24, 8]
+  - [2026-12-01, 15]
+  - [2026-12-08, 22]
+  - [2026-12-16, 30]
+```
+
+**Stage 0, the sprint (23 to 30 October 2026):** the citability score itself, 10/10 targeted by Friday 30 October; Krish kept the bar at 9.5 for Friday (2026-10-23), and it read 9.5 on 26 October. That score is now the input to the streak above.
+
+Urgency (U1 to U5) is worked out every week from where the number stands against that week's target, by [the harness contract](https://github.com/krishanraja/ai-harness/blob/main/contract/north-star-metric.md). Set by Krish on 23 October 2026.
+
 ## The user outcome
 
 A reader can tell, in under one minute, whether fractional leadership demand is expanding or contracting, which C-suite roles are moving, and how complete the evidence is.

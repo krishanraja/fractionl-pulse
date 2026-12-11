@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { dataForSeoPost, parsePeopleAlsoAsk, parseRelatedQueries } from '../_shared/dataforseo.ts';
+import { HEALTH_CONFLICT, RADAR_SOURCES, radarHealthPlan, readGeneration, type RadarGeneration } from '../_shared/radar-health.ts';
 
 // Content Radar harvester. Where ingest-signals COUNTS sources into a 0-100 number,
 // this keeps the TEXT (rising queries, questions, headlines, post/episode/video titles,
@@ -21,9 +22,6 @@ const BRAVE_API_KEY = Deno.env.get('BRAVE_API_KEY') || '';
 const NEWS_API_KEY = Deno.env.get('NEWS_API_KEY') || '';
 const MEDIASTACK_API_KEY = Deno.env.get('MEDIASTACK_API_KEY') || '';
 const GUARDIAN_API_KEY = Deno.env.get('GUARDIAN_API_KEY') || '';
-const PODCHASER_API_KEY = Deno.env.get('PODCHASER_API_KEY') || '';
-const PODCHASER_CLIENT_ID = Deno.env.get('PODCHASER_CLIENT_ID') || '';
-const PODCHASER_CLIENT_SECRET = Deno.env.get('PODCHASER_CLIENT_SECRET') || '';
 const YOUTUBE_API_KEY = Deno.env.get('YOUTUBE_API_KEY') || '';
 const APIFY_API_KEY = Deno.env.get('APIFY_API_KEY') || '';
 
@@ -34,7 +32,9 @@ const shouldSkip = (s: string) => SKIP_SOURCES.includes(s);
 
 // Per-source diagnostics surfaced in the response to explain 0-doc sources (key state + last error).
 const SRC_DIAG: Record<string, string> = {};
-const diag = (k: string, v: string) => { SRC_DIAG[k] = v; };
+// A timeout note is kept: a collector still running in the background after
+// its timeout must not replace the reason its sources came back empty.
+const diag = (k: string, v: string) => { if (!SRC_DIAG[k]?.startsWith('collector timeout')) SRC_DIAG[k] = v; };
 
 // ---- Fractional vocabulary (the curated niche the whole product is tuned to) ----
 const ROLES = [
@@ -146,11 +146,22 @@ async function fetchWithRetry(url: string, options: RequestInit = {}, maxRetries
   throw lastError || new Error('fetchWithRetry exhausted');
 }
 
+// Collectors that harvest more than one source, by their timeout label.
+const COLLECTOR_SOURCES: Record<string, string[]> = { news: ['newsapi', 'mediastack', 'guardian', 'brave_news'] };
+
 // Per-collector soft timeout → degrade to [] so one slow vendor never blocks the run.
 function withTimeout<T>(p: Promise<T>, ms: number, fallback: T, label: string): Promise<T> {
   return new Promise<T>((resolve) => {
     let settled = false;
-    const t = setTimeout(() => { if (!settled) { settled = true; console.warn(`[Timeout] ${label} > ${ms}ms`); resolve(fallback); } }, ms);
+    const t = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      console.warn(`[Timeout] ${label} > ${ms}ms`);
+      // A timed-out collector returns its empty fallback, so without this its
+      // sources would be recorded as empty with no reason given.
+      for (const s of (COLLECTOR_SOURCES[label] || [label])) diag(s, `collector timeout after ${ms}ms${SRC_DIAG[s] ? `; ${SRC_DIAG[s]}` : ''}`);
+      resolve(fallback);
+    }, ms);
     p.then(v => { if (!settled) { settled = true; clearTimeout(t); resolve(v); } },
            () => { if (!settled) { settled = true; clearTimeout(t); resolve(fallback); } });
   });
@@ -243,16 +254,18 @@ async function harvestNews(): Promise<ContentDoc[]> {
       const url = `https://newsapi.org/v2/everything?q=${encodeURIComponent(q)}&from=${from}&language=en&sortBy=publishedAt&pageSize=30&apiKey=${NEWS_API_KEY}`;
       const res = await fetchWithRetry(url);
       if (res.ok) { const d = await res.json(); for (const a of (d.articles || [])) if (a.title) docs.push({ source: 'newsapi', doc_type: 'headline', text: a.title, url: a.url, raw: { src: a.source?.name } }); }
-    } catch (e) { console.error('[News/newsapi]', (e as Error).message); }
-  }
+      else diag('newsapi', `HTTP ${res.status}`);
+    } catch (e) { console.error('[News/newsapi]', (e as Error).message); diag('newsapi', 'err: ' + (e as Error).message); }
+  } else if (!NEWS_API_KEY) diag('newsapi', 'no NEWS_API_KEY');
   // Mediastack
   if (MEDIASTACK_API_KEY && !shouldSkip('mediastack')) {
     try {
       const url = `http://api.mediastack.com/v1/news?access_key=${MEDIASTACK_API_KEY}&keywords=fractional+executive&languages=en&limit=30&sort=published_desc`;
       const res = await fetchWithRetry(url, {}, 2, 10000);
       if (res.ok) { const d = await res.json(); for (const a of (d.data || [])) if (a.title) docs.push({ source: 'mediastack', doc_type: 'headline', text: a.title, url: a.url, raw: { src: a.source } }); }
-    } catch (e) { console.error('[News/mediastack]', (e as Error).message); }
-  }
+      else diag('mediastack', `HTTP ${res.status}`);
+    } catch (e) { console.error('[News/mediastack]', (e as Error).message); diag('mediastack', 'err: ' + (e as Error).message); }
+  } else if (!MEDIASTACK_API_KEY) diag('mediastack', 'no MEDIASTACK_API_KEY');
   // Guardian (90-day window — fractional-exec coverage in prestige media is sparse).
   if (GUARDIAN_API_KEY && !shouldSkip('guardian')) {
     try {
@@ -262,20 +275,21 @@ async function harvestNews(): Promise<ContentDoc[]> {
       if (res.ok) { const d = await res.json(); diag('guardian', `total=${d.response?.total ?? '?'}`); for (const a of (d.response?.results || [])) if (a.webTitle) docs.push({ source: 'guardian', doc_type: 'headline', text: a.webTitle, url: a.webUrl }); }
       else diag('guardian', `HTTP ${res.status}`);
     } catch (e) { console.error('[News/guardian]', (e as Error).message); diag('guardian', 'err: ' + (e as Error).message); }
-  }
+  } else if (!GUARDIAN_API_KEY) diag('guardian', 'no GUARDIAN_API_KEY');
   // Brave News
   if (BRAVE_API_KEY && !shouldSkip('brave_news')) {
     try {
       const url = `https://api.search.brave.com/res/v1/news/search?q=${encodeURIComponent(q)}&count=20&freshness=pw`;
       const res = await fetchWithRetry(url, { headers: { 'X-Subscription-Token': BRAVE_API_KEY } }, 2, 8000);
       if (res.ok) { const d = await res.json(); for (const a of (d.results || [])) if (a.title) docs.push({ source: 'brave_news', doc_type: 'headline', text: a.title, url: a.url }); }
-    } catch (e) { console.error('[News/brave]', (e as Error).message); }
-  }
+      else diag('brave_news', `HTTP ${res.status}`);
+    } catch (e) { console.error('[News/brave]', (e as Error).message); diag('brave_news', 'err: ' + (e as Error).message); }
+  } else if (!BRAVE_API_KEY) diag('brave_news', 'no BRAVE_API_KEY');
   return docs;
 }
 
 async function harvestBraveWeb(): Promise<ContentDoc[]> {
-  if (!BRAVE_API_KEY || shouldSkip('brave_web')) return [];
+  if (!BRAVE_API_KEY || shouldSkip('brave_web')) { if (!BRAVE_API_KEY) diag('brave_web', 'no BRAVE_API_KEY'); return []; }
   const docs: ContentDoc[] = [];
   const terms = ['fractional executive trends', 'hiring a fractional CFO', 'fractional CMO playbook', 'fractional leadership 2026'];
   for (const term of terms) {
@@ -285,7 +299,7 @@ async function harvestBraveWeb(): Promise<ContentDoc[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = await res.json();
       for (const r of (d.web?.results || [])) if (r.title) docs.push({ source: 'brave_web', doc_type: 'web_result', text: r.title, url: r.url, raw: { term } });
-    } catch (e) { console.error('[BraveWeb]', (e as Error).message); }
+    } catch (e) { console.error('[BraveWeb]', (e as Error).message); diag('brave_web', 'err: ' + (e as Error).message); }
   }
   return docs;
 }
@@ -338,39 +352,8 @@ async function harvestHN(): Promise<ContentDoc[]> {
   return docs;
 }
 
-// Podchaser uses OAuth client-credentials: exchange client_id+secret for a short-lived
-// access token each run (auto-refreshing, so it can never silently expire like a hardcoded key).
-async function getPodchaserToken(): Promise<string> {
-  const r = await fetchWithRetry('https://api.podchaser.com/graphql', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: `mutation { requestAccessToken(input:{grant_type: CLIENT_CREDENTIALS, client_id:"${PODCHASER_CLIENT_ID}", client_secret:"${PODCHASER_CLIENT_SECRET}"}) { access_token } }` }),
-  }, 1, 10000);
-  const j = await r.json();
-  const tok = j?.data?.requestAccessToken?.access_token;
-  if (!tok) throw new Error('token: ' + (j?.errors?.[0]?.message || 'no access_token'));
-  return tok;
-}
-
-async function harvestPodchaser(): Promise<ContentDoc[]> {
-  const haveCreds = PODCHASER_CLIENT_ID && PODCHASER_CLIENT_SECRET;
-  if (!haveCreds || shouldSkip('podchaser')) { diag('podchaser', haveCreds ? 'skipped' : 'no Podchaser client creds'); return []; }
-  const docs: ContentDoc[] = [];
-  try {
-    const token = await getPodchaserToken();
-    // Match the proven FWI ingest query shape exactly (paginatorInfo + first:50).
-    const query = `{ podcasts(searchTerm: "fractional executive", first: 50) { paginatorInfo { total } data { title } } }`;
-    const res = await fetchWithRetry('https://api.podchaser.com/graphql', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({ query }),
-    }, 2, 10000);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const d = await res.json();
-    if (d.errors) diag('podchaser', 'gql_err: ' + JSON.stringify(d.errors).slice(0, 140));
-    else diag('podchaser', `total=${d.data?.podcasts?.paginatorInfo?.total ?? '?'} returned=${(d.data?.podcasts?.data || []).length}`);
-    for (const p of (d.data?.podcasts?.data || [])) if (p.title) docs.push({ source: 'podchaser', doc_type: 'podcast_title', text: p.title });
-  } catch (e) { console.error('[Podchaser]', (e as Error).message); diag('podchaser', 'err: ' + (e as Error).message); }
-  return docs;
-}
+// Podchaser is not harvested (Ruling, Krish, 2026-11-18: all Podchaser attention
+// goes to growth-mindmake and growth-makeyourmindup).
 
 async function harvestATS(): Promise<ContentDoc[]> {
   if (shouldSkip('ats_boards')) return [];
@@ -409,7 +392,7 @@ async function harvestATS(): Promise<ContentDoc[]> {
 }
 
 async function harvestYouTube(): Promise<ContentDoc[]> {
-  if (!YOUTUBE_API_KEY || shouldSkip('youtube')) return [];
+  if (!YOUTUBE_API_KEY || shouldSkip('youtube')) { if (!YOUTUBE_API_KEY) diag('youtube', 'no YOUTUBE_API_KEY'); return []; }
   const docs: ContentDoc[] = [];
   const publishedAfter = new Date(Date.now() - 60 * 86400000).toISOString();
   for (const { phrase, role } of ROLES.slice(0, 4)) {
@@ -495,7 +478,6 @@ serve(async (req) => {
       t(harvestBraveWeb(), [] as ContentDoc[], 'brave_web'),
       t(harvestReddit(), [] as ContentDoc[], 'reddit'),
       t(harvestHN(), [] as ContentDoc[], 'hn'),
-      t(harvestPodchaser(), [] as ContentDoc[], 'podchaser'),
       t(harvestATS(), [] as ContentDoc[], 'ats_boards'),
       t(harvestYouTube(), [] as ContentDoc[], 'youtube'),
       t(harvestMarketplaces(), [] as ContentDoc[], 'marketplace'),
@@ -528,43 +510,59 @@ serve(async (req) => {
       }
     }
 
-    // Source health (batched, healthy vs failed by whether the source produced any docs).
-    const now = new Date().toISOString();
-    const sourceNames = ['serpapi_related', 'serpapi_paa', 'google_autocomplete', 'newsapi', 'mediastack', 'guardian', 'brave_news', 'brave_web', 'reddit', 'hn', 'podchaser', 'ats_boards', 'youtube', 'marketplace'];
-    const produced = new Set(allDocs.map(d => d.source));
-    // `pipeline` keeps these out of the FWI source universe. They share one
-    // table with the index's own sources, and without the discriminator the
-    // weekly audit reconciles them against SOURCE_CONFIDENCE_WEIGHTS every week
-    // and reports seven "stale rows" that are in fact a healthy second pipeline.
-    const healthy = sourceNames.filter(s => produced.has(s)).map(s => ({
-      source: s, pipeline: 'content_radar', last_checked: now, last_success: now, status: 'healthy', error_count: 0,
-      metadata: { last_error: null, ...(s === 'serpapi_related' || s === 'serpapi_paa' ? { provider: 'dataforseo' } : {}) },
-      updated_at: now,
-    }));
-    if (healthy.length) await supabase.from('data_source_health').upsert(healthy, { onConflict: 'source' });
-
     const bySource: Record<string, number> = {};
     for (const d of allDocs) bySource[d.source] = (bySource[d.source] || 0) + 1;
 
-    if (runData?.id) {
-      await supabase.from('pipeline_runs').update({
-        completed_at: now, status: 'success', records_inserted: rows.length,
-        metadata: { week_start: weekStart, by_source: bySource, total_docs: allDocs.length, deduped: rows.length },
-      }).eq('id', runData.id);
+    // Source health. `pipeline` keeps the radar's rows out of the index's
+    // source universe, and the radar writes only rows it owns: a source the
+    // index also collects (newsapi) keeps the index's row, which the 06:00
+    // ingest wrote an hour earlier (radar-health.ts says why). A radar source
+    // that produced nothing is recorded as failed with its reason.
+    const now = new Date().toISOString();
+    // Keyed by (pipeline, source) from migration 024: the radar writes only its
+    // own content_radar rows, newsapi included, and never the index's.
+    const healthPlan = radarHealthPlan({ sources: RADAR_SOURCES, produced: bySource, skipped: SKIP_SOURCES, diag: SRC_DIAG, now });
+    const healthWriteErrors: string[] = [];
+    // Uniform columns per batch; the failed and idle batches omit last_success
+    // so a source's last genuine success is preserved.
+    for (const batch of [healthPlan.healthy, healthPlan.failed, healthPlan.idle]) {
+      if (!batch.length) continue;
+      const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: HEALTH_CONFLICT });
+      if (error) healthWriteErrors.push(error.message);
     }
+    const health = {
+      healthy: healthPlan.healthy.map(r => r.source),
+      failed: healthPlan.failed.map(r => r.source),
+      skipped: healthPlan.idle.map(r => r.source),
+      errors: healthWriteErrors,
+    };
 
-    // Best-effort: trigger the radar generation right after harvest. The run row is already
-    // 'success' above, so a slow radar call here can never strand the harvest run; the timeout
-    // bounds total wall-clock under the pg_cron caller timeout. The weekly pg_cron also has a
-    // safety path: generate-content-radar is idempotent and can be re-invoked for the week.
-    let radar: unknown = { skipped: true };
+    // Generation runs after collection and has its own outcome. The harvest
+    // receipt used to be marked success before this call, and its answer was
+    // returned to a pg_cron caller nobody reads, so a week with no radar
+    // looked complete. HTTP 200 with ok:false is a failed generation.
+    let generation: RadarGeneration;
     try {
       const auth = req.headers.get('Authorization') || `Bearer ${SUPABASE_SERVICE_KEY}`;
       const r = await fetch(`${SUPABASE_URL}/functions/v1/generate-content-radar?week_start=${weekStart}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(70000) });
-      radar = r.ok ? await r.json() : { error: `HTTP ${r.status}` };
-    } catch (e) { radar = { error: (e as Error).message }; }
+      generation = readGeneration(r.status, await r.json().catch(() => null));
+    } catch (e) { generation = readGeneration(null, null, (e as Error).message); }
+    const generationReceipt = generation.outcome === 'failed'
+      ? { outcome: 'failed', reason: generation.reason }
+      : { outcome: generation.outcome, topics: generation.detail.topics ?? null, questions: generation.detail.questions ?? null, confidence: generation.detail.confidence ?? null };
 
-    return new Response(JSON.stringify({ success: true, week_start: weekStart, docs_collected: allDocs.length, docs_stored: rows.length, by_source: bySource, diag: SRC_DIAG, radar }), {
+    // Collection succeeded, so the harvest run stays 'success' (its rows are
+    // stored); the generation outcome is recorded beside it, not folded in.
+    if (runData?.id) {
+      const { error: runError } = await supabase.from('pipeline_runs').update({
+        completed_at: new Date().toISOString(), status: 'success', records_inserted: rows.length,
+        error: generation.outcome === 'failed' ? `radar generation failed: ${generation.reason}` : null,
+        metadata: { week_start: weekStart, by_source: bySource, total_docs: allDocs.length, deduped: rows.length, health, generation: generationReceipt },
+      }).eq('id', runData.id);
+      if (runError) console.error('[ContentHarvest] run receipt write failed:', runError.message);
+    }
+
+    return new Response(JSON.stringify({ success: true, week_start: weekStart, docs_collected: allDocs.length, docs_stored: rows.length, by_source: bySource, diag: SRC_DIAG, health, generation: generationReceipt, radar: generation.detail }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
