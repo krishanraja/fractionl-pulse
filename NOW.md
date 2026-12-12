@@ -1,8 +1,8 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-11
-head: fe8e30e
+as_of: 2026-12-12
+head: f6f40e1
 lifecycle: live
 production_url: https://pulse.fractionl.ai
 state_doc: docs/DOCUMENTATION_GOVERNANCE.md
@@ -31,9 +31,9 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-11)
+## Where it is right now (as of 2026-12-12)
 
-<!-- north-star-state {"week_of": "2026-10-26", "week_target": 0, "current": 0, "current_as_of": "2026-12-11", "current_source": "docs/citability-log.jsonl", "urgency": 2, "urgency_reason": "the streak cannot start before 2027-01-01 after serpapi_linkedin slipped again, so one missed day pushes the start again; U2 inferred, the harness contract was not readable from the session that set it"} --> **North Star number: U2, on the ladder but with no slack.** Days in a row at 10/10 citability: 0 of 30 (target set by Krish on 2026-10-26: one month, then extend), recorded daily in `docs/citability-log.jsonl` by `npm run citability`. The latest entry, 2026-12-11, scored 8/10 (reading 47, band 43 to 51): check 1 scored 0 because the log's own note reads "missing: 2026-12-11", and the one input-delivery check scored 0 with four open gaps: `serpapi_jobs` 22 of 30 days (clears 2026-12-17), `serpapi_linkedin` 9 of 30 (clears 2027-01-05), `trial_wikipedia` 25 of 30 (clears 2026-12-25) and `trial_trends` 19 of 30 (clears 2026-12-28), each only if it misses no more. The streak can start on 2027-01-05 at the earliest, so the earliest the 30 days can be met is 2027-02-03 (inferred from the log's clearing dates, not re-run). Stage 0 of the sprint (Friday 30 October) closed at 9.5, the bar Krish kept.
+<!-- north-star-state {"week_of": "2026-10-26", "week_target": 0, "current": 0, "current_as_of": "2026-12-12", "current_source": "docs/citability-log.jsonl", "urgency": 2, "urgency_reason": "the streak cannot start before 2027-01-01 after serpapi_linkedin slipped again, so one missed day pushes the start again; U2 inferred, the harness contract was not readable from the session that set it"} --> **North Star number: U2, on the ladder but with no slack.** Days in a row at 10/10 citability: 0 of 30 (target set by Krish on 2026-10-26: one month, then extend), recorded daily in `docs/citability-log.jsonl` by `npm run citability`. The latest entry, 2026-12-12, scored 8/10 (reading 46, band 41 to 51): check 1 scored 0 because the log's own note reads "missing: 2026-12-12", and the one input-delivery check scored 0 with four open gaps: `serpapi_jobs` 22 of 30 days (clears 2026-12-17), `serpapi_linkedin` 9 of 30 (clears 2027-01-05), `trial_wikipedia` 25 of 30 (clears 2026-12-25) and `trial_trends` 19 of 30 (clears 2026-12-28), each only if it misses no more. The streak can start on 2027-01-05 at the earliest, so the earliest the 30 days can be met is 2027-02-03 (inferred from the log's clearing dates, not re-run). Stage 0 of the sprint (Friday 30 October) closed at 9.5, the bar Krish kept.
 
 - Pulse readings now reach Control Center. Krish replaced SUPABASE_ACCESS_TOKEN on this repository on 2026-12-09, and the deploy of 2026-12-08 that had failed with "Invalid access token" passed on rerun (run 48178831798), the first deploy from GitHub to succeed since 2026-11-18. He set PULSE_EXPORT_TOKEN in Pulse's function secrets and in krishanraja/ai-observatory, with the variable PULSE_EXPORT_URL. ai-observatory's Pulse delivery dry run read the export, and the live run at 08:00 UTC (run 48256925477) read revisions 0 to 41: 20 revisions, posted 39 measurements, inserted 39, duplicate 0, refused 0, then acknowledged the checkpoint. A dry run at 08:02 found no new revisions. The scheduled delivery runs daily at 07:41 UTC, after the 06:00 ingest. (2026-12-09)
 - The 2026-12-08 repair plan is live: migrations 024 to 026 applied, all 23 repository functions deployed from main, pulse-export answers 401 without the token; readings older than the revision log read not_exported until their next write (detail in `docs/history/LOG.md`). (2026-12-08)
