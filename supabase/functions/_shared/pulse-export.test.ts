@@ -24,6 +24,9 @@ test('a delete always goes out, so a consumer never keeps a withdrawn value', ()
 });
 
 test('an export row carries units, method, geography and depth provenance', () => {
+  const score=toExportRow(rev({entity:'fwi_score',metadata:{unclassified_note:'internal',carried:true}}))
+  assert.equal('unclassified_note' in score.provenance,false)
+  assert.equal(score.provenance.carried,true)
   const row = toExportRow(rev({ source: 'serpapi_jobs', category: 'cfo', raw_value: 10,
     metadata: { provider: 'dataforseo', requested_depth: 10, returned_count: 10, at_cap: true, truncated: true, geography: 'US', sample_titles: ['x'] } }));
   assert.equal(row.value.raw, 10);
@@ -77,4 +80,25 @@ test('coverage tells the five failure states apart', () => {
 test('a monthly official series is not stale between releases', () => {
   assert.equal(cov({ source: 'bls_incorporated', lastObserved: '2026-11-12' }).state, 'delivered');
   assert.equal(cov({ source: 'bls_incorporated', lastObserved: '2026-09-12' }).state, 'too_stale');
+});
+
+test('simulated and estimated records never masquerade as measurements', () => {
+  for (const metadata of [{simulated:true},{estimated:'true'}, {synthetic:true}]) {
+    const r=rev({metadata});
+    assert.equal(selected(r, parseInclude(null)),false);
+    assert.equal(selected(r, parseInclude('context,candidate,trial')),false);
+    assert.equal(selected(r, parseInclude('synthetic')),true);
+    assert.equal(selected({...r,op:'delete'}, parseInclude(null)),true);
+    const out=toExportRow(r);
+    assert.equal(out.measured,false);
+    for(const [k,v] of Object.entries(metadata)) assert.equal(out.provenance[k],v);
+  }
+  assert.equal(selected(rev({metadata:{simulated:false, measure:'provider_estimated_total'}}),new Set()),true);
+});
+test('malformed values are not numeric zero, source coverage is retained and unsafe cursors fail', () => {
+  const row=toExportRow(rev({raw_value:' ', metadata:{provider_total:350,requested_depth:10,returned_count:10,at_cap:true, source_url:'https://example.test/index'}}));
+  assert.equal(row.value.raw,null);
+  assert.equal(row.provenance.provider_total,350);
+  assert.equal(row.provenance.source_url,'https://example.test/index');
+  assert.ok('error' in parseCursor('9007199254740993','50'));
 });

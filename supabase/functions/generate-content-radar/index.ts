@@ -1,3 +1,5 @@
+import { SOURCE_REGISTRY } from '../_shared/source-registry.ts';
+import { sampleRadar } from '../_shared/radar-sample.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -34,7 +36,7 @@ interface ParsedRadar { topics?: LlmTopic[]; questions?: LlmQuestion[]; saturate
 interface ExampleDoc { text: string; url?: string; source: string }
 
 // Sources whose docs feed the radar, used for the confidence denominator.
-const EXPECTED_SOURCES = ['serpapi_related', 'serpapi_paa', 'google_autocomplete', 'newsapi', 'mediastack', 'guardian', 'brave_news', 'brave_web', 'reddit', 'hn', 'ats_boards', 'youtube', 'marketplace'];
+const EXPECTED_SOURCES = SOURCE_REGISTRY.filter(s => s.pipeline === 'content_radar').map(s => s.source);
 
 function isoMonday(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00Z');
@@ -68,7 +70,7 @@ serve(async (req) => {
     // Load this week's harvested docs, every one, in pages. PostgREST returns
     // at most 1,000 rows a request, so a single read silently defined the week
     // by whichever rows came back first. Pages are read in id order up to a
-    // ceiling far above any week seen; a week past it is reported truncated.
+    // ceiling. Never publish over a previous generation from a partial read.
     const PAGE = 1000;
     const DOC_CEILING = 20000;
     const docs: Array<{ id: string; source: string; doc_type: string | null; text: string | null; url: string | null; role: string | null; rising_label: string | null; rising_value: number | null; engagement: number | null }> = [];
@@ -83,13 +85,11 @@ serve(async (req) => {
       if (!page || page.length < PAGE) break;
     }
     const docsRead = docs.length;
-    const MODEL_INPUT_LIMIT = 450;
-    const selection = {
-      docs_available: docsAvailable ?? docsRead, docs_read: docsRead, truncated: (docsAvailable ?? docsRead) > docsRead,
-      order: 'id ascending', page_size: PAGE, read_ceiling: DOC_CEILING, model_input_limit: MODEL_INPUT_LIMIT,
-      // The declared sample the model sees: highest priority first, id breaking ties.
-      sample: { rule: 'priority = 100 if rising_label + rising_value + engagement, descending; id ascending on ties', size: Math.min(MODEL_INPUT_LIMIT, docsRead), of: docsRead },
-    };
+    const { selection, ranked } = sampleRadar(docs, docsAvailable, PAGE, DOC_CEILING);
+    if (!selection.complete) {
+      return new Response(JSON.stringify({ ok: false, week_start: weekStart, error: 'incomplete_docs', selection }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     if (docs.length < 8) {
       return new Response(JSON.stringify({ ok: false, week_start: weekStart, error: 'insufficient_docs', docs: docsRead, selection }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -105,11 +105,6 @@ serve(async (req) => {
     for (const p of (prevTopics || [])) prevBySlug[p.slug] = p;
 
     // Build a compact LLM input. Prioritize rising/breakout + high-engagement docs, cap ~450.
-    const ranked = [...docs].sort((a, b) => {
-      const ra = (a.rising_label ? 100 : 0) + (a.rising_value || 0) + (a.engagement || 0);
-      const rb = (b.rising_label ? 100 : 0) + (b.rising_value || 0) + (b.engagement || 0);
-      return rb - ra || String(a.id).localeCompare(String(b.id));
-    }).slice(0, MODEL_INPUT_LIMIT);
     const docLines = ranked.map((d, i) => `${i}|${d.source}|${d.doc_type}|${(d.role || '-')}|${d.rising_label || '-'}|${(d.text || '').slice(0, 140)}`).join('\n');
     const seedList = (seeds || []).map(s => `${s.slug} (${s.label})`).join(', ');
     const prevList = Object.keys(prevBySlug).map(s => `${s} (${prevBySlug[s].label})`).join(', ') || 'none yet';
@@ -148,7 +143,7 @@ Be specific and grounded in the signals. No fluff.`;
     const saturated: string[] = Array.isArray(parsed.saturated) ? parsed.saturated.slice(0, 6) : [];
 
     // Never write an empty week.
-    if (llmTopics.length === 0) {
+    if (truncated || llmTopics.length === 0) {
       return new Response(JSON.stringify({ ok: false, week_start: weekStart, error: 'no_topics_parsed' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
@@ -158,7 +153,8 @@ Be specific and grounded in the signals. No fluff.`;
     for (const tp of llmTopics) {
       const idxs: number[] = [...new Set<number>((Array.isArray(tp.doc_indices) ? tp.doc_indices : []).filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < ranked.length))];
       const members = idxs.map(i => ranked[i]);
-      const docCount = Math.max(members.length, 1);
+      if (!members.length) throw new Error('radar_topic_without_input');
+      const docCount = members.length;
       const engagement = members.reduce((s, m) => s + (m.engagement || 0), 0);
       const sources = [...new Set(members.map(m => m.source))];
       const isBreakout = members.some(m => /breakout/i.test(m.rising_label || '') || (m.rising_value || 0) >= 300);
