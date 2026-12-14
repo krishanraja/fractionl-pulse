@@ -66,7 +66,7 @@ export function radarHealthPlan(input: RadarHealthInput): RadarHealthPlan {
 // generate-content-radar answers 200 with ok:false when there are too few
 // documents or the model returned nothing usable, and that week has no radar.
 export type RadarGeneration =
-  | { outcome: 'generated' | 'cached'; detail: Record<string, unknown> }
+  | { outcome: 'generated' | 'cached' | 'empty'; detail: Record<string, unknown> }
   | { outcome: 'failed'; reason: string; detail: Record<string, unknown> };
 
 export function readGeneration(httpStatus: number | null, body: unknown, transportError?: string): RadarGeneration {
@@ -76,6 +76,7 @@ export function readGeneration(httpStatus: number | null, body: unknown, transpo
     return { outcome: 'failed', reason: String(b.error || `HTTP ${httpStatus}`), detail: b };
   }
   if (b.ok !== true) return { outcome: 'failed', reason: String(b.error || 'generation did not report ok'), detail: b };
+  if(b.empty===true)return {outcome:'empty',detail:b};
   return { outcome: b.cached === true ? 'cached' : 'generated', detail: b };
 }
 

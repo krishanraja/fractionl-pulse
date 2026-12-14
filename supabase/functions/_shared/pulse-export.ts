@@ -3,7 +3,7 @@
 // E and F. Pure functions; the endpoint is supabase/functions/pulse-export.
 //
 // Contract (schema_version 1):
-//   GET  /pulse-export/revisions?after=<revision_id>&limit=<1..1000>&include=context,candidate,trial
+//   GET  /pulse-export/revisions?after=<revision_id>&limit=<1..1000>&include=context,candidate,trial,synthetic
 //        rows of measurement_revisions after the cursor, oldest first, each with
 //        its unit, method, geography and provenance. Measured rows only by
 //        default: anomaly-guard holds (candidate), context and trial-lane rows
@@ -48,7 +48,7 @@ export interface ExportRow {
 }
 
 const num = (v: unknown): number | null => {
-  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
@@ -59,7 +59,15 @@ const num = (v: unknown): number | null => {
  * promoted trials (trial_hn_wide, trial_wikipedia, trial_trends) are written as
  * 'candidate' by collect-trials and still vote in the index.
  */
-export function isMeasured(r: Pick<RevisionRow, 'entity' | 'source' | 'signal_type'>): boolean {
+function isSynthetic(metadata?: RevisionRow['metadata']): boolean {
+  return ['simulated', 'estimated', 'synthetic'].some(key => {
+    const value = metadata?.[key];
+    return value != null && value !== false && value !== 0 && value !== '0' && value !== 'false';
+  });
+}
+
+export function isMeasured(r: Pick<RevisionRow, 'entity' | 'source' | 'signal_type'> & {metadata?: RevisionRow['metadata']}): boolean {
+  if (isSynthetic(r.metadata)) return false;
   if (r.entity === 'fwi_score') return true;
   if (r.source === 'guard_held') return false;
   if (membership(r.source) === 'composite') return true;
@@ -74,6 +82,7 @@ export function parseInclude(raw: string | null): Set<string> {
 /** Whether a revision goes out, given what the caller asked to include. */
 export function selected(r: RevisionRow, include: Set<string>): boolean {
   if (r.op === 'delete') return true;
+  if (isSynthetic(r.metadata)) return include.has('synthetic');
   if (isMeasured(r)) return true;
   if (r.source === 'guard_held') return include.has('candidate');
   if (r.source.startsWith('trial_')) return include.has('trial');
@@ -91,7 +100,7 @@ export function toExportRow(r: RevisionRow): ExportRow {
   const entry = r.entity === 'fwi_score' ? undefined : entryFor('fwi', r.source);
   const md = (r.metadata || {}) as Record<string, unknown>;
   const provenance: Record<string, unknown> = { table: r.entity === 'signal' ? 'signals' : 'fwi_scores' };
-  for (const k of ['provider', 'task_id', 'query', 'requested_depth', 'returned_count', 'at_cap', 'truncated', 'measure', 'guard', 'backfilled', 'carried']) {
+  for (const k of ['provider', 'task_id', 'query', 'requested_depth', 'returned_count', 'at_cap', 'truncated', 'measure', 'guard', 'backfilled', 'carried', 'provider_total', 'observed_period', 'released_at', 'source_url', 'estimated', 'simulated', 'synthetic']) {
     if (k in md) provenance[k] = md[k];
   }
   const geography = typeof md.geography === 'string' ? md.geography : 'US';
@@ -107,13 +116,13 @@ export function toExportRow(r: RevisionRow): ExportRow {
     method: r.entity === 'fwi_score' ? 'pulse-fwi' : (entry?.metric.method ?? `pulse-${slug(r.source)}`),
     geography,
     series_key: seriesKey(r),
-    provenance: r.entity === 'fwi_score' ? { ...provenance, ...md } : provenance,
+    provenance,
   };
 }
 
 export function parseCursor(after: string | null, limit: string | null): { after: number; limit: number } | { error: string } {
   const a = after === null || after === '' ? 0 : Number(after);
-  if (!Number.isInteger(a) || a < 0) return { error: 'after must be a non-negative integer revision_id' };
+  if (!Number.isSafeInteger(a) || a < 0) return { error: 'after must be a non-negative integer revision_id' };
   const l = limit === null || limit === '' ? 500 : Number(limit);
   if (!Number.isInteger(l) || l < 1) return { error: `limit must be an integer from 1 to ${MAX_LIMIT}` };
   return { after: a, limit: Math.min(l, MAX_LIMIT) };

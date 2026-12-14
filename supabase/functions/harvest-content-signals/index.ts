@@ -461,10 +461,11 @@ serve(async (req) => {
   const weekStart = isoMonday(today);
   console.log(`[ContentHarvest] week_start=${weekStart}`);
 
-  const { data: runData } = await supabase.from('pipeline_runs')
+  const { data: runData,error:startError } = await supabase.from('pipeline_runs')
     .insert({ source: 'harvest-content-signals', started_at: new Date().toISOString(), status: 'running', metadata: { week_start: weekStart } })
     .select().single();
 
+  if(startError||!runData?.id)return Response.json({success:false,error:'receipt_unavailable'},{status:500,headers:corsHeaders});
   for (const k in hostNextSlot) delete hostNextSlot[k];
 
   try {
@@ -530,6 +531,7 @@ serve(async (req) => {
       const { error } = await supabase.from('data_source_health').upsert(batch, { onConflict: HEALTH_CONFLICT });
       if (error) healthWriteErrors.push(error.message);
     }
+    if(healthWriteErrors.length)throw new Error('radar_health_write_failed');
     const health = {
       healthy: healthPlan.healthy.map(r => r.source),
       failed: healthPlan.failed.map(r => r.source),
@@ -546,10 +548,16 @@ serve(async (req) => {
       const auth = req.headers.get('Authorization') || `Bearer ${SUPABASE_SERVICE_KEY}`;
       const r = await fetch(`${SUPABASE_URL}/functions/v1/generate-content-radar?week_start=${weekStart}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(70000) });
       generation = readGeneration(r.status, await r.json().catch(() => null));
+      const detail=generation.detail;
+      if(generation.outcome!=='failed' && (detail.week_start!==weekStart ||
+         (generation.outcome!=='empty' && (!(Date.parse(String(detail.valid_until))>Date.now()) ||
+          (generation.outcome==='generated' && (!detail.generation_id||detail.cached!==false)))))){
+        generation={outcome:'failed',reason:'invalid_generation_receipt',detail:{}};
+      }
     } catch (e) { generation = readGeneration(null, null, (e as Error).message); }
     const generationReceipt = generation.outcome === 'failed'
       ? { outcome: 'failed', reason: generation.reason }
-      : { outcome: generation.outcome, topics: generation.detail.topics ?? null, questions: generation.detail.questions ?? null, confidence: generation.detail.confidence ?? null };
+      : { outcome: generation.outcome, generation_id:generation.detail.generation_id ?? null, valid_until:generation.detail.valid_until ?? null, topics: generation.detail.topics ?? null, questions: generation.detail.questions ?? null, confidence: generation.detail.confidence ?? null };
 
     // Collection succeeded, so the harvest run stays 'success' (its rows are
     // stored); the generation outcome is recorded beside it, not folded in.
@@ -559,7 +567,7 @@ serve(async (req) => {
         error: generation.outcome === 'failed' ? `radar generation failed: ${generation.reason}` : null,
         metadata: { week_start: weekStart, by_source: bySource, total_docs: allDocs.length, deduped: rows.length, health, generation: generationReceipt },
       }).eq('id', runData.id);
-      if (runError) console.error('[ContentHarvest] run receipt write failed:', runError.message);
+      if(runError)throw new Error('generation_receipt_failed');
     }
 
     return new Response(JSON.stringify({ success: true, week_start: weekStart, docs_collected: allDocs.length, docs_stored: rows.length, by_source: bySource, diag: SRC_DIAG, health, generation: generationReceipt, radar: generation.detail }), {
@@ -567,7 +575,8 @@ serve(async (req) => {
     });
   } catch (error) {
     console.error('[ContentHarvest] Failed:', (error as Error).message);
-    if (runData?.id) await supabase.from('pipeline_runs').update({ completed_at: new Date().toISOString(), status: 'error', error: (error as Error).message }).eq('id', runData.id);
+    const {error:receiptError}=await supabase.from('pipeline_runs').update({ completed_at: new Date().toISOString(), status: 'error', error: (error as Error).message }).eq('id', runData.id);
+    if(receiptError)return Response.json({success:false,error:'receipt_write_failed'},{status:500,headers:corsHeaders});
     return new Response(JSON.stringify({ error: (error as Error).message }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 });
