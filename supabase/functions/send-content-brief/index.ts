@@ -47,9 +47,11 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const preview = new URL(req.url).searchParams.get('preview') === '1';
 
-  const { data: brief } = await supabase.from('content_briefs').select('week_start, brief_json').order('week_start', { ascending: false }).limit(1).maybeSingle();
+  const { data: brief,error:briefError } = await supabase.from('content_briefs').select('week_start, brief_json, valid_until').order('week_start', { ascending: false }).limit(1).maybeSingle();
+  if(briefError)return Response.json({ok:false,error:'brief_read_failed'},{status:500,headers:cors});
   if (!brief) return new Response(JSON.stringify({ ok: false, error: 'no_brief' }), { status: 404, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+  if(!(Date.parse(brief.valid_until)>Date.now()))return Response.json({ok:false,error:'stale_or_unknown'},{status:409,headers:cors});
   const html = renderHtml((brief.brief_json || {}) as BriefJson, brief.week_start);
   if (preview) return new Response(html, { headers: { ...cors, 'Content-Type': 'text/html; charset=utf-8' } });
 
@@ -59,7 +61,8 @@ serve(async (req) => {
   }
   if (!RESEND_API_KEY) return new Response(JSON.stringify({ ok: false, error: 'RESEND_API_KEY not set' }), { status: 500, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-  const { data: subs } = await supabase.from('content_brief_subscribers').select('email').eq('active', true);
+  const { data: subs,error:subError } = await supabase.from('content_brief_subscribers').select('email').eq('active', true);
+  if(subError)return Response.json({ok:false,error:'subscriber_read_failed'},{status:500,headers:cors});
   const recipients = (subs || []).map(s => s.email).filter(Boolean);
   if (recipients.length === 0) return new Response(JSON.stringify({ ok: true, sent: 0, note: 'No active subscribers.' }), { headers: { ...cors, 'Content-Type': 'application/json' } });
 

@@ -48,7 +48,7 @@ function TopicCard({ t, index }: { t: RadarTopic; index: number }) {
 }
 
 const ContentRadar = () => {
-  const { radar, isLoading } = useContentRadar();
+  const { radar, isLoading, isError } = useContentRadar();
   const { locked } = useProGate();
 
   if (isLoading) {
@@ -62,6 +62,9 @@ const ContentRadar = () => {
     );
   }
 
+  if (!radar.hasRadar && isError) {
+    return <p className="container-width py-12 text-center" role="status">The Radar could not load a complete week. Please try again later.</p>;
+  }
   if (!radar.hasRadar) {
     return (
       <div className="container-width py-12 text-center space-y-3">
@@ -74,6 +77,7 @@ const ContentRadar = () => {
     );
   }
 
+  const current=!isError && !!radar.validUntil && Date.parse(radar.validUntil)>Date.now();
   const visibleTopics = locked ? radar.topics.slice(0, 3) : radar.topics;
   const downloadBrief = () => {
     void emitEvent('activated', { via: 'content_brief' });
@@ -92,7 +96,7 @@ const ContentRadar = () => {
           <div>
             <h2 className="text-base sm:text-lg font-semibold text-foreground">Content Radar</h2>
             <p className="text-[10px] text-muted-foreground">
-              What to publish this week{radar.weekStart ? ` · week of ${radar.weekStart}` : ''}
+              {current ? 'Weekly leads' : 'Last available leads'}{radar.weekStart ? ` · week of ${radar.weekStart}` : ''}
               {radar.confidence != null ? ` · ${Math.round(radar.confidence * 100)}% sources` : ''}
             </p>
           </div>
@@ -104,6 +108,11 @@ const ContentRadar = () => {
         )}
       </div>
 
+      {!current && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {isError ? 'The latest refresh failed.' : radar.validUntil ? 'This Radar has expired.' : 'Freshness is unknown.'} Treat the leads below as historical.
+        </p>
+      )}
       {/* Rising topics */}
       <section>
         <div className="section-label mb-2">Rising topics</div>
