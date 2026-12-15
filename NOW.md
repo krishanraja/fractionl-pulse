@@ -35,6 +35,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 <!-- north-star-state {"week_of": "2026-10-26", "week_target": 0, "current": 0, "current_as_of": "2026-12-15", "current_source": "docs/citability-log.jsonl", "urgency": 2, "urgency_reason": "the streak cannot start before 2027-01-03 while serpapi_linkedin is still short, so one missed day pushes the start again; U2 inferred, the harness contract was not readable from the session that set it"} --> **North Star number: U2, on the ladder but with no slack.** Days in a row at 10/10 citability: 0 of 30 (target set by Krish on 2026-10-26: one month, then extend), recorded daily in `docs/citability-log.jsonl` by `npm run citability`. The latest entry, 2026-12-15, scored 8.5/10 (reading 51, band 47 to 55): the input-delivery check scored 0.5 with three open gaps, `serpapi_jobs` 26 of 30 days (clears 2026-12-16), `serpapi_linkedin` 13 of 30 (clears 2027-01-03) and `trial_trends` 22 of 30 (clears 2026-12-28), each only if it misses no more; and the band check scored 0 because the log reads "no band on: title". The streak can start on 2027-01-03 at the earliest, so the earliest the 30 days can be met is 2027-02-01 (inferred from the log's clearing dates, not re-run). Stage 0 of the sprint (Friday 30 October) closed at 9.5, the bar Krish kept.
 
+- every answer, `/methodology` and `/changelog` ships a Markdown copy beside it (`<page>.md`) with the same visible words in the same order, linked as a `text/markdown` alternate, named in `llms.txt`, kept out of the sitemap and served by `vercel.json` as `text/markdown` with a canonical `Link` header; `npm run answers:check` and `npm run test:answers` fail if a copy's words differ from its page. `middleware.ts` counts AI crawler visits to the public pages (host, path and bot only) and does nothing until `AEO_CRAWLER_TOKEN` is set (`npm run test:crawlers`). Production not yet read back. (2026-12-15)
 - Radar publishes one atomic generation per week through publish_content_radar_v2, with private ordered membership and history pages bound to one revision. Migration 027 is applied in production (recorded as 20261214180000); the deployed publish_content_radar matched 025 exactly before it was applied, and existing topics, questions and briefs were kept. (2026-12-14)
 - The local export now separates simulated and estimated inputs from measurements. Radar checks for incomplete reads and records the exact ranked sample by ID and source without changing the FWI method. No live run or schedule change. (2026-12-14)
 - The Imaginarium Radar change merged on 2026-12-14 (PR #111), held until migration 027 was applied, which the first bullet records. Before applying it the deployed publish_content_radar matched 025 exactly. Proved locally on PostgreSQL 16: 1,201 and 20,000 documents publish, 20,001 is refused with the visible generation unchanged, rollback preserves visible data. (2026-12-14)
@@ -49,6 +50,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What changed recently
 
+- 2026-12-15 AI assistants can read each public page as Markdown with exactly the words people see, and the site can count which assistants read it.
 - 2026-12-14 This protects evidence consistency: a failed or stale publish can no longer replace a complete generation. The live citability streak was not remeasured.
 - 2026-12-09 both secrets that blocked the 2026-12-08 closeout now work, so merged function changes deploy on merge again and ai-observatory needs no further wiring. The tokens Krish pasted into the 2026-12-08 session (two Supabase, one GitHub) are to be revoked.
 - 2026-12-08 Pulse's measurements reach Control Center only through the observatory pulling pulse-export, so Pulse needs no Control Center caller or token of its own.
@@ -61,14 +63,14 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-14): Watch Monday's harvest and brief runs publish one generation through the new writer, and check the site's Radar history afterwards.
+- Next (2026-12-15): after deploy, read back `/methodology.md` and one `/answers/<slug>.md` for status 200, `content-type: text/markdown` and the canonical `Link` header, then set `AEO_CRAWLER_TOKEN` on the Vercel project and confirm a 204 at the ingest.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
 - Decision for Krish: whether to remove the now unused Podchaser secrets from Pulse's Supabase project, with the secret rotation.
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the 31 October 2026 commercial validation gate in `docs/CORPORATE_STRATEGY.md` section 8; the repo holds no progress figures.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-14): holds.
+- North Star check (2026-12-15): holds.
 
 ## Read next
 
