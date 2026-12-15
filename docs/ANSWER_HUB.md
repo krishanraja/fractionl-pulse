@@ -6,7 +6,7 @@ The answer hub is a set of question-led pages at `https://pulse.fractionl.ai/ans
 
 ## What it is, and what it is not
 
-- **Same page for everyone.** Every answer is static HTML written at build time. Humans, search crawlers and AI agents receive identical bytes. Nothing reads a user agent, nothing is hidden with CSS, and nothing is served only to bots. Any change that breaks this is cloaking and must not ship.
+- **Same page for everyone.** Every answer is static HTML written at build time. Humans, search crawlers and AI agents receive identical bytes. Nothing is hidden with CSS, and nothing is served only to bots. The crawler counter in `middleware.ts` reads a user agent only to count the visit; it never changes what is served. Any change that breaks this is cloaking and must not ship.
 - **Not in the app's navigation.** The hub is not linked from the dashboard header, footer or marketing UI. It is public and discoverable through `sitemap.xml`, `llms.txt`, `llms-full.txt`, `/answers/feed.xml`, the `/answers` index and cross-links between answers.
 - **Not a news blog.** An answer is evergreen. It explains what the evidence shows, what it cannot show and how to read the current reading. It never states the current score.
 
@@ -24,6 +24,10 @@ The answer hub is a set of question-led pages at `https://pulse.fractionl.ai/ans
 | Social card used by the hub | `public/og-image.png`, rendered by `scripts/render-og-card.mjs` |
 
 The build writes `dist/answers/index.html`, `dist/answers/<slug>/index.html`, `dist/answers/feed.xml` (RSS 2.0), `dist/llms-full.txt`, the answers block of `dist/llms.txt` and the answer entries of `dist/sitemap.xml`. A post that fails validation fails the build.
+
+Every answer, `/methodology` and `/changelog` also has a Markdown copy beside it (`dist/answers/<slug>.md`, `dist/methodology.md`, `dist/changelog.md`), written from the same parsed post with the same visible words in the same order: heading, byline, short answer, then the body as written. Each page links its copy with `<link rel="alternate" type="text/markdown">`, `llms.txt` names every copy next to its page, the sitemap does not list them, and `vercel.json` serves them as `text/markdown` with a `Link: <page>; rel="canonical"` header. `npm run answers:check` fails the build check if a copy is missing or its words differ from the page's article text, and `npm run test:answers` proves the same from the committed content.
+
+`middleware.ts` counts visits from AI crawlers to these public pages and their copies (classifier and tests in `scripts/ai-crawlers.mjs`, `npm run test:crawlers`). It sends host, path and bot name only, never an IP address, user agent, query string or cookie; it does nothing unless `AEO_CRAWLER_TOKEN` is set, and it never changes, delays or blocks a response.
 
 ## Cadence
 

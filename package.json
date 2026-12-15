@@ -11,6 +11,7 @@
     "answers:check": "node scripts/answers-check.mjs",
     "answers:sync": "node scripts/answers-check.mjs --write",
     "test:answers": "node --test scripts/answers-lib.test.mjs",
+    "test:crawlers": "node --test scripts/ai-crawlers.test.mjs",
     "og:render": "node scripts/render-og-card.mjs",
     "audit": "node scripts/pipeline-audit.mjs",
     "audit:json": "node scripts/pipeline-audit.mjs --json",
