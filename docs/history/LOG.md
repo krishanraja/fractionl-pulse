@@ -4,6 +4,10 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-15 (steward)
+
+- reconciled at `1d1bf1d`: `NOW.md` re-stamped. Product commits since `bafc749` are #110 and #111 (atomic weekly Radar generation, migration 027, already recorded in NOW.md by the closeout fold) and the daily citability line (2026-12-15, 8.5/10, reading 51 with band 47 to 55). Fixed a stale sentence that still called the Radar change unmerged. The five stale stamps in the digest were not re-read.
+
 ## 2026-12-08 (steward)
 
 - reconciled at `6caf7d4`: `NOW.md` re-stamped. Product commits since `ba4069b` are the daily citability line (2026-12-07, 9/10, reading 49 with band 45 to 54; `serpapi_linkedin` slipped to 10 of 30, so the earliest streak start moves to 2027-01-02 and 30 days lands 2027-01-31, inferred from the log, not re-run) and the canonical branch sweep copy from ai-harness (#91). The five stale stamps in the digest were not re-read.
