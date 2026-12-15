@@ -274,6 +274,9 @@ export function loadAnswers(root) {
 
 export const answerUrl = (site, slug) => `${site}/answers/${slug}`;
 
+/** The Markdown copy of an HTML page sits beside it: /answers/<slug> -> /answers/<slug>.md. */
+export const markdownUrl = (htmlUrl) => `${htmlUrl}.md`;
+
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------
@@ -390,7 +393,7 @@ pre code{background:none;padding:0}
 .list p{font-size:13.5px;color:var(--dim);margin:6px 0 0}
 `.trim();
 
-function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = [], ld, styles }) {
+function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = [], ld, styles, markdown }) {
   return [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -423,6 +426,7 @@ function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = 
     '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
     '<link rel="manifest" href="/site.webmanifest">',
     `<link rel="alternate" type="application/rss+xml" title="Pulse answers" href="${site}/answers/feed.xml">`,
+    ...(markdown ? [`<link rel="alternate" type="text/markdown" href="${markdown}">`] : []),
     `<style>${styles}</style>`,
     ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('');
@@ -437,6 +441,100 @@ const FOOTER = `<footer>
 function fmtDate(iso) {
   const d = new Date(`${iso}T00:00:00Z`);
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+// ---------------------------------------------------------------------------
+// Markdown copies: /answers/<slug>.md, /methodology.md, /changelog.md
+//
+// Each copy is written mechanically from the same parsed post as its HTML
+// page, with the same visible words in the same order: the heading, the
+// byline, the short answer, then the body as written (its sources and FAQ
+// where the post puts them). No word appears in a copy that is not on the
+// page. visibleArticleText() and markdownText() below let the build check and
+// the tests prove it, so a copy can never drift into saying something else.
+// ---------------------------------------------------------------------------
+
+/** Root-relative link targets become absolute so a copy read on its own still resolves. */
+function absoluteLinks(md, site) {
+  return md.replace(/\]\((\/[^)\s]*)\)/g, (_, path) => `](${site}${path})`);
+}
+
+export function answerMarkdown(p, site) {
+  const m = p.meta;
+  const updated = m.dateModified !== m.datePublished ? ` · Updated ${fmtDate(m.dateModified)}` : '';
+  return [
+    `# ${m.title}`,
+    '',
+    `By Fractionl · Published ${fmtDate(m.datePublished)}${updated}`,
+    '',
+    '**Short answer**',
+    '',
+    m.answer,
+    '',
+    absoluteLinks(p.body.trim(), site),
+    '',
+  ].join('\n');
+}
+
+export function standingMarkdown(p, site) {
+  const m = p.meta;
+  return [
+    `# ${m.title}`,
+    '',
+    `By Krish Raja, Fractionl · Updated ${fmtDate(m.dateModified)}`,
+    '',
+    absoluteLinks(p.body.trim(), site),
+    '',
+  ].join('\n');
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", middot: '·', rsaquo: '›', nbsp: ' ' };
+
+function tidy(s) {
+  return s
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.,;:!?)\]])/g, '$1')
+    .replace(/([([])\s+/g, '$1')
+    .trim();
+}
+
+/** The words a reader sees inside a page's <article>, whitespace normalised. */
+export function visibleArticleText(html) {
+  const m = html.match(/<article>([\s\S]*?)<\/article>/);
+  if (!m) return null;
+  const text = m[1]
+    .replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(#\d+|[a-z]+);/g, (all, e) => (e[0] === '#' ? String.fromCodePoint(Number(e.slice(1))) : ENTITIES[e] ?? all));
+  return tidy(text);
+}
+
+/** The words a Markdown copy says, with its syntax removed, whitespace normalised. */
+export function markdownText(md) {
+  const out = [];
+  let fence = false;
+  for (const line of md.split(/\r?\n/)) {
+    if (/^```/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence) {
+      out.push(line);
+      continue;
+    }
+    if (/^\|[\s:|-]+\|\s*$/.test(line) && line.includes('-')) continue; // table separator row
+    let l = line;
+    if (/^\|.*\|\s*$/.test(l)) l = l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()).join(' ');
+    l = l
+      .replace(/^#{1,6} /, '')
+      .replace(/^\s*(?:- |\d+\. )/, '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1$2')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1');
+    out.push(l);
+  }
+  return tidy(out.join('\n'));
 }
 
 function answerPage(p, posts, site, baseStyles) {
@@ -508,6 +606,7 @@ function answerPage(p, posts, site, baseStyles) {
     ],
     ld,
     styles: `${baseStyles}\n${ANSWER_STYLES}`,
+    markdown: markdownUrl(canonical),
   });
 
   const updated = m.dateModified !== m.datePublished ? ` &middot; Updated <time datetime="${m.dateModified}">${fmtDate(m.dateModified)}</time>` : '';
@@ -643,7 +742,7 @@ ${items}
 export function llmsAnswersBlock(posts, site) {
   return [
     '<!-- answers:start (generated by `npm run answers:sync`; edit content/answers/ instead) -->',
-    ...posts.map((p) => `- [${p.meta.title}](${answerUrl(site, p.meta.slug)}): ${p.meta.answer}`),
+    ...posts.map((p) => `- [${p.meta.title}](${answerUrl(site, p.meta.slug)}) ([Markdown](${markdownUrl(answerUrl(site, p.meta.slug))})): ${p.meta.answer}`),
     '<!-- answers:end -->',
   ].join('\n');
 }
@@ -664,7 +763,7 @@ export function buildLlmsFull(llmsTxt, posts, site) {
     '',
     '# Full text of every answer',
     '',
-    'Each answer below is also published as static HTML at its URL, with Article, FAQPage and BreadcrumbList JSON-LD. Live figures are never written into an answer; read them from the API endpoints above.',
+    'Each answer below is also published as static HTML at its URL, with Article, FAQPage and BreadcrumbList JSON-LD, and as a Markdown copy with the same words at the same URL plus .md. Live figures are never written into an answer; read them from the API endpoints above.',
   ];
   for (const p of posts) {
     parts.push(
@@ -674,6 +773,7 @@ export function buildLlmsFull(llmsTxt, posts, site) {
       `## ${p.meta.title}`,
       '',
       `URL: ${answerUrl(site, p.meta.slug)}`,
+      `Markdown: ${markdownUrl(answerUrl(site, p.meta.slug))}`,
       `Published: ${p.meta.datePublished}. Updated: ${p.meta.dateModified}. Author and publisher: Fractionl.`,
       '',
       `Short answer: ${p.meta.answer}`,
@@ -701,6 +801,7 @@ export function buildAnswerHub({ root, distDir, site, baseStyles }) {
   for (const p of posts) {
     mkdirSync(join(distDir, 'answers', p.meta.slug), { recursive: true });
     writeFileSync(join(distDir, 'answers', p.meta.slug, 'index.html'), answerPage(p, posts, site, baseStyles));
+    writeFileSync(join(distDir, 'answers', `${p.meta.slug}.md`), answerMarkdown(p, site));
   }
   writeFileSync(join(distDir, 'answers', 'feed.xml'), buildFeed(posts, site));
 
@@ -710,7 +811,7 @@ export function buildAnswerHub({ root, distDir, site, baseStyles }) {
   writeFileSync(llmsPath, llms);
   writeFileSync(join(distDir, 'llms-full.txt'), buildLlmsFull(llms, posts, site));
 
-  console.log(`prerender: wrote answer hub (${posts.length} answers, index, feed.xml, llms-full.txt)`);
+  console.log(`prerender: wrote answer hub (${posts.length} answers and their .md copies, index, feed.xml, llms-full.txt)`);
   return posts;
 }
 
@@ -782,6 +883,7 @@ function standingPage(p, site, baseStyles) {
     extraMeta: [`<meta property="article:modified_time" content="${m.dateModified}">`],
     ld,
     styles: `${baseStyles}\n${ANSWER_STYLES}`,
+    markdown: markdownUrl(canonical),
   });
   const body = `<div class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Pulse</a> &rsaquo; <a href="/methodology">Methodology</a> &middot; <a href="/changelog">Changelog</a></nav>
@@ -813,7 +915,8 @@ export function buildStandingPages({ root, distDir, site, baseStyles, vars = {} 
     });
     mkdirSync(join(distDir, p.meta.slug), { recursive: true });
     writeFileSync(join(distDir, p.meta.slug, 'index.html'), standingPage(p, site, baseStyles));
+    writeFileSync(join(distDir, `${p.meta.slug}.md`), standingMarkdown(p, site));
   }
-  console.log(`prerender: wrote standing pages (${pages.map((p) => `/${p.meta.slug}`).join(', ')})`);
+  console.log(`prerender: wrote standing pages and their .md copies (${pages.map((p) => `/${p.meta.slug}`).join(', ')})`);
   return pages.map((p) => ({ loc: `${site}/${p.meta.slug}`, lastmod: p.meta.dateModified, changefreq: 'monthly', priority: '0.8' }));
 }

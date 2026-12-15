@@ -8,7 +8,10 @@
 // answer, unique slugs and titles, sources, FAQ, claim rules), that every post
 // is listed in public/llms.txt, public/sitemap.xml and the generated RSS feed,
 // and, when a build exists in dist/, that the shipped sitemap, feed, llms.txt,
-// llms-full.txt and page for every post agree.
+// llms-full.txt and page for every post agree. Every answer and standing page
+// must also ship its Markdown copy (<page>.md) with exactly the words the
+// page's article shows, linked from the page, named in llms.txt and kept out
+// of the sitemap.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -17,9 +20,13 @@ import {
   buildFeed,
   llmsAnswersBlock,
   loadAnswers,
+  loadPages,
+  markdownText,
+  markdownUrl,
   replaceAnswersBlock,
   sitemapAnswerEntries,
   validateAnswers,
+  visibleArticleText,
 } from './answers-lib.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -74,10 +81,18 @@ if (!/^Sitemap: https:\/\/pulse\.fractionl\.ai\/sitemap\.xml$/m.test(readFileSyn
   failures.push('public/robots.txt: must reference the sitemap');
 }
 
+const pages = loadPages(root);
+for (const pg of pages) {
+  const md = markdownUrl(`${SITE}/${pg.meta.slug}`);
+  if (!llms.includes(md)) failures.push(`public/llms.txt: missing the Markdown copy ${md}`);
+}
+if (/\.md<\/loc>/.test(sitemap)) failures.push('public/sitemap.xml: lists a .md copy; Markdown copies stay out of the sitemap');
+
 const feed = buildFeed(posts, SITE);
 for (const p of posts) {
   const url = answerUrl(SITE, p.meta.slug);
   if (!llms.includes(`(${url})`)) failures.push(`public/llms.txt: missing ${url}`);
+  if (!llms.includes(`(${markdownUrl(url)})`)) failures.push(`public/llms.txt: missing ${markdownUrl(url)}`);
   if (!sitemap.includes(`<loc>${url}</loc>`)) failures.push(`public/sitemap.xml: missing ${url}`);
   if (!feed.includes(`<guid isPermaLink="true">${url}</guid>`)) failures.push(`feed: missing ${url}`);
 }
@@ -111,6 +126,27 @@ if (existsSync(join(dist, 'answers', 'index.html'))) {
     if (!dLlms.includes(`(${url})`)) failures.push(`dist/llms.txt: missing ${url}`);
     if (!dFull.includes(`URL: ${url}`)) failures.push(`dist/llms-full.txt: missing ${url}`);
     if (!dIndex.includes(`href="/answers/${p.meta.slug}"`)) failures.push(`dist/answers/index.html: missing ${p.meta.slug}`);
+    checkMirror(`answers/${p.meta.slug}`, page, url);
+  }
+  for (const pg of pages) {
+    const page = read(`${pg.meta.slug}/index.html`);
+    if (!page) failures.push(`dist/${pg.meta.slug}/index.html: not built`);
+    else checkMirror(pg.meta.slug, page, `${SITE}/${pg.meta.slug}`);
+  }
+  if (/\.md<\/loc>/.test(dSitemap)) failures.push('dist/sitemap.xml: lists a .md copy; Markdown copies stay out of the sitemap');
+
+  // No cloaking: the copy says exactly what the page's article shows, in order.
+  function checkMirror(rel, page, url) {
+    const md = read(`${rel}.md`);
+    if (md === null) {
+      failures.push(`dist/${rel}.md: Markdown copy not built`);
+      return;
+    }
+    if (!page.includes(`<link rel="alternate" type="text/markdown" href="${markdownUrl(url)}">`)) {
+      failures.push(`dist/${rel}/index.html: no alternate link to ${markdownUrl(url)}`);
+    }
+    if (!dLlms.includes(markdownUrl(url))) failures.push(`dist/llms.txt: missing ${markdownUrl(url)}`);
+    if (visibleArticleText(page) !== markdownText(md)) failures.push(`dist/${rel}.md: words differ from the page's visible article text`);
   }
 }
 
@@ -119,5 +155,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `Answer hub check passed: ${posts.length} answers valid and listed in public/llms.txt, public/sitemap.xml and the feed${distChecked ? '; dist/ agrees' : '; no dist/ build to check'}.`,
+  `Answer hub check passed: ${posts.length} answers valid and listed in public/llms.txt, public/sitemap.xml and the feed${distChecked ? `; dist/ agrees, and ${posts.length + pages.length} Markdown copies match their pages word for word` : '; no dist/ build to check'}.`,
 );

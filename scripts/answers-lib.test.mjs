@@ -2,8 +2,23 @@
 // and asserts the validator names it. Run with `npm run test:answers`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resolve } from 'node:path';
-import { buildFeed, loadAnswers, parseFaq, parseFrontMatter, parseSources, renderMarkdown, validateAnswers, wordCount } from './answers-lib.mjs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  buildAnswerHub,
+  buildFeed,
+  buildStandingPages,
+  loadAnswers,
+  markdownText,
+  parseFaq,
+  parseFrontMatter,
+  parseSources,
+  renderMarkdown,
+  validateAnswers,
+  visibleArticleText,
+  wordCount,
+} from './answers-lib.mjs';
 
 const TODAY = '2026-10-21';
 const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
@@ -90,4 +105,45 @@ test('feed lists every post with a permalink guid', () => {
   const xml = buildFeed([post()], 'https://pulse.fractionl.ai');
   assert.match(xml, /<guid isPermaLink="true">https:\/\/pulse.fractionl.ai\/answers\/test-question<\/guid>/);
   assert.match(xml, /<atom:link href="https:\/\/pulse.fractionl.ai\/answers\/feed.xml" rel="self"/);
+});
+
+// No cloaking: every Markdown copy says exactly what its HTML page shows, in
+// the same order. Built from the committed content into a throwaway dist.
+test('each Markdown copy has the same words, in the same order, as its page', () => {
+  const root = resolve(import.meta.dirname, '..');
+  const dist = mkdtempSync(join(tmpdir(), 'answers-mirror-'));
+  const site = 'https://pulse.fractionl.ai';
+  try {
+    copyFileSync(join(root, 'public', 'llms.txt'), join(dist, 'llms.txt'));
+    const posts = buildAnswerHub({ root, distDir: dist, site, baseStyles: '' });
+    const pages = buildStandingPages({ root, distDir: dist, site, baseStyles: '', vars: { seam_link: 'The seam value is filled in at build time.' } });
+    const pairs = [
+      ...posts.map((p) => [`answers/${p.meta.slug}`, `${site}/answers/${p.meta.slug}`]),
+      ...pages.map((e) => [e.loc.slice(site.length + 1), e.loc]),
+    ];
+    assert.ok(pairs.length >= posts.length + 2, 'answers plus /methodology and /changelog');
+    for (const [rel, url] of pairs) {
+      const html = readFileSync(join(dist, rel, 'index.html'), 'utf8');
+      const md = readFileSync(join(dist, `${rel}.md`), 'utf8');
+      const seen = visibleArticleText(html);
+      assert.ok(seen && seen.length > 500, `${rel}: page has article text`);
+      assert.equal(markdownText(md), seen, `${rel}.md must match the page's visible words`);
+      // And the page's whole visible body contains the copy's words in order.
+      const body = visibleArticleText(html.replace(/<body>([\s\S]*)<\/body>/, '<article>$1</article>'));
+      assert.ok(body.includes(markdownText(md)), `${rel}: copy appears in order within the page`);
+      assert.ok(html.includes(`<link rel="alternate" type="text/markdown" href="${url}.md">`), `${rel}: alternate link`);
+    }
+    // The generated llms.txt names every answer's copy.
+    const llms = readFileSync(join(dist, 'llms.txt'), 'utf8');
+    for (const p of posts) assert.ok(llms.includes(`(${site}/answers/${p.meta.slug}.md)`), p.meta.slug);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
+test('the mirror check catches a copy that says something the page does not', () => {
+  const html = '<html><body><article><h1>Is it growing?</h1><p>It is <strong>expanding</strong>, see <a href="/x">the index</a>.</p></article></body></html>';
+  assert.equal(markdownText('# Is it growing?\n\nIt is **expanding**, see [the index](https://pulse.fractionl.ai/x).\n'), visibleArticleText(html));
+  assert.notEqual(markdownText('# Is it growing?\n\nIt is **expanding** fast, see [the index](/x).\n'), visibleArticleText(html));
+  assert.notEqual(markdownText('# Is it growing?\n\nsee [the index](/x). It is **expanding**,\n'), visibleArticleText(html));
 });
