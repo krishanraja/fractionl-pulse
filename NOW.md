@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-16
+as_of: 2026-12-17
 head: a8d4b23
 lifecycle: live
 production_url: https://pulse.fractionl.ai
@@ -31,7 +31,7 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-16)
+## Where it is right now (as of 2026-12-17)
 
 <!-- north-star-state {"week_of": "2026-10-26", "week_target": 0, "current": 0, "current_as_of": "2026-12-16", "current_source": "docs/citability-log.jsonl", "urgency": 2, "urgency_reason": "the streak cannot start before 2027-01-03 while serpapi_linkedin is still short, so one missed day pushes the start again; U2 inferred, the harness contract was not readable from the session that set it"} --> **North Star number: U2, on the ladder but with no slack.** Days in a row at 10/10 citability: 0 of 30 (target set by Krish on 2026-10-26: one month, then extend), recorded daily in `docs/citability-log.jsonl` by `npm run citability`. The latest entry, 2026-12-16, scored 8/10 (reading 51, band 47 to 55): the input-delivery check lists five open gaps, `serpapi_jobs` 26 of 30 days (clears 2026-12-17), `newsapi` 26 of 30 (clears 2026-12-17), `trial_wikipedia` 26 of 30 (clears 2026-12-25), `trial_trends` 22 of 30 (clears 2026-12-30) and `serpapi_linkedin` 13 of 30 (clears 2027-01-05), each only if it misses no more; the log's first check also lists the gap "missing: 2026-12-16". The streak can start on 2027-01-05 at the earliest, so the earliest the 30 days can be met is 2027-02-03 (inferred from the log's clearing dates, not re-run). Stage 0 of the sprint (Friday 30 October) closed at 9.5, the bar Krish kept.
 
@@ -40,7 +40,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - Pulse readings now reach Control Center. Krish replaced SUPABASE_ACCESS_TOKEN on this repository on 2026-12-09, and the deploy of 2026-12-08 that had failed with "Invalid access token" passed on rerun (run 48178831798), the first deploy from GitHub to succeed since 2026-11-18. He set PULSE_EXPORT_TOKEN in Pulse's function secrets and in krishanraja/ai-observatory, with the variable PULSE_EXPORT_URL. ai-observatory's Pulse delivery dry run read the export, and the live run at 08:00 UTC (run 48256925477) read revisions 0 to 41: 20 revisions, posted 39 measurements, inserted 39, duplicate 0, refused 0, then acknowledged the checkpoint. A dry run at 08:02 found no new revisions. The scheduled delivery runs daily at 07:41 UTC, after the 06:00 ingest. (2026-12-09)
 - **Lifecycle: live**, in the governance doc's vocabulary. Last direct production readback 2026-09-24 (20 health rows, 18 healthy); the 2026-10-26 seam day was read back (46, band 42 to 51, ten votes, completeness 0.97). `public/product-truth.json` `production_snapshot` and `docs/DATA_SOURCES_ROADMAP.md` section 1 are stamped 2026-08-11 and are stale; this file carries the current reading.
 - **Live surfaces:** the public FWI with demand, supply and culture components, six US-scoped role pages, the weekly brief, Ask the Index, public REST endpoints, four hosted MCP tools, `/methodology`, `/changelog`, terms and privacy, discovery files, optional accounts and free operational API keys. The `/answers` hub is built in code (`docs/ANSWER_HUB.md`); whether it is live is unverified.
-- **Watching:** the pinned issue "Pulse status (rewritten daily)" is the live status; incidents open their own issue and one bounded Claude investigation. No hidden Claude schedules exist for Pulse. Schedule (readback 2026-09-21): one collection per calendar day, Vercel primary ingest 06:00 UTC with a Supabase backstop at 08:00, trial collection 05:40 and 06:30, daily publication check; function deploys run from main (`docs/TECHNICAL_SPEC.md` section 2).
+- **Watching:** the pinned status issue "Pulse status (rewritten daily)" is the live status; an incident files its own issue and one bounded Claude investigation (as documented in `docs/TECHNICAL_SPEC.md` section 2, not re-read live since 2026-09-21). No hidden Claude schedules exist for Pulse. Schedule (readback 2026-09-21): one collection per calendar day, Vercel primary ingest 06:00 UTC with a Supabase backstop at 08:00, trial collection 05:40 and 06:30, daily publication check; function deploys run from main.
 - **Inputs:** 9 never-moving inputs retired at the seam; repaired Wikipedia, Hacker News (wide) and Trends joined; further candidates run in the trial lane outside the index until they pass the gate (`docs/CITABILITY.md`). `sec_exec_transitions` and the JOLTS professional services anchor are collected at zero weight.
 - **Validation offer, not revenue:** Founding Benchmark Partner, application only (`src/pages/Pricing.tsx`). Benchmark Membership and Enterprise are Conditional on partner-data gates that do not exist; partner ingestion, cohort dashboard and billing are Planned (`public/product-truth.json` `not_live`). Legacy consumer subscription, Stripe checkout and waitlist code stays in the tree and is not an offer.
 
