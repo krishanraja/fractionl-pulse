@@ -43,6 +43,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildReceipt, sourceState } from './receipt-lib.mjs';
+import { publicationDay } from './publication-day.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -396,7 +397,11 @@ async function audit() {
   // --- B. Schedule adherence ---------------------------------------------
   const signalDates = new Set(recent.map((s) => s.date));
   const missingDays = [];
-  for (let i = 0; i < 30; i++) {
+  // Today is not missing before its reading is due (scripts/publication-day.mjs):
+  // the 2026-12-15 audit ran at 03:10 UTC, before the 06:00 ingest, and went
+  // RED for "2026-12-15 has no signals". Judge the 30 days that are due.
+  const firstDue = !process.env.AUDIT_TODAY && publicationDay() < TODAY ? 1 : 0;
+  for (let i = firstDue; i < 30 + firstDue; i++) {
     const d = shift(TODAY, -i);
     if (!signalDates.has(d)) missingDays.push(d);
   }

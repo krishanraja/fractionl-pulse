@@ -14,8 +14,14 @@
 # own headers and stay a deliberate, recorded step.
 #
 # Needs the repository secret SUPABASE_ACCESS_TOKEN (a Supabase personal access
-# token). Until it exists the job reports what it would have deployed and stops
-# with a warning, so the gap is visible in every run.
+# token). Without it the job fails, naming what it did not deploy: a warning on
+# a green run is the drift this workflow exists to stop.
+#
+# Which functions changed is read from the last push that deployed
+# successfully, not from HEAD~1. With HEAD~1, a failed deploy was forgotten by
+# the next push: the token was invalid from 2026-11-18 to 2026-12-08, and the
+# changes to collect-trials, ingest-signals, export-brief and
+# prepare-dataforseo-jobs in those pushes were never deployed by a later run.
 name: Deploy edge functions
 
 on:
@@ -25,8 +31,12 @@ on:
   workflow_dispatch:
     inputs:
       functions:
-        description: 'Space-separated function names to deploy (blank = changed in the last commit)'
+        description: 'Space-separated function names to deploy (blank = changed since the last successful deploy)'
         required: false
+
+permissions:
+  contents: read
+  actions: read   # finds the last successful deploy to diff from
 
 concurrency:
   group: deploy-functions
@@ -40,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -60,11 +70,28 @@ jobs:
         id: plan
         env:
           REQUESTED: ${{ github.event.inputs.functions }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -n "$REQUESTED" ]; then
             fns=$(echo "$REQUESTED" | tr -cd 'a-z0-9 -')
           else
-            changed=$(git diff --name-only HEAD~1 HEAD -- supabase/functions supabase/config.toml)
+            if ! base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-functions.yml --branch main \
+                     --event push --status success -L 1 --json headSha --jq '.[0].headSha // empty'); then
+              echo "::error title=Deploy plan::Could not read the last successful deploy, so the plan is unknown. Nothing was deployed; dispatch with named functions."
+              exit 1
+            fi
+            if [ -z "$base" ]; then
+              echo "::warning title=Deploy plan::No earlier successful deploy found on main; planning from HEAD~1 only."
+              base=HEAD~1
+            elif ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+              # A re-run of an older push after a newer deploy succeeded: the
+              # diff would run backwards and roll production back to this
+              # commit's older code. Fail instead of deploying it.
+              echo "::error title=Deploy plan::The last successful deploy ($base) is not an ancestor of this commit ($GITHUB_SHA). Re-running an older push would roll production back. Nothing was deployed; push again or dispatch with named functions."
+              exit 1
+            fi
+            echo "Planning from the last successful deploy: $base"
+            changed=$(git diff --name-only "$base" HEAD -- supabase/functions supabase/config.toml)
             fns=""
             for f in $changed; do
               case "$f" in
@@ -91,8 +118,11 @@ jobs:
           PLANNED: ${{ steps.plan.outputs.functions }}
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "::warning title=Edge functions not deployed::SUPABASE_ACCESS_TOKEN is not set. These changed functions were NOT deployed: $PLANNED"
             echo "ok=false" >> "$GITHUB_OUTPUT"
+            if [ -n "$(echo $PLANNED)" ]; then
+              echo "::error title=Edge functions not deployed::SUPABASE_ACCESS_TOKEN is not set. These changed functions were NOT deployed: $PLANNED"
+              exit 1
+            fi
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
