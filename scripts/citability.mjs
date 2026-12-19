@@ -28,6 +28,7 @@
 import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import { publicationDay } from './publication-day.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://pulse.fractionl.ai';
@@ -45,7 +46,9 @@ const RECORD = process.argv.includes('--record');
 
 // --date=YYYY-MM-DD scores as if on that day: a negative control (a future
 // date must fail point 1). Never combined with --record.
-const today = (process.argv.find((x) => x.startsWith('--date=')) || '').split('=')[1] || new Date().toISOString().slice(0, 10);
+// Without --date, "today" is the day whose reading is due (scripts/publication-day.mjs):
+// a late scheduled run before 09:00 UTC scores and records the day before.
+const today = (process.argv.find((x) => x.startsWith('--date=')) || '').split('=')[1] || publicationDay();
 if (RECORD && process.argv.some((x) => x.startsWith('--date='))) throw new Error('--record scores today only');
 const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const H = { apikey: SB.key, Authorization: `Bearer ${SB.key}`, 'User-Agent': 'pulse-citability/1.0' };
@@ -96,7 +99,8 @@ const mcp = await fetch(`${SB.url}/functions/v1/mcp`, { method: 'POST', headers:
   const days = new Set(hist.map((h) => h.date));
   const missing = [];
   for (let d = shift(today, -29); d <= today; d = shift(d, 1)) if (!days.has(d)) missing.push(d);
-  const ok = asOf === today && missing.length === 0;
+  // A newer reading than the day being scored means that day was published too.
+  const ok = asOf >= today && missing.length === 0;
   score(1, 'Fresh', ok ? 1 : 0, `asOf ${asOf}; ${30 - missing.length}/30 days in /fwi-api/history`, ok ? null : `missing: ${missing.join(', ') || 'today'}`);
 }
 

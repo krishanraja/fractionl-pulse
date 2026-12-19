@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { publicationDay } from './publication-day.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://pulse.fractionl.ai';
@@ -42,11 +43,14 @@ async function get(url, json = true) {
   return { status: r.status, body: json ? await r.json().catch(() => null) : await r.text() };
 }
 
-const today = new Date().toISOString().slice(0, 10);
+// The day whose reading is due: before 09:00 UTC that is yesterday
+// (scripts/publication-day.mjs), so a late scheduled run never fails a day
+// whose ingest has not run yet.
+const today = publicationDay();
 const { status, body: cur } = await get(`${SB.url}/functions/v1/fwi-api/current`);
 check('public API answers', status === 200 && cur?.score, `HTTP ${status}`);
 const asOf = cur?.meta?.asOf;
-check("today's reading is published", asOf === today, `asOf ${asOf}, today ${today}`);
+check("today's reading is published", asOf >= today, `asOf ${asOf}, today ${today}`);
 
 if (asOf && asOf >= SEAM) {
   const m = cur.meta.method;
