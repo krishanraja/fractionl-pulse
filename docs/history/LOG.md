@@ -4,6 +4,14 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-19 (steward)
+
+- reconciled at `15f3033`: `NOW.md` re-stamped. Product commits since `4969b78` are the false-green sweep (#118, already recorded by the closeout fold) and daily citability lines; the 2026-12-19 line (9.5/10, reading 50, band 45 to 54) shows `trial_trends` slipping to 24 of 30, so the earliest streak start moves to 2027-01-04 (inferred from the log, not re-run). The five stale stamps in the digest were not re-read.
+- fixed: audit finding `recent_too_old`; two bullets rolled below.
+- rolled from NOW.md: 2026-11-18 An index input whose provider rejects Pulse's account now opens an issue assigned to Krish on day one, and any input missing two days in a row opens one too (PR #78, merged 2026-11-19). DataForSEO's login had been rejected for six days with no issue opened, because the daily check only raised one on a publication failure or a drop from 10.
+- rolled from NOW.md: 2026-11-18 Ruling (Krish, 2026-11-18): all Podchaser attention goes to growth-mindmake and growth-makeyourmindup. The trial spent about 1,200 of the shared 25,000 monthly Podchaser points a day (82% of November's) to read 3 every day. This replaces the earlier ruling that brought a Podchaser input in on 2026-11-23. Pulse no longer calls Podchaser (trial input dropped, Monday harvest no longer reads it); no published FWI input changed.
+- no moves.
+
 ## 2026-12-15 (steward)
 
 - reconciled at `1d1bf1d`: `NOW.md` re-stamped. Product commits since `bafc749` are #110 and #111 (atomic weekly Radar generation, migration 027, already recorded in NOW.md by the closeout fold) and the daily citability line (2026-12-15, 8.5/10, reading 51 with band 47 to 55). Fixed a stale sentence that still called the Radar change unmerged. The five stale stamps in the digest were not re-read.
