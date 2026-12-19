@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       functions:
-        description: 'Space-separated function names to deploy (blank = changed in the last commit)'
+        description: 'Space-separated function names to deploy (blank = changed since the last successful deploy)'
         required: false
 
 permissions:
@@ -75,11 +75,20 @@ jobs:
           if [ -n "$REQUESTED" ]; then
             fns=$(echo "$REQUESTED" | tr -cd 'a-z0-9 -')
           else
-            base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-functions.yml --branch main \
-                     --event push --status success -L 1 --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
-            if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if ! base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-functions.yml --branch main \
+                     --event push --status success -L 1 --json headSha --jq '.[0].headSha // empty'); then
+              echo "::error title=Deploy plan::Could not read the last successful deploy, so the plan is unknown. Nothing was deployed; dispatch with named functions."
+              exit 1
+            fi
+            if [ -z "$base" ]; then
               echo "::warning title=Deploy plan::No earlier successful deploy found on main; planning from HEAD~1 only."
               base=HEAD~1
+            elif ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+              # A re-run of an older push after a newer deploy succeeded: the
+              # diff would run backwards and roll production back to this
+              # commit's older code. Fail instead of deploying it.
+              echo "::error title=Deploy plan::The last successful deploy ($base) is not an ancestor of this commit ($GITHUB_SHA). Re-running an older push would roll production back. Nothing was deployed; push again or dispatch with named functions."
+              exit 1
             fi
             echo "Planning from the last successful deploy: $base"
             changed=$(git diff --name-only "$base" HEAD -- supabase/functions supabase/config.toml)
