@@ -34,7 +34,7 @@ const Index = () => {
   const [hasOpenedMethodology, setHasOpenedMethodology] = useState(false);
   const askReturnFocusRef = useRef<HTMLElement | null>(null);
   const methodologyReturnFocusRef = useRef<HTMLElement | null>(null);
-  const { data, isLoading, refresh } = useFWIData();
+  const { data, isLoading, isLive, isStale, refresh } = useFWIData();
   const { user, signOut } = useAuth();
   const { role, setRole } = useUserRole();
   const roleSlug = location.pathname.startsWith('/fractional-')
@@ -141,6 +141,8 @@ const Index = () => {
       <PulseInstrument
         data={data}
         isLoading={isLoading}
+        unavailable={!isLoading && !isLive}
+        stale={isStale}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         role={effectiveRole}
