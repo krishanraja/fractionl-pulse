@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-19
+as_of: 2026-12-20
 head: 15f3033
 lifecycle: live
 production_url: https://pulse.fractionl.ai
@@ -31,10 +31,11 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-19)
+## Where it is right now (as of 2026-12-20)
 
 <!-- north-star-state {"week_of": "2026-10-26", "week_target": 0, "current": 0, "current_as_of": "2026-12-19", "current_source": "docs/citability-log.jsonl", "urgency": 2, "urgency_reason": "the streak cannot start before 2027-01-04 while serpapi_linkedin and trial_trends are still short, so one missed day pushes the start again; U2 inferred, the harness contract was not readable from the session that set it"} --> **North Star number: U2, on the ladder but with no slack.** Days in a row at 10/10 citability: 0 of 30 (target set by Krish on 2026-10-26: one month, then extend), recorded daily in `docs/citability-log.jsonl` by `npm run citability`. The latest entry, 2026-12-19, scored 9.5/10 (reading 50, band 45 to 54): the input-delivery check lists two open gaps, `serpapi_linkedin` 17 of 30 days (clears 2027-01-03) and `trial_trends` 24 of 30 (clears 2027-01-04, slipped from 2026-12-30), each only if it misses no more. The streak can start on 2027-01-04 at the earliest, so the earliest the 30 days can be met is 2027-02-02 (inferred from the log's clearing dates, not re-run). Stage 0 of the sprint (Friday 30 October) closed at 9.5, the bar Krish kept.
 
+- Desktop and mobile dashboard checks now cover missing evidence and recovery to a dated reading. These checks used fixtures, not the live pipeline. (2026-12-20)
 - A late scheduled run no longer scores or fails a day whose ingest has not run: the publication check, the citability scorer and the weekly audit judge the day whose reading is due (from 09:00 UTC, scripts/publication-day.mjs). Deploys now diff from the last successful deploy, so a failed deploy is retried by the next push; a missing token, an unreadable run history, or a re-run of a push older than the last successful deploy (which would roll production back) fails the run instead of deploying. Four functions (collect-trials, ingest-signals, export-brief, prepare-dataforseo-jobs) carry 2026-12-08 changes that no deploy run has shipped since the token was invalid. (2026-12-19)
 - every answer, `/methodology` and `/changelog` ships a Markdown copy beside it (`<page>.md`) with the same visible words in the same order, linked as a `text/markdown` alternate, named in `llms.txt`, kept out of the sitemap and served by `vercel.json` as `text/markdown` with a canonical `Link` header; `npm run answers:check` and `npm run test:answers` fail if a copy's words differ from its page. `middleware.ts` counts AI crawler visits to the public pages (host, path and bot only) and does nothing until `AEO_CRAWLER_TOKEN` is set (`npm run test:crawlers`). Production not yet read back. (2026-12-15)
 - Radar publishes one atomic generation per week through publish_content_radar_v2, with private ordered membership and history pages bound to one revision. Migration 027 is applied in production (recorded as 20261214180000); the deployed publish_content_radar matched 025 exactly before it was applied, and existing topics, questions and briefs were kept. (2026-12-14)
@@ -47,6 +48,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What changed recently
 
+- 2026-12-20 An empty score feed can no longer turn the fallback zero into a contracting market on the dashboard. Stale readings carry a warning.
 - 2026-12-19 GitHub ran the 09:15 check up to 20 hours late, before the 06:00 ingest, and recorded 2026-12-11 to 2026-12-14 and 2026-12-16 at 8/10 with "missing: <that day>"; once the streak can start, one late run would have reset it. Those past lines are left as written.
 - 2026-12-15 AI assistants can read each public page as Markdown with exactly the words people see, and the site can count which assistants read it.
 - 2026-12-14 This protects evidence consistency: a failed or stale publish can no longer replace a complete generation. The live citability streak was not remeasured.
@@ -58,14 +60,14 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-19): Krish runs "Deploy edge functions" by hand with functions "collect-trials ingest-signals export-brief prepare-dataforseo-jobs" (after confirming the 2026-12-08 migrations NOW.md names are applied) and checks the read-back versions in the run log.
+- Next (2026-12-20): Verify the data source and current reading in the release preview.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
 - Decision for Krish: whether to remove the now unused Podchaser secrets from Pulse's Supabase project, with the secret rotation.
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the 31 October 2026 commercial validation gate in `docs/CORPORATE_STRATEGY.md` section 8; the repo holds no progress figures.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-19): holds.
+- North Star check (2026-12-20): holds.
 
 ## Read next
 
