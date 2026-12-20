@@ -44,6 +44,8 @@ const bandFor = (score: number): Band => {
 interface PulseInstrumentProps {
   data: FWIData;
   isLoading: boolean;
+  unavailable: boolean;
+  stale: boolean;
   activeTab: string;
   onTabChange: (tab: string) => void;
   role: string | null;
@@ -60,6 +62,8 @@ interface PulseInstrumentProps {
 const PulseInstrument = ({
   data,
   isLoading,
+  unavailable,
+  stale,
   activeTab,
   onTabChange,
   role,
@@ -433,7 +437,26 @@ const PulseInstrument = ({
         )}
 
         <main className="pulse-product-main">
-          {activeTab === 'dashboard' ? (
+          {stale && !unavailable && (
+            <p role="status" className="px-4 py-3 text-sm">
+              Last available reading from {data.asOf}. Check the sources before citing this result.
+            </p>
+          )}
+          {unavailable && ['dashboard', 'role', 'signals', 'insights'].includes(activeTab) ? (
+            <section className="pulse-responsive-secondary pulse-desktop-secondary pulse-mobile-secondary">
+              <div className="pulse-secondary-heading" role="status">
+                <span>Fractional Working Index</span>
+                <h1>Index reading unavailable</h1>
+                <p>We could not verify a reading. Try again or review the data sources.</p>
+              </div>
+              <button type="button" className="pulse-method-entry" onClick={onRefresh}>
+                <strong>Try again</strong><RefreshCw aria-hidden="true" />
+              </button>
+              <button type="button" className="pulse-method-entry" onClick={() => selectTab('data')}>
+                <strong>Review data sources</strong><ArrowRight aria-hidden="true" />
+              </button>
+            </section>
+          ) : activeTab === 'dashboard' ? (
             <>
               <div className="pulse-desktop-only">{renderDesktopIndex()}</div>
               <div className="pulse-mobile-only">{renderMobileIndex()}</div>
@@ -447,7 +470,7 @@ const PulseInstrument = ({
           )}
         </main>
 
-        <div className="pulse-desktop-only">{renderAskPanel()}</div>
+        {!unavailable && <div className="pulse-desktop-only">{renderAskPanel()}</div>}
 
         <SiteFooter variant="instrument" />
 
