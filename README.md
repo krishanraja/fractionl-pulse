@@ -2,7 +2,7 @@
 
 **Pulse is the independent market instrument for fractional leadership.** It publishes the Fractional Working Index (FWI), a free 0 to 100 composite showing whether demand is expanding, which C-suite roles are moving, and how strong the evidence is.
 
-**What this repository is for:** by June 2027, Pulse is the number journalists, firms and AI agents cite when they ask whether fractional leadership is growing. Its [North Star number](docs/NORTH_STAR.md) is 30 days in a row at 10/10 citability, scored daily by `npm run citability`. [NOW.md](NOW.md) says how far off it is and what to do next.
+**What this repository is for:** Pulse becomes the number journalists, firms and AI agents cite when they ask whether fractional leadership is growing. It is measured by consecutive days of perfect citability, scored daily by `npm run citability`; [the North Star](docs/NORTH_STAR.md) holds the target and the deadline. [NOW.md](NOW.md) says how far off it is and what to do next.
 
 [Live product](https://pulse.fractionl.ai) · [Current FWI JSON](https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current) · [Corporate strategy](docs/CORPORATE_STRATEGY.md) · [Technical specification](docs/TECHNICAL_SPEC.md)
 
