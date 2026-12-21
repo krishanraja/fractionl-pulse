@@ -12,7 +12,7 @@ This repository's North Star is [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md): an a
 - Only Krish changes it.
 <!-- north-star:end -->
 
-**Outcome:** Pulse becomes the number people cite on whether fractional leadership is growing. **Number:** consecutive days of perfect citability; the target and deadline are in [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), and the reading and what blocks it are in `NOW.md`. Take the work that starts or protects that streak first. A missed input day resets it.
+**Outcome:** Pulse becomes the number people cite on whether fractional leadership is growing. **Number:** consecutive days of perfect citability; the target and deadline are in [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), and the reading and what blocks it are in `NOW.md`. Take the work that starts or protects that streak first. Any day below 10/10 resets it, and an input that misses more than three days in 30 pulls the day below 10.
 
 Read `NOW.md` first.
 

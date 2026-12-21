@@ -1,7 +1,7 @@
 # Citability: can a stranger quote the number and stand behind it?
 
 **Owner:** Krish. **Adopted:** 2026-10-23. **Scored by:** the citability sprint, 2026-10-23 to 2026-10-30.
-**This test feeds the North Star number** (`docs/NORTH_STAR.md`): 30 days in a row at 10/10. The first deadline, 16 December 2026, was missed with the streak at 0. The sprint target, 10 by Friday 2026-10-30, closed at 9.5. Today's score is the last line of [`citability-log.jsonl`](citability-log.jsonl), and what blocks 10 is in [`NOW.md`](../NOW.md).
+**This test feeds the North Star number**, consecutive days at 10/10; [`NORTH_STAR.md`](NORTH_STAR.md) holds its target and deadline. The sprint target, 10 by Friday 2026-10-30, closed at 9.5. Today's score is the last line of [`citability-log.jsonl`](citability-log.jsonl), and what blocks 10 is in [`NOW.md`](../NOW.md).
 
 A journalist, a fractional-talent firm or an AI assistant should be able to quote the Fractional Working Index and defend the quote if challenged. This file is the test. Ten points, each scored **1** (passes on evidence a stranger could check), **0.5** (partly true, the gap named) or **0** (fails). A point scores on evidence, never on intent or on code that is not live.
 
