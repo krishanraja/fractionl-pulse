@@ -12,23 +12,26 @@ Set by Krish on 18 October 2026, and not reached yet. Everything below serves it
 
 **Consecutive days at 10/10 citability**, scored every day from live evidence by `scripts/citability.mjs` against [CITABILITY.md](CITABILITY.md) and recorded in [`citability-log.jsonl`](citability-log.jsonl). Target: **30 days in a row**, set by Krish on 26 October 2026 ("one month for now and then let's move from there"). The goal behind it, in his words: "maintain 10/10 data collection consistently for a number of months so that this becomes a sellable product eventually."
 
-The streak cannot start before 17 November 2026, when the last of three inputs clears the delivery bar (if none misses again), so the earliest the target can be met is 16 December 2026. Any day below 10 resets it to zero. When it is met, Krish sets the next length.
+The streak can start on 13 January 2027 at the earliest, once every input clears the delivery bar and the LinkedIn input moves again, so the target can be met on 11 February 2027 at the earliest. The first deadline, 16 December 2026, was missed at 0 of 30. Any day below 10 resets it to zero. When it is met, Krish sets the next length.
+
+Ruling (Krish, 2026-12-21): "Sort out absolutely everything per your recommendation." Under it, the session that asked for a new date set this one: 15 February 2027, replacing 16 December 2026, which was missed. That leaves four days of room. The target is unchanged.
 
 ```yaml north-star-metric
 metric: "Consecutive days at 10/10 citability (docs/citability-log.jsonl)"
 unit: days
 direction: up
 target: 30
-deadline: 2026-12-16
+deadline: 2027-02-15
 ladder_shape: linear
 source: "docs/citability-log.jsonl, written daily by scripts/citability.mjs in .github/workflows/publication-check.yml"
 status: active
 ladder:
-  - [2026-11-17, 1]
-  - [2026-11-24, 8]
-  - [2026-12-01, 15]
-  - [2026-12-08, 22]
-  - [2026-12-16, 30]
+  - [2027-01-11, 1]
+  - [2027-01-18, 5]
+  - [2027-01-25, 12]
+  - [2027-02-01, 19]
+  - [2027-02-08, 26]
+  - [2027-02-15, 30]
 ```
 
 **Stage 0, the sprint (23 to 30 October 2026):** the citability score itself, 10/10 targeted by Friday 30 October; Krish kept the bar at 9.5 for Friday (2026-10-23), and it read 9.5 on 26 October. That score is now the input to the streak above.
