@@ -4,9 +4,24 @@ The credibility and value of the FWI depend entirely on the quality, breadth, an
 
 ---
 
-## 1. Live Source Inventory (20 sources)
+## 1. Live Source Inventory (14 sources)
 
-**Total**: 16 composite + 4 context (stored, not scored). Last reconciled against `ingest-signals` code: **2026-09-21** at `c319148`. Last reconciled against the live database: **2026-08-11**; the 2026-08-29 collector fix, the 2026-09-21 integrity and dedup fixes, and the `serpapi_supply_trends` retirement below have not been read back. The retirement is a code change only: the 2026-09-21 production verification in the code history still observed 21 healthy sources, so the deploy had not landed as of the last commit in this range.
+**Total since 2026-10-26 (method v2): 10 composite + 4 context (stored, not scored).** Read against `V2_SOURCES` and `SOURCE_CONFIDENCE_WEIGHTS` in code, and `contributors` in `/fwi-api/current`, on 2026-12-21.
+
+| Pillar | Weight | Inputs that vote |
+|---|---|---|
+| **Demand** | 50% | Adzuna (`adzuna`), DataForSEO Google Jobs (`serpapi_jobs`), SEC Form D filings (`sec_edgar`) |
+| **Supply** | 20% | DataForSEO LinkedIn count on a 14-day median (`serpapi_linkedin`), Census business applications in professional services (`census_bfs_pbs`), BLS incorporated self-employment (`bls_incorporated`) |
+| **Culture** | 30% | NewsAPI (`newsapi`), Hacker News (`trial_hn_wide`), Wikipedia pageviews (`trial_wikipedia`), Google Trends on its own trailing 28 days (`trial_trends`) |
+| **Context** | none | BLS (`bls`), FRED (`fred`), Census ACS (`census_acs`), OpenAlex (`openalex`) |
+
+**What to fix first:** `serpapi_linkedin` has read a constant 100 for 28 days, because its scale tops out at 10,000 profiles and every role now counts more. It holds the citability streak at zero; the repair is the `Next` line in [`NOW.md`](../NOW.md).
+
+### Method v1 inventory, until 2026-10-25 (history)
+
+**Everything from here to section 2 describes the 20 inputs of method v1**, kept because readings before the seam were made with them. Nine were retired and two replaced at the seam ([`CITABILITY.md`](CITABILITY.md), "Rulings").
+
+**Total under v1**: 16 composite + 4 context. Last reconciled against `ingest-signals` code: **2026-09-21** at `c319148`. Last reconciled against the live database: **2026-08-11**; the 2026-08-29 collector fix, the 2026-09-21 integrity and dedup fixes, and the `serpapi_supply_trends` retirement below have not been read back. The retirement is a code change only: the 2026-09-21 production verification in the code history still observed 21 healthy sources, so the deploy had not landed as of the last commit in this range.
 
 > For the live source-by-source state at any moment, query `data_source_health` — this table, not this doc, is the operational truth.
 
@@ -88,33 +103,27 @@ scores published before a retirement are not restated.
 
 ## 2. Source-Confidence Weights
 
-Each source has a domain-weighted contribution to the data-completeness score, baked into `SOURCE_CONFIDENCE_WEIGHTS` in `supabase/functions/ingest-signals/index.ts` (that constant is authoritative; this table mirrors it as of 2026-09-21):
+Each source has a domain-weighted contribution to the data-completeness score, baked into `SOURCE_CONFIDENCE_WEIGHTS` in `supabase/functions/ingest-signals/index.ts` (that constant is authoritative; this table mirrors it as of 2026-12-21, method v2):
 
 | Source | Weight |
 |--------|--------|
 | Adzuna | 0.12 |
 | SEC EDGAR | 0.09 |
 | DataForSEO Jobs (`serpapi_jobs`) | 0.07 |
-| Brave Talent | 0.06 |
+| Census business applications (`census_bfs_pbs`) | 0.06 |
 | DataForSEO LinkedIn (`serpapi_linkedin`) | 0.06 |
-| Wikipedia pageviews | 0.06 |
-| DataForSEO Trends (`serpapi_trends`) | 0.05 |
-| GoFractional | 0.05 |
+| Wikipedia pageviews (`trial_wikipedia`) | 0.06 |
+| BLS incorporated self-employed (`bls_incorporated`) | 0.05 |
+| Google Trends (`trial_trends`) | 0.05 |
 | BLS | 0.04 |
 | NewsAPI | 0.04 |
-| Brave News | 0.03 |
-| Brave Web | 0.03 |
-| Mediastack | 0.03 |
-| Guardian | 0.02 |
 | OpenAlex | 0.02 |
-| Podchaser | 0.02 |
-| Reddit | 0.02 |
 | Census ACS | 0.01 |
 | FRED | 0.01 |
-| Hacker News | 0.01 |
+| Hacker News (`trial_hn_wide`) | 0.01 |
 
-Total: **0.84**. The table is a denominator, not the pillar weights — a source's
-share of completeness is its weight over that total, so `adzuna` is 14.3% of the
+Total: **0.69**. The table is a denominator, not the pillar weights — a source's
+share of completeness is its weight over that total, so `adzuna` is 17.4% of the
 evidence base, not 12%. The pillar weights (Demand 50%, Supply 20%, Culture 30%)
 live in `supabase/functions/calculate-fwi/index.ts` and are a separate thing.
 
@@ -134,8 +143,8 @@ pillar, −1.08 on the headline FWI, on roughly half of all days.
 Its 0.03 is redistributed pro rata across the three remaining supply sources
 (`serpapi_linkedin` 0.05 → 0.06, `brave_talent` 0.05 → 0.06, `gofractional`
 0.04 → 0.05), so the supply pillar keeps its 0.17 share of the denominator and a
-supply outage still costs the same completeness it did before. The total is
-unchanged at 0.84, so no other source's share moves.
+supply outage still costs the same completeness it did before. The total was
+unchanged at 0.84 (the v1 table, `SOURCE_CONFIDENCE_WEIGHTS_V1` in code), so no other source's share moves.
 
 **History is not restated.** Every day before 2026-09-21 keeps the reading it was
 published with, computed the way it was computed at the time. An index that
@@ -154,11 +163,11 @@ For every successful signal, the ingest function fetches the last 8 weeks of val
 
 ### Cross-source triangulation
 
-- 3 news APIs (NewsAPI, Mediastack, Brave) cover the same culture signal
-- 4 supply sources (DataForSEO LinkedIn, Brave Talent, GoFractional, supply-intent search)
+- 3 supply sources (DataForSEO LinkedIn, Census business applications, BLS incorporated self-employment)
+- 4 culture sources, one per kind of attention (NewsAPI, Hacker News, Wikipedia, Google Trends)
 - 2 demand sources for jobs (Adzuna, DataForSEO Google Jobs)
 
-Single-source disruptions do not take the index down. Google Trends still has one provider, while the LinkedIn proxy retains Brave as a separate-provider backstop.
+Single-source disruptions do not take the index down. Three inputs (Google Jobs, LinkedIn and Google Trends) rest on one provider, DataForSEO: when it refused the login from 13 November 2026, all three went dark for six days.
 
 ### Idempotent writes
 

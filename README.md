@@ -2,17 +2,19 @@
 
 **Pulse is the independent market instrument for fractional leadership.** It publishes the Fractional Working Index (FWI), a free 0 to 100 composite showing whether demand is expanding, which C-suite roles are moving, and how strong the evidence is.
 
+**What this repository is for:** Pulse becomes the number journalists, firms and AI agents cite when they ask whether fractional leadership is growing. It is measured by consecutive days of perfect citability, scored daily by `npm run citability`; [the North Star](docs/NORTH_STAR.md) holds the target and the deadline. [NOW.md](NOW.md) says how far off it is and what to do next.
+
 [Live product](https://pulse.fractionl.ai) · [Current FWI JSON](https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current) · [Corporate strategy](docs/CORPORATE_STRATEGY.md) · [Technical specification](docs/TECHNICAL_SPEC.md)
 
 ## Product scope
 
-Pulse covers fractional CFO, CMO, CTO, COO, CRO, and interim CEO roles. Current role-demand collectors are US-scoped; English-language cultural inputs can include UK material but do not create a UK market benchmark. Twenty tracked inputs contribute to three pillars:
+Pulse covers fractional CFO, CMO, CTO, COO, CRO, and interim CEO roles. Current role-demand collectors are US-scoped; English-language cultural inputs can include UK material but do not create a UK market benchmark. Since 26 October 2026 (method v2) ten inputs, one vote each, contribute to three pillars:
 
 ```text
 FWI = (Demand × 0.50) + (Supply × 0.20) + (Culture × 0.30)
 ```
 
-Pulse recalculates after each successful scheduled ingest. DataForSEO job tasks are prepared at 05:00 UTC, Vercel calls the main ingest at 06:00 UTC daily, and Monday has redundant ingest coverage. Weekly describes the briefing cycle and the seven-day role windows, not the score calculation frequency. Pulse is a private composite published by Fractionl, not an official or government index. It is not real-time, peer-reviewed, academically validated, backtested, or a promise of future market performance.
+Pulse recalculates after each successful scheduled ingest. DataForSEO job tasks are prepared at 05:00 UTC, Vercel calls the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only if the first run did not. Weekly describes the briefing cycle and the seven-day role windows, not the score calculation frequency. Pulse is a private composite published by Fractionl, not an official or government index. It is not real-time, peer-reviewed, academically validated, backtested, or a promise of future market performance.
 
 ## Who it serves
 
@@ -82,7 +84,8 @@ See [docs/CORPORATE_STRATEGY.md](docs/CORPORATE_STRATEGY.md) for the evidence ma
 - Public REST endpoints and four hosted MCP tools
 - Data completeness and per-source health
 - Supabase Auth for saved account context
-- Daily scheduled ingestion, Monday backstops, and pipeline alerts
+- Daily scheduled ingestion, a daily backstop, a daily publication check, and pipeline alerts
+- Question-led answer pages at `/answers`, plus `/methodology` and `/changelog`, each with a Markdown copy for AI agents
 
 Historical coverage is not uniform. Supply and culture do not have live coverage across the entire displayed period. Role pages measure demand, not role-specific supply.
 
@@ -133,7 +136,7 @@ Discovery surfaces:
 
 The weighting is Demand 50%, Supply 20%, and Culture 30%. If a pillar has no live data for a reading, its weight is redistributed proportionally and the response exposes the effective weights and completeness.
 
-The tracked inputs include job postings, search interest, company-financing context, professional profiles, GoFractional's published operator-network size, public discourse, news, podcasts, self-employment, and macro context. Context signals enrich interpretation but are excluded from the composite where documented.
+The ten inputs are Adzuna and Google Jobs postings and SEC Form D filings (demand); LinkedIn profile counts, Census business applications and BLS incorporated self-employment (supply); and NewsAPI, Hacker News, Wikipedia and Google Trends (culture). `supabase/functions/_shared/fwi-method.ts` is the list. Macro context is stored beside them. Context signals enrich interpretation but are excluded from the composite where documented.
 
 Integrity controls include:
 
@@ -155,7 +158,7 @@ The SEC Form D input is treated as a financing-context signal that may precede s
 | Backend | Supabase Postgres and Edge Functions |
 | Auth | Supabase Auth |
 | AI summaries | OpenAI model invoked from server-side functions, with caching and rate controls |
-| Scheduling | Supabase `pg_cron` prepares DataForSEO Jobs at 05:00 UTC; Vercel schedules the main ingest at 06:00 UTC daily and a Monday backstop; Supabase retains a Monday ingest backstop |
+| Scheduling | Supabase `pg_cron` prepares DataForSEO Jobs at 05:00 UTC; Vercel schedules the main ingest at 06:00 UTC daily; Supabase runs the backstop at 08:00 UTC |
 | Deployment | Vercel at `pulse.fractionl.ai` |
 
 Core Edge Functions:
@@ -181,7 +184,7 @@ Requirements: current Node.js LTS and npm.
 git clone https://github.com/krishanraja/fractionl-pulse
 cd fractionl-pulse
 npm install
-Copy-Item .env.example .env
+cp .env.example .env
 npm run dev
 ```
 
@@ -211,6 +214,7 @@ npm run lint
 npm run docs:audit
 npm run audit
 npm run audit:json
+npm run citability
 npm run smoke:release -- --skip-site
 ```
 
@@ -224,7 +228,7 @@ The audit is read-only. It checks schedule adherence, source health, completenes
 | [Where it is right now](NOW.md) | Current-state router: lifecycle, the `main` commit it was reconciled against, recent changes, what to read next, and what not to trust |
 | [History log](docs/history/LOG.md) | Append-only record of reconciliations, decisions, and superseded documents moved into `docs/history/` |
 | [Corporate strategy](docs/CORPORATE_STRATEGY.md) | Canonical ICP, buyer pains, positioning, pricing, evidence, and validation gates |
-| [North star](docs/NORTH_STAR.md) | User outcome, buyer outcome, moat metric, and near-term gate |
+| [North star](docs/NORTH_STAR.md) | The ambition, the number and its ladder, user and buyer outcomes, moat metric, and commercial gate |
 | [Monetization strategy](docs/MONETIZATION_STRATEGY.md) | Packaging, price tests, and commercial rules |
 | [Sales playbook](docs/SALES_PLAYBOOK.md) | Qualification, discovery, pilot, objections, and outreach |
 | [Agent briefing](docs/AGENT_BRIEFING.md) | Current claims, offers, and prohibited language for AI agents |
@@ -236,6 +240,8 @@ The audit is read-only. It checks schedule adherence, source health, completenes
 | [MCP tool guide](docs/MCP_TOOL.md) | MCP tools and implementation examples |
 | [Data-sources roadmap](docs/DATA_SOURCES_ROADMAP.md) | Input inventory and future data work |
 | [Weekly pipeline audit](docs/WEEKLY_PIPELINE_AUDIT.md) | Operational audit runbook |
+| [Citability](docs/CITABILITY.md) | The ten-point test behind the North Star number, the rulings, and the input entry gate |
+| [Data quality strategy](docs/DATA_QUALITY_STRATEGY.md) | Validation against official statistics, and the weekly step that promotes or retires one input |
 | [Answer hub](docs/ANSWER_HUB.md) | Question-led answer pages at `/answers`: cadence, sourcing, quality bar, how to add a post |
 
 ## Contact

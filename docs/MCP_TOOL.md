@@ -83,6 +83,8 @@ The only authenticated endpoint is `POST /fwi-api/trigger`, which forces an imme
 
 ## Example Response (`/fwi-api/current`)
 
+A method v1 example from April 2026, kept for its outline. Live responses since 26 October 2026 carry a whole-number score, `score.band`, `score.display`, `contributors` and `meta.citation`, and ten inputs. Quote `meta.citation`. The full current shape is in [`AGENT_INTEGRATION.md`](AGENT_INTEGRATION.md).
+
 ```json
 {
   "meta": {

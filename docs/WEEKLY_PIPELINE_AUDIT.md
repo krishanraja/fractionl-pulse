@@ -224,8 +224,9 @@ RED. It needs no secrets — the audit only reads public data.
 That job is a backstop against the audit silently not happening, not a
 replacement for §2. Nothing in CI decides whether a source is worth keeping.
 
-A scheduled Claude session runs Mondays at 09:00 UTC — after the 06:00 ingest,
-the 08:00 backstop and the 08:40 rebuild — and does the judgement halves, §2 and
-§8, that CI cannot. It follows this file, so changing this file changes what it
-does. It is read-only in the same way the rest of the audit is: it proposes and
-reports, and applies nothing.
+**No scheduled session does the judgement halves, §2 and §8** (scheduled tasks
+listed 2026-12-21; none is for Pulse). They happen only when someone runs
+`/weekly-audit` in Claude Code on this repository. Run it against the newest
+weekly audit issue and answer its "Needs a decision" items. It is read-only in
+the same way the rest of the audit is: it proposes and reports, and applies
+nothing.

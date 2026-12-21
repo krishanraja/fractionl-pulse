@@ -1,6 +1,6 @@
 # Answer hub
 
-**Status:** Built in code on 21 October 2026. Production was not read back when this was written, so whether `/answers` is live is unverified until a deploy is read back.
+**Status:** Live. `/answers`, its Markdown copies, `/methodology` and `/changelog` answered 200 on 21 December 2026. Five answers are published, all from the hub's first weeks; the target is one a week, so the next unticked question in [`content/answers-backlog.md`](../content/answers-backlog.md) is due now.
 
 The answer hub is a set of question-led pages at `https://pulse.fractionl.ai/answers/<slug>`. Each answers one question people ask about the fractional leadership market, directly, with sources, and shows how to read the live Fractional Working Index instead of freezing a number into the page. It serves the North Star (`docs/NORTH_STAR.md`): Pulse becoming the number journalists, firms and AI agents cite when they ask whether fractional leadership is growing.
 
@@ -39,7 +39,7 @@ Weekly. Every Monday at 08:23 UTC the workflow opens an issue titled "Answer hub
 2. **Never type a live figure.** The current score, band, completeness or role rank changes after each daily ingest. Explain how to read it (`/fwi-api/current`, `/fwi-roles`) and quote fields, not values. The validator rejects phrases such as "the index reads 52".
 3. **Dated measurements carry their date.** A one-off measurement, such as the effective number of independent inputs, is quoted with the date and sample it came from.
 4. **Third-party figures carry their limits.** Provider data is labelled as that provider's book, as in the evidence matrix in `docs/CORPORATE_STRATEGY.md` section 10.
-5. **Claim rules hold.** Everything in `docs/AGENT_BRIEFING.md` "Rules for claims" and `product-truth.json` `do_not_say` applies: 20 tracked inputs, not independent sources; recalculated after each successful daily ingest; not official, not a forecast; six roles; US-scoped role demand; no rate advice; never "first" or "only".
+5. **Claim rules hold.** Everything in `docs/AGENT_BRIEFING.md` "Rules for claims" and `product-truth.json` `do_not_say` applies: ten inputs since 26 October 2026 (20 before), never called independent sources; recalculated after each successful daily ingest; not official, not a forecast; six roles; US-scoped role demand; no rate advice; never "first" or "only".
 6. **Commercial offers keep their status label.** A conditional offer is called conditional. Prices are hypotheses (`docs/DOCUMENTATION_GOVERNANCE.md`, status vocabulary).
 
 ## Quality bar

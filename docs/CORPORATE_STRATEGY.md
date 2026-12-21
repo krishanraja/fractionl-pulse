@@ -208,6 +208,8 @@ Lead with the operating problem, not the index:
 
 ### Validation target
 
+**Passed 31 October 2026 with no result recorded in this repository (read 21 December 2026).** Krish records the counts, sets a new gate, or stops the offer. Until then, quote no traction.
+
 By 31 October 2026:
 
 - 25 qualified discovery conversations
