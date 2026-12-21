@@ -4,7 +4,7 @@
 
 **Last reconciled:** 11 August 2026 against `main`, the production Supabase project, and the public product
 
-**Document map updated:** 9 September 2026 against `main` at `7c124e2`, when `AGENTS.md` was added below as the coding-agent entry file carrying the canon block rendered from `krishanraja/ai-harness`. Production and the public product were not read, so the reconciliation date above stands.
+**Document map updated:** 21 December 2026, when `CITABILITY.md` and `DATA_QUALITY_STRATEGY.md` were added. Before that, 9 September 2026 against `main` at `7c124e2`, when `AGENTS.md` was added below as the coding-agent entry file carrying the canon block rendered from `krishanraja/ai-harness`. Production and the public product were not read, so the reconciliation date above stands.
 
 This file defines how humans and autonomous agents decide which Pulse statement is current. It exists to prevent a polished but stale document from outranking the product that actually runs.
 
@@ -69,6 +69,8 @@ If production truth cannot be fetched, the agent may prepare internal work from 
 | [`TECHNICAL_SPEC.md`](TECHNICAL_SPEC.md) | Engineers and operators | Architecture, schema, functions, cadence, and runtime constraints |
 | [`DATA_SOURCES_ROADMAP.md`](DATA_SOURCES_ROADMAP.md) | Data and product operators | Tracked input inventory, current health model, cost, incidents, and roadmap |
 | [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) | Product designers and frontend agents | Pulse-specific information architecture, tokens, interaction, and acceptance contract |
+| [`CITABILITY.md`](CITABILITY.md) | Anyone moving the North Star number | The ten-point test, how it is scored, the rulings, and the gate a new input must pass |
+| [`DATA_QUALITY_STRATEGY.md`](DATA_QUALITY_STRATEGY.md) | Data and product operators | Validation, information per input, and the weekly promotion or retirement step |
 | [`WEEKLY_PIPELINE_AUDIT.md`](WEEKLY_PIPELINE_AUDIT.md) | Reliability operators | Read-only weekly audit and escalation procedure |
 | [`ANSWER_HUB.md`](ANSWER_HUB.md) | Content authors and agents writing answers | The `/answers` hub: weekly cadence, sourcing rules, quality bar enforced by `npm run answers:check`, and how to add a post |
 | [`FLEET_WIRING.md`](FLEET_WIRING.md) | Mindmaker OS operators | Cross-system attribution contract and pending wiring |

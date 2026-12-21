@@ -23,7 +23,7 @@ This is the handoff contract for a separate Mindmaker OS session to verify that 
 - **No-auth brief export (`export-brief`).** `GET /export-brief?format=markdown` (default, downloadable .md) or `?format=json`. Press and cite ready weekly brief, also covered by `verify_jwt = false`.
 - **Machine-readable discovery surfaces** (live, HTTP 200): `/product-truth.json`, `/llms.txt`, `/.well-known/ai-plugin.json`.
 - **Hosted MCP server (live).** `POST https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/mcp`, stateless Streamable HTTP JSON-RPC 2.0, no auth. Tools: `get_fractional_working_index`, `get_fwi_weekly_brief`, `get_content_radar`, and `get_content_brief`. The server supports MCP `2026-07-28` and the legacy `2024-11-05` initialize flow.
-- **Build-time prerender + Dataset JSON-LD (live).** `dist/index.html` ships the FWI available at build time in the title and social metadata, plus a canonical tag, schema.org Dataset and Organization JSON-LD, and a `<noscript>` content block. It refreshes on deployment. Migration 009 defines a `pulse-daily-redeploy` job, but production `pg_cron` readback on 11 August 2026 did not show that job, so documentation must not claim a daily redeploy is active.
+- **Build-time prerender + Dataset JSON-LD (live).** `dist/index.html` ships the FWI available at build time in the title and social metadata, plus a canonical tag, schema.org Dataset and Organization JSON-LD, and a `<noscript>` content block. It refreshes on deployment. The `pg_cron` readback of 21 September 2026 shows `pulse-daily-redeploy` at 06:40 UTC and `pulse-backstop-redeploy` at 08:40 UTC (`docs/TECHNICAL_SPEC.md` section 2); the readback of 11 August 2026 had shown neither. Read the schedule back again before relying on it.
 - **RLS write hole closed (migration 006 applied + verified).** anon writes to `fwi_scores`/`movers`/`cached_insights`/`data_source_health`/`pipeline_runs` now denied (401); reads preserved; `pipeline_runs`/`api_keys` revoked from public roles.
 - **Attribution capture (client) + emit-event proxy (deployed).** First-touch UTM + anonymous_id captured on first paint; `landed`/`signed_up`/`activated` wired; the `emit-event` edge proxy is deployed and no-ops until the OS sets the ingest secret.
 
@@ -44,7 +44,7 @@ This is the handoff contract for a separate Mindmaker OS session to verify that 
   - `strategy`: free audience, primary and secondary paying ICPs, exclusions, buyer pains, partner fields, commercial thesis, and moat metric.
   - `coverage`: roles, geography, weights, tracked inputs, cadence, history, and private-publisher status.
   - `offers`: free public instrument; application-only £1,500 pilot; conditional £6,000 annual membership; conditional enterprise plan from £15,000.
-  - `validation`: 25 qualified conversations, ten data-sharing letters of intent, five paid pilots, and a path to 500 verified records by 31 October 2026.
+  - `validation`: 25 qualified conversations, ten data-sharing letters of intent, five paid pilots, and a path to 500 verified records by 31 October 2026. That date passed with no result recorded in the repository (read 21 December 2026).
   - `api`: no-auth public reads plus optional operational `x-api-key` controls. The API is not the paid product.
   - `live_product` and `not_live`: current routes, account and key behaviour, dormant legacy infrastructure, and unshipped benchmark capabilities.
   - `commercial_operations`: what an autonomous agent may prepare and which external actions require separate authority.

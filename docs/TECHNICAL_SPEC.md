@@ -4,7 +4,7 @@
 
 **Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. Section 2's schedule carries its own 2026-09-21 production readback; the production readbacks elsewhere in this document are dated 11 August 2026.
 
-_Source of truth for the system as it ships today. 20 tracked inputs, core and supporting edge functions, Supabase and Vercel scheduling, and an agent-native API. Generated from the live codebase; see commit history for last update._
+_Source of truth for the system as it ships today. Ten composite inputs and four context inputs, core and supporting edge functions, Supabase and Vercel scheduling, and an agent-native API. Generated from the live codebase; see commit history for last update._
 
 ---
 
@@ -32,7 +32,7 @@ _Source of truth for the system as it ships today. 20 tracked inputs, core and s
                                │
         ┌──────────────────────┼─────────────────────────────────┐
         ▼                      ▼                                  ▼
-   20 external             OpenAI                            Resend
+   external                OpenAI                            Resend
    data sources         (gpt-4o-mini                      (failure email
    (see §4)             insights)                          alerts)
 ```
@@ -44,7 +44,7 @@ _Source of truth for the system as it ships today. 20 tracked inputs, core and s
 | Function | Purpose | Trigger |
 |----------|---------|---------|
 | `prepare-dataforseo-jobs` | Submits six idempotent, normal-priority Google Jobs tasks and records their non-secret task IDs in `pipeline_runs`; chargeable POSTs are never automatically retried. A manual `retry_rejected_auth=true` is accepted only for a definitive HTTP 401 ledger with zero task IDs | Supabase `pg_cron` at 05:00 UTC + manual |
-| `ingest-signals` | Pulls 20 tracked inputs, normalizes 0–100, runs anomaly guard, upserts `signals`, then fires `calculate-fwi`. Collects once per calendar day; later callers get `{"skipped": true}` unless `?force=true` | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
+| `ingest-signals` | Pulls the tracked inputs (section 4), normalizes 0–100, runs anomaly guard, upserts `signals`, then fires `calculate-fwi`. Collects once per calendar day; later callers get `{"skipped": true}` unless `?force=true` | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
 | `calculate-fwi` | Composites signals into FWI and writes `fwi_scores`; role movers compare with the current six-role average, while non-role movers compare with the prior observation | Called by `ingest-signals` |
 | `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. The in-code comparison of the bearer against the service-role key was removed on 2026-08-29 (`7df98a5`): it had returned 403 to every daily cron call since 2026-08-10 | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer |
 | `fwi-api` | Public REST API: `/current`, `/history?months=N`, `/trigger`. Accepts an optional `x-api-key` header for per-key operational rate accounting; anonymous reads stay free | Always-on |
@@ -307,7 +307,19 @@ Both views are publicly readable for the dashboard's `DataHealthCard`.
 
 ---
 
-## 4. Signal Collection (20 Sources)
+## 4. Signal Collection
+
+**Current, method v2, since 2026-10-26** (`supabase/functions/_shared/fwi-method.ts`, read 2026-12-21):
+
+Ten inputs vote, one vote each. The list by pillar is in [`DATA_SOURCES_ROADMAP.md`](DATA_SOURCES_ROADMAP.md) section 1.
+
+`collect-trials` collects the three `trial_*` inputs at 05:40 UTC, and `ingest-signals` the rest at 06:00 UTC. The two monthly official series are read from their release records. The context inputs (BLS, FRED, Census ACS, OpenAlex) are stored and never vote.
+
+`serpapi_linkedin` normalizes as `min(100, log10(count+1) / log10(10,000) x 100)`. Every role has counted more than 10,000 on every stored day since 2026-12-01, so the input reads 100 and cannot move (read from `signals`, 2026-12-21).
+
+### Method v1 tables, until 2026-10-25 (history)
+
+The three pillar tables below list the 16 composite inputs of method v1. Endpoints still hold for the inputs that stayed.
 
 ### Demand pillar (50% weight)
 
@@ -364,6 +376,10 @@ DataForSEO supply-intent Trends (`serpapi_supply_trends`) was retired 2026-09-21
 ---
 
 ## 5. Normalization & Composite
+
+**Method v2, since 2026-10-26** (`calculateV2` in `supabase/functions/calculate-fwi/v2.ts`): one vote per source, the mean of its rows that day; a missing source holds its last vote for up to 7 days; each pillar is the mean of its votes; the weighted sum takes the fixed link of -9.5 measured at the seam and is rounded to a whole number. The band is the interquartile range of 500 seeded draws that resample each pillar's votes. A public account is at `/methodology`.
+
+**Method v1, until 2026-10-25:**
 
 ```
 demand_score   = avg(all 'demand' signals)

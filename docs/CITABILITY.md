@@ -1,7 +1,7 @@
 # Citability: can a stranger quote the number and stand behind it?
 
 **Owner:** Krish. **Adopted:** 2026-10-23. **Scored by:** the citability sprint, 2026-10-23 to 2026-10-30.
-**This is the North Star number** (`docs/NORTH_STAR.md`): the score below, out of 10, target 10 by Friday 2026-10-30.
+**This test feeds the North Star number** (`docs/NORTH_STAR.md`): 30 days in a row at 10/10. The first deadline, 16 December 2026, was missed with the streak at 0. The sprint target, 10 by Friday 2026-10-30, closed at 9.5. Today's score is the last line of [`citability-log.jsonl`](citability-log.jsonl), and what blocks 10 is in [`NOW.md`](../NOW.md).
 
 A journalist, a fractional-talent firm or an AI assistant should be able to quote the Fractional Working Index and defend the quote if challenged. This file is the test. Ten points, each scored **1** (passes on evidence a stranger could check), **0.5** (partly true, the gap named) or **0** (fails). A point scores on evidence, never on intent or on code that is not live.
 
@@ -32,7 +32,9 @@ The North Star is holding 10/10 for months (Krish, 2026-10-26), so each point is
 | 9 | **Stable citation URL, suggested citation and machine access** | A permanent URL for a dated reading, suggested citation text, and an API, MCP and `llms.txt` an agent can read without a key. |
 | 10 | **A named owner and a contact** | A named, accountable owner and a working contact address for corrections, on the methodology page. |
 
-## Current score: 9.5 / 10 (2026-10-26, the first method v2 reading, read back)
+## Seam-day score: 9.5 / 10 (2026-10-26, the first method v2 reading, read back)
+
+A dated record. The machine score replaces it every day.
 
 | # | Now | Evidence a stranger can check | What moves it |
 |---|---|---|---|
@@ -47,7 +49,7 @@ The North Star is holding 10/10 for months (Krish, 2026-10-26), so each point is
 | 9 Citation and machine access | 1 | `meta.citation`, `llms.txt`, MCP, `/fwi-api/history` | |
 | 10 Owner and contact | 1 | Krish Raja and `hello@krishraja.com` on `/methodology`, the API (`meta.owner`), `llms.txt` and `product-truth.json`; `npm run smoke:release` fails on a dead mailbox | |
 
-Expected: 9.5 at the Friday 30 October close; 10 on 17 November at the earliest, if no input misses a day before then.
+Expected on that day: 9.5 at the Friday 30 October close; 10 on 17 November at the earliest, if no input missed a day before then. Inputs did miss days, and 10 has not been reached (log read 2026-12-21).
 
 **Correction (2026-10-26, same day):** the hand score above first named NewsAPI as the only gap in point 2 and 20 November as the date. The machine score found two more inputs below the bar (`serpapi_linkedin`, `sec_edgar`, both from pre-seam collection failures), and that the bar allows three misses in 30, so NewsAPI clears on 17 November, not when its last miss leaves the window. The score (0.5) is unchanged; the reason and the date were wrong. It also found that `trial_trends` had no rows for 24 and 25 October: on 2026-10-23 its daily path was made backfill-only and ingest writes it only from the seam. Both days were rebuilt from that day's stored Trends reading and are marked `backfilled`.
 

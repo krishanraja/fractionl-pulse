@@ -14,13 +14,13 @@ For autonomous discovery, three files are served from the site root:
 
 ## What the FWI Measures
 
-A 0–100 composite across three dimensions built from **20 tracked inputs**. Inputs are not all statistically independent and availability varies by reading:
+A 0 to 100 composite across three pillars. Since 26 October 2026 (method v2) **ten inputs** contribute, one vote each, and every reading is a whole number with a band. Inputs are not all statistically independent and availability varies by reading:
 
-| Dimension | Weight | What it captures |
-|-----------|--------|------------------|
-| **Demand** | 50% | Adzuna fractional job postings (6 roles) + DataForSEO Google Jobs cross-check + SEC Form D financing context |
-| **Supply** | 20% | DataForSEO LinkedIn proxy + Brave Talent backstop + GoFractional published operator count + DataForSEO supply-intent trends |
-| **Culture** | 30% | DataForSEO Trends + NewsAPI + Mediastack + Brave News + Brave Web + Guardian + Podchaser + Reddit + Hacker News + Wikipedia pageviews |
+| Pillar | Weight | Inputs that vote |
+|---|---|---|
+| **Demand** | 50% | Adzuna (`adzuna`), DataForSEO Google Jobs (`serpapi_jobs`), SEC Form D filings (`sec_edgar`) |
+| **Supply** | 20% | DataForSEO LinkedIn count on a 14-day median (`serpapi_linkedin`), Census business applications in professional services (`census_bfs_pbs`), BLS incorporated self-employment (`bls_incorporated`) |
+| **Culture** | 30% | NewsAPI (`newsapi`), Hacker News (`trial_hn_wide`), Wikipedia pageviews (`trial_wikipedia`), Google Trends on its own trailing 28 days (`trial_trends`) |
 
 If a pillar has no live data in a given week, its weight redistributes proportionally and the response surfaces this in `meta.dataCompleteness` and `components.<pillar>.status`.
 
@@ -118,7 +118,13 @@ interface FWICurrentResponse {
     index: 'Fractional Working Index (FWI)';
     description: string;
     publisher: 'Fractionl';
-    version: '1.0';
+    owner: { name: string; organisation: string; corrections: string };
+    version: '2.0';                       // read live 2026-12-21
+    method: { id: string; effective: string; computed_at: string; link_offset: number; link_window: object };
+    methodologyUrl: string;
+    changelogUrl: string;
+    validation: { status: string; detail: string; url: string };  // 'not validated' today; say so
+    citation: string;                     // ready-made citation line: quote this one
     asOf: string;                         // 'YYYY-MM-DD' of latest reading
     methodology: string;                  // formula with current weights
     scale: string;                        // label band reference
@@ -128,7 +134,9 @@ interface FWICurrentResponse {
     nextUpdate: string;                   // legacy next-Sunday marker; do not use as daily schedule truth
   };
   score: {
-    overall: number;                      // 0-100
+    overall: number;                      // 0-100, whole number since 2026-10-26
+    band: { low: number; high: number; kind: string };  // always quote with overall
+    display: string;                      // e.g. '48 (44 to 53)'
     label: 'Surging' | 'Growing' | 'Stable' | 'Cooling' | 'Contracting';
     emoji: string;
     delta30d: number;                     // change vs ~30 days ago
@@ -153,6 +161,10 @@ interface FWICurrentResponse {
       };
     };
   };
+  contributors: Array<{                   // the inputs that voted in this reading
+    source: string; name: string; pillar: 'demand' | 'supply' | 'culture';
+    value: number; asOf: string; carried: boolean;
+  }>;
   topMovers: Array<{
     role: string;                         // e.g. 'Fractional CFO', 'VC Funding Pipeline'
     signalType: 'demand' | 'supply' | 'momentum';
@@ -211,37 +223,20 @@ Use `X-FWI-Score` and `X-FWI-Label` for lightweight polling without parsing the 
 
 ## Data Sources (defensible methodology)
 
-### Demand pillar
+| Input | Pillar | What it measures |
+|---|---|---|
+| **Adzuna** | Demand | US postings for six fractional and interim C-suite roles, exact phrase |
+| **DataForSEO Google Jobs** | Demand | The same six roles through Google Jobs, a cross-check on Adzuna |
+| **SEC EDGAR Form D** | Demand | Technology filings over 90 days. Financing context; no proven link to future fractional hiring |
+| **DataForSEO LinkedIn** | Supply | Google's estimated count of LinkedIn profiles naming four fractional roles, 14-day median |
+| **Census business applications** | Supply | Professional services (NAICS 54), seasonally adjusted, monthly |
+| **BLS incorporated self-employed** | Supply | Year-over-year change, monthly |
+| **NewsAPI** | Culture | Article count over 28 days, exact phrase |
+| **Hacker News** | Culture | Stories and comments naming fractional and interim executive roles, 30 days |
+| **Wikipedia pageviews** | Culture | Interim management and fractional executive articles, 7-day average |
+| **Google Trends (DataForSEO)** | Culture | Search interest, scored against its own trailing 28 days |
 
-| Source | What it measures | Why it's defensible |
-|--------|------------------|---------------------|
-| **Adzuna** | 6 fractional C-suite roles, exact phrase matching | Filters out general exec search. Genuine fractional listings. |
-| **DataForSEO Google Jobs** | Same 6 roles via Google Jobs aggregator | Independent cross-check on Adzuna |
-| **SEC EDGAR Form D** | Financing-context filings, tech/SaaS, 90-day rolling | Government data, free API. Pulse treats filing velocity as a possible leading context signal, but the relationship to future fractional hiring has not been validated. |
-
-### Supply pillar
-
-| Source | What it measures |
-|--------|------------------|
-| **DataForSEO LinkedIn** | `site:linkedin.com/in "fractional CFO"` result counts as a public profile-volume proxy |
-| **Brave Talent** | Independent public-web profile-volume backstop |
-| **GoFractional published network** | First-party published operator count via the official `apify/web-scraper` actor; stored under the legacy `marketplace` category for compatibility |
-| **DataForSEO Trends (supply intent)** | Searches like "become fractional executive" and "fractional consulting business" |
-
-### Culture pillar
-
-| Source | What it measures |
-|--------|------------------|
-| **DataForSEO Google Trends** | Search interest, 90-day, US geo |
-| **NewsAPI** | 28-day article volume, exact phrase matching |
-| **Mediastack** | Independent news API cross-check |
-| **Brave News** | Third news source for triangulation |
-| **Brave Web Search** | Total web mentions across sites |
-| **The Guardian** | Elite UK media coverage, 90-day window |
-| **Podchaser** | Podcast episodes mentioning fractional terms |
-| **Reddit** | Posts + engagement in relevant subreddits |
-| **Hacker News** | Stories + points via Algolia HN Search |
-| **Wikipedia pageviews** | Seven-day interest across a fixed article set |
+Read `contributors` in `/fwi-api/current` for what voted in a given reading. The 20-input list used before 26 October 2026 is kept in [`DATA_SOURCES_ROADMAP.md`](DATA_SOURCES_ROADMAP.md) section 1.
 
 ### Context (stored, not in composite)
 
@@ -349,7 +344,7 @@ See [`MCP_TOOL.md`](./MCP_TOOL.md) for the full tool definition, Claude/OpenAI i
 
 ## Operational Notes
 
-- Supabase `pg_cron` prepares DataForSEO Jobs at **05:00 UTC** and retains a Monday 06:00 UTC ingest backstop. Vercel schedules the main 06:00 UTC daily ingest and a Monday backstop.
+- Supabase `pg_cron` prepares DataForSEO Jobs at **05:00 UTC**. Vercel runs the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only if the first run did not.
 - On failure, `send-pipeline-alert` triggers a Resend email — pipeline reliability is monitored, not hoped for.
 - The dashboard uses **Supabase Realtime** subscriptions on `fwi_scores`, `signals`, `cached_insights`, and `data_source_health` — your dashboard updates within seconds of a successful pipeline run, not on the next user refresh.
 - Per-source health is exposed via the public-readable `data_source_health` table for any agent that wants to audit which sources reported in a given week.
