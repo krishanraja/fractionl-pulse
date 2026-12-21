@@ -68,7 +68,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the commercial gate of 31 October 2026 (`docs/CORPORATE_STRATEGY.md` section 8) passed with no result recorded here: 25 conversations, 10 letters of intent, 5 paid pilots. The strategy says to reposition or stop the paid benchmark if it fails. Krish records the counts, sets a new gate, or stops the offer.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-21): holds. The target stands and the deadline is now 15 February 2027, set under Krish's ruling of 21 December.
+- North Star check (2026-12-21): holds.
 
 ## Read next
 
