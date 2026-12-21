@@ -30,6 +30,7 @@ import {
   BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, WIKI_TRIAL_PAGES,
   logScale, trailingZScore,
 } from '../_shared/trials.ts';
+import { fetchWithRetry } from '../_shared/fetch-retry.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const supabase = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '');
@@ -77,7 +78,7 @@ async function googleJobs(date: string): Promise<Row[]> {
 async function wikiDaily(from: string, to: string): Promise<{ byDate: Record<string, number>; pages: string[]; missing: string[] }> {
   const byDate: Record<string, number> = {}; const pages: string[] = []; const missing: string[] = [];
   for (const page of WIKI_TRIAL_PAGES) {
-    const r = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${page}/daily/${ymd(addDays(from, -7))}/${ymd(to)}`, { headers: { 'User-Agent': UA } });
+    const r = await fetchWithRetry(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${page}/daily/${ymd(addDays(from, -7))}/${ymd(to)}`, { headers: { 'User-Agent': UA } });
     if (r.status === 404) { missing.push(page); continue; }
     if (!r.ok) throw new Error(`Wikimedia ${page} -> HTTP ${r.status}`);
     pages.push(page);
