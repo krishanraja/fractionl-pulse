@@ -78,6 +78,7 @@ jobs:
           exit $code
 
       - name: Commit the citability record
+        id: record
         if: steps.cite.outcome == 'success'
         continue-on-error: true
         run: |
@@ -180,30 +181,6 @@ jobs:
             // other two-day miss has an unknown cause and gets one.
             if (w.alerts.some((a) => a.rule === 'missed')) core.setOutput('issue', String(made.data.number));
 
-      # One missed day alerts nobody by design, but enough single days move the
-      # streak date. This keeps one issue listing every input at or below its bar.
-      # It sets no incident output, so it never starts an investigation.
-      - name: Keep the list of inputs at their delivery bar
-        if: always() && steps.watch.outcome == 'success'
-        continue-on-error: true
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { bar, date } = JSON.parse(require('fs').readFileSync('watch.json', 'utf8'));
-            const { owner, repo } = context.repo;
-            const label = 'input-bar';
-            await github.rest.issues.createLabel({ owner, repo, name: label, color: 'fbca04', description: 'Index inputs below, or one miss from, 27 of 30 delivered days' }).catch(() => {});
-            const [issue] = (await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open' })).data;
-            if (!bar.inputs.length) {
-              if (!issue) return;
-              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Every index input has a miss to spare on ${date}. Closing.` });
-              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
-              return;
-            }
-            const title = `Inputs at or below their delivery bar: ${bar.inputs.map((i) => i.source).join(', ')}`;
-            if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, title, body: bar.body });
-            else await github.rest.issues.create({ owner, repo, title, body: bar.body, labels: [label], assignees: ['krishanraja'] });
-
       - name: Open or update the failure issue
         id: pubfail
         if: steps.check.outputs.exit_code != '0'
@@ -243,10 +220,35 @@ jobs:
               await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
             }
 
+      # One missed day alerts nobody by design, but enough single days move the
+      # streak date. This keeps one issue listing every input at or below its bar.
+      # It sets no incident output, so it never starts an investigation.
+      # It runs after the publication alert, so it can fail the run without hiding it.
+      - name: Keep the list of inputs at their delivery bar
+        if: always() && steps.watch.outcome == 'success'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { bar, date } = JSON.parse(require('fs').readFileSync('watch.json', 'utf8'));
+            const { owner, repo } = context.repo;
+            const label = 'input-bar';
+            await github.rest.issues.createLabel({ owner, repo, name: label, color: 'fbca04', description: 'Index inputs below, or one miss from, 27 of 30 delivered days' }).catch(() => {});
+            const [issue] = (await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open' })).data;
+            if (!bar.inputs.length) {
+              if (!issue) return;
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Every index input has a miss to spare on ${date}. Closing.` });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'completed' });
+              return;
+            }
+            const title = `Inputs at or below their delivery bar: ${bar.inputs.map((i) => i.source).join(', ')}`;
+            if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, title, body: bar.body });
+            else await github.rest.issues.create({ owner, repo, title, body: bar.body, labels: [label], assignees: ['krishanraja'] });
+
       # One pinned issue, rewritten every day, is where Krish looks (2026-10-26:
       # no hidden schedules to investigate). It comments, and so notifies, only
       # when the streak starts, reaches its target, or resets.
       - name: Build the status issue body
+        id: statusbody
         if: always()
         continue-on-error: true
         env:
@@ -261,6 +263,7 @@ jobs:
           cat status.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rewrite the pinned status issue
+        id: status
         if: always()
         continue-on-error: true
         uses: actions/github-script@v7
@@ -288,6 +291,14 @@ jobs:
             else if (c.streak_target_days && c.streak_days_at_10 === c.streak_target_days) note = `The streak reached its target: ${c.streak_days_at_10} days in a row at 10/10, on ${c.date}. Time to set the next length in docs/NORTH_STAR.md.`;
             else if (prev?.score === 10 && c.score !== 10) note = `The streak reset on ${c.date} at ${c.score}/10. ${c.gaps.join('; ')}`;
             if (note) await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: note });
+
+      # The steps marked continue-on-error may not block the alerts and the status
+      # issue. They may not hide either: a run in which one failed ends red.
+      - name: Fail the run if any step above failed
+        if: always() && contains(steps.*.outcome, 'failure')
+        run: |
+          echo '::error::a step above failed; its own error is in this run, and the alerts and the status issue were still attempted'
+          exit 1
 
   # A new incident gets one investigation by Claude, which reports back on the
   # incident's own issue and proposes any fix as a pull request. Nothing reaches
