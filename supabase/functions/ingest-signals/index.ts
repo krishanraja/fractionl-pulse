@@ -16,6 +16,8 @@ import { PROMOTED } from '../_shared/trials.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
 import { guardPromoted, trendsRowFor, writePromotedHealth } from '../_shared/promoted.ts';
 import { RELEASE_DAY, fetchOfficialSupply } from '../_shared/official-supply.ts';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
+import { BACKSTOP_CALLER, missingInputs, scoredSource, type StoredRow } from '../_shared/backstop.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -591,6 +593,11 @@ async function collectDataForSeoTrendsSignal(date: string): Promise<SignalResult
     );
     const timeline = parseTrendsSeries(tasks[0]);
     if (timeline.length === 0) throw new Error('DataForSEO Trends returned no graph data');
+    // window_term_averages keeps each term's mean over the whole 90 days. Google
+    // sets 100 at the highest point it sampled for THIS request, so a request
+    // can double every term at once with no change in demand (2026-12-19 and
+    // 2026-12-21). The two averages together show which of the two happened;
+    // only the last-four average is scored.
     // Average each term over its last four MEASURED points. A term with no
     // reading at all is excluded from the mean rather than entered as a zero,
     // so a trailing incomplete period cannot pull the index down.
@@ -604,7 +611,7 @@ async function collectDataForSeoTrendsSignal(date: string): Promise<SignalResult
     return {
       source: 'serpapi_trends', signal_type: 'momentum', category: 'search_interest',
       raw_value: Math.round(overallAvg * 10) / 10, normalized_value: normalizedScore,
-      metadata: { provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, terms: GOOGLE_TRENDS_TERMS, term_averages: termAveragesRaw.map(a => a === null ? null : Math.round(a * 10) / 10), terms_measured: measuredAverages.length, terms_total: GOOGLE_TRENDS_TERMS.length, data_points: timeline.length },
+      metadata: { provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, terms: GOOGLE_TRENDS_TERMS, term_averages: termAveragesRaw.map(a => a === null ? null : Math.round(a * 10) / 10), window_term_averages: GOOGLE_TRENDS_TERMS.map((_, i) => recentTermAverage(timeline, i, Infinity)).map(a => a === null ? null : Math.round(a * 10) / 10), terms_measured: measuredAverages.length, terms_total: GOOGLE_TRENDS_TERMS.length, data_points: timeline.length },
       success: true
     };
   } catch (error) {
@@ -1594,6 +1601,8 @@ async function collectOpenAlex(_date: string): Promise<SignalResult> {
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   const urlParams = new URL(req.url).searchParams;
   const today = urlParams.get('date') || new Date().toISOString().slice(0, 10);
@@ -1612,9 +1621,13 @@ serve(async (req) => {
   // the static site was rebuilt, which is how the published page ends up showing
   // a different number from the API.
   //
-  // This is a guard, not a lock: the pg_cron backstops still run and still take
-  // over when the primary run failed or never happened. ?force=true is the
+  // This is a guard, not a lock: the pg_cron backstop still runs. It takes over
+  // when the primary run failed or never happened, and when the primary
+  // delivered but some scored inputs did not, it collects those inputs once
+  // more and leaves the rest alone (_shared/backstop.ts). ?force=true is the
   // deliberate override for a manual re-collection.
+  let repair: string[] | null = null;
+  let storedToday: string[] = [];
   if (!force) {
     // Two windows, because the duplicates arrive in two shapes. The schedulers
     // that clash at 06:00 start within ~20s of each other, so the first run is
@@ -1638,7 +1651,16 @@ serve(async (req) => {
       if (r.status === 'success') return (r.records_inserted ?? 0) > 0;
       return Date.now() - new Date(r.started_at).getTime() < IN_FLIGHT_MS;
     });
-    if (prior) {
+    if (prior?.status === 'success' && caller === BACKSTOP_CALLER && today >= METHOD_V2_EFFECTIVE) {
+      const { data: rows, error } = await supabase.from('signals').select('source, metadata').eq('date', today);
+      const missing = error ? [] : missingInputs((rows || []) as StoredRow[]);
+      if (missing.length) {
+        repair = missing;
+        storedToday = (rows || []).map((r) => r.source).filter((src) => src !== 'guard_held');
+        console.log(`[Pipeline] ${today} was collected without ${missing.join(', ')}; the backstop collects only those.`);
+      }
+    }
+    if (prior && !repair) {
       console.log(`[Pipeline] ${today} already ${prior.status === 'running' ? 'in flight since' : 'collected by'} ${prior.started_at} — skipping. Use ?force=true to re-collect.`);
       await supabase.from('pipeline_runs').insert({
         source: 'ingest-signals', started_at: new Date().toISOString(),
@@ -1658,7 +1680,7 @@ serve(async (req) => {
   const { data: runData } = await supabase
     .from('pipeline_runs')
     .insert({ source: 'ingest-signals', started_at: new Date().toISOString(), status: 'running',
-      metadata: { target_date: today, caller, forced: force } })
+      metadata: { target_date: today, caller, forced: force, ...(repair ? { repair } : {}) } })
     .select().single();
 
   // Per-run reset of the throttle counters so a prior warm invocation's leftover
@@ -1683,8 +1705,11 @@ serve(async (req) => {
     // hn and wikipedia_pageviews stop too: replaced at the seam by the
     // corrected trial_hn_wide and trial_wikipedia, which collect-trials owns.
     const leftAtSeam: readonly string[] = [...RETIRED_AT_V2, ...REPLACED_AT_V2];
+    const wanted = (src: string) => !repair || repair.includes(src);
+    const whenWanted = <T>(src: string, run: () => Promise<T>, none: T): Promise<T> =>
+      wanted(src) ? run() : Promise.resolve(none);
     const unlessRetired = <T>(src: string, run: () => Promise<T>, none: T): Promise<T> =>
-      retiredNow && leftAtSeam.includes(src) ? Promise.resolve(none) : run();
+      retiredNow && leftAtSeam.includes(src) ? Promise.resolve(none) : whenWanted(src, run, none);
     const [
       adzunaResults,
       dataForSeoJobsResults,
@@ -1709,17 +1734,17 @@ serve(async (req) => {
       openAlexResult,
       officialSupplyResults
     ] = await Promise.all([
-      t(collectAdzunaSignals(today), [] as SignalResult[], 'adzuna'),
-      t(collectDataForSeoJobsSignals(today), [] as SignalResult[], 'serpapi_jobs'),
-      t(collectSecEdgarSignal(today), failedSignal('sec_edgar', 'demand', 'vc_pipeline'), 'sec_edgar'),
+      whenWanted('adzuna', () => t(collectAdzunaSignals(today), [] as SignalResult[], 'adzuna'), [] as SignalResult[]),
+      whenWanted('serpapi_jobs', () => t(collectDataForSeoJobsSignals(today), [] as SignalResult[], 'serpapi_jobs'), [] as SignalResult[]),
+      whenWanted<SignalResult | null>('sec_edgar', () => t(collectSecEdgarSignal(today), failedSignal('sec_edgar', 'demand', 'vc_pipeline'), 'sec_edgar'), null),
       // Retired from the composite at the seam, but its raw value keeps being
       // collected into the trial lane: rescored against its own history it
       // moves (trial_trends in collect-trials). Same DataForSEO cost as before.
       retiredNow
-        ? t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends')
-            .then((r) => ({ ...r, source: 'trial_trends_raw', signal_type: 'candidate' as const }))
+        ? whenWanted<SignalResult | null>('trial_trends', () => t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends')
+            .then((r) => ({ ...r, source: 'trial_trends_raw', signal_type: 'candidate' as const })), null)
         : t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends'),
-      t(collectNewsApiSignal(today), failedSignal('newsapi', 'momentum', 'media_coverage'), 'newsapi'),
+      whenWanted<SignalResult | null>('newsapi', () => t(collectNewsApiSignal(today), failedSignal('newsapi', 'momentum', 'media_coverage'), 'newsapi'), null),
       unlessRetired('mediastack', () => t(collectMediastackSignal(today), failedSignal('mediastack', 'momentum', 'media_coverage'), 'mediastack'), null),
       unlessRetired('guardian', () => t(collectGuardianSignal(today), failedSignal('guardian', 'momentum', 'prestige_media'), 'guardian'), null),
       unlessRetired('podchaser', () => t(collectPodchaserSignal(today), failedSignal('podchaser', 'momentum', 'audio_culture'), 'podchaser'), null),
@@ -1727,16 +1752,18 @@ serve(async (req) => {
       unlessRetired('hn', () => t(collectHNSignal(today), failedSignal('hn', 'momentum', 'community_discourse'), 'hn'), null),
       unlessRetired('brave_news', () => t(collectBraveNewsSignal(today), failedSignal('brave_news', 'momentum', 'media_coverage'), 'brave_news'), null),
       unlessRetired('brave_web', () => t(collectBraveWebMentionsSignal(today), failedSignal('brave_web', 'momentum', 'web_discourse'), 'brave_web'), null),
-      t(collectDataForSeoLinkedInSupply(today), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'),
+      whenWanted('serpapi_linkedin', () => t(collectDataForSeoLinkedInSupply(today), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'), [] as SignalResult[]),
       unlessRetired('brave_talent', () => t(collectBraveTalentSupply(today), [] as SignalResult[], 'brave_talent'), [] as SignalResult[]),
       unlessRetired('gofractional', () => t(collectGoFractionalSupply(today), failedSignal('gofractional', 'supply', 'marketplace'), 'gofractional'), null),
-      t(collectSecExecTransitions(today), failedSignal('sec_exec_transitions', 'context', 'exec_transitions'), 'sec_exec_transitions'),
-      t(collectFredContext(today), [] as SignalResult[], 'fred'),
-      t(collectCensusACS(today), failedSignal('census_acs', 'context', 'self_employment'), 'census_acs'),
-      t(collectBLSSignals(today), [] as SignalResult[], 'bls'),
+      whenWanted<SignalResult | null>('sec_exec_transitions', () => t(collectSecExecTransitions(today), failedSignal('sec_exec_transitions', 'context', 'exec_transitions'), 'sec_exec_transitions'), null),
+      whenWanted('fred', () => t(collectFredContext(today), [] as SignalResult[], 'fred'), [] as SignalResult[]),
+      whenWanted<SignalResult | null>('census_acs', () => t(collectCensusACS(today), failedSignal('census_acs', 'context', 'self_employment'), 'census_acs'), null),
+      whenWanted('bls', () => t(collectBLSSignals(today), [] as SignalResult[], 'bls'), [] as SignalResult[]),
       unlessRetired('wikipedia_pageviews', () => t(collectWikipediaPageviews(today), failedSignal('wikipedia_pageviews', 'momentum', 'wiki_interest'), 'wikipedia_pageviews'), null),
-      t(collectOpenAlex(today), failedSignal('openalex', 'context', 'research_interest'), 'openalex'),
-      t(collectOfficialSupply(today), [] as SignalResult[], 'official_supply')
+      whenWanted<SignalResult | null>('openalex', () => t(collectOpenAlex(today), failedSignal('openalex', 'context', 'research_interest'), 'openalex'), null),
+      wanted('census_bfs_pbs') || wanted('bls_incorporated')
+        ? t(collectOfficialSupply(today), [] as SignalResult[], 'official_supply')
+        : Promise.resolve([] as SignalResult[])
     ]);
 
     const allSignals: SignalResult[] = [
@@ -1762,14 +1789,15 @@ serve(async (req) => {
       wikipediaPageviewsResult,
       openAlexResult,
       ...officialSupplyResults
-    ].filter((x): x is SignalResult => x != null);
+    ].filter((x): x is SignalResult => x != null && wanted(scoredSource(x.source)));
 
     const successfulSignals = allSignals.filter(s => s.success);
     const failedSignals = allSignals.filter(s => !s.success);
 
     console.log(`[Pipeline] ${successfulSignals.length}/${allSignals.length} signals collected successfully`);
 
-    if (successfulSignals.length < 2) {
+    // A full run needs two inputs to be worth a reading; a repair may have one to find.
+    if (successfulSignals.length < (repair ? 1 : 2)) {
       throw new Error(`Insufficient signals: ${successfulSignals.length} sources succeeded`);
     }
 
@@ -1888,7 +1916,7 @@ serve(async (req) => {
 
     // trial_trends, promoted at the seam: today's Trends reading against its own
     // trailing 28 readings, through the same guard, with its own health row.
-    if (retiredNow) {
+    if (retiredNow && wanted('trial_trends')) {
       const rawTrends = successfulSignals.find(s => s.source === 'trial_trends_raw' && s.raw_value > 0);
       let trendsError: string | undefined = rawTrends ? undefined : 'no Trends reading collected today';
       let wrote: string[] = [];
@@ -1905,7 +1933,7 @@ serve(async (req) => {
       await writePromotedHealth(supabase, ['trial_trends'], wrote, { trial_trends: trendsError }, 'ingest-signals');
     }
 
-    const successfulSources = [...new Set(successfulSignals.map(s => s.source))];
+    const successfulSources = [...new Set([...successfulSignals.map(s => s.source), ...storedToday])];
     if (retiredNow) {
       const { data: promotedToday } = await supabase.from('signals').select('source')
         .eq('date', today).in('source', PROMOTED);
@@ -1917,7 +1945,7 @@ serve(async (req) => {
       await supabase.from('pipeline_runs').update({
         completed_at: new Date().toISOString(), status: 'success',
         records_inserted: signalRecords.length, confidence,
-        metadata: { successful_sources: successfulSources,
+        metadata: { target_date: today, caller, forced: force, ...(repair ? { repair } : {}), successful_sources: successfulSources,
           failed_sources: failedSignals.map(s => ({ source: s.source, error: s.error })) }
       }).eq('id', runData.id);
     }

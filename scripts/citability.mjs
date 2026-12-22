@@ -16,6 +16,8 @@
 //   node scripts/citability.mjs --record    also append today's line to
 //                                           docs/citability-log.jsonl (once per
 //                                           date) and print the 10/10 streak
+//   node scripts/citability.mjs --due       exit 0 when the due day has no line
+//                                           yet, 3 when it has. Reads nothing else.
 //
 // Two rules make point 2 hold up over months (docs/CITABILITY.md, "How it is
 // measured"):
@@ -49,6 +51,11 @@ const RECORD = process.argv.includes('--record');
 // Without --date, "today" is the day whose reading is due (scripts/publication-day.mjs):
 // a late scheduled run before 09:00 UTC scores and records the day before.
 const today = (process.argv.find((x) => x.startsWith('--date=')) || '').split('=')[1] || publicationDay();
+if (process.argv.includes('--due')) {
+  const recorded = existsSync(LOG) && readFileSync(LOG, 'utf8').split('\n').filter(Boolean).some((l) => JSON.parse(l).date === today);
+  console.log(`${today} is ${recorded ? 'already' : 'not yet'} recorded in docs/citability-log.jsonl`);
+  process.exit(recorded ? 3 : 0);
+}
 if (RECORD && process.argv.some((x) => x.startsWith('--date='))) throw new Error('--record scores today only');
 const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const H = { apikey: SB.key, Authorization: `Bearer ${SB.key}`, 'User-Agent': 'pulse-citability/1.0' };
@@ -83,7 +90,17 @@ const since62 = shift(today, -62), since30 = shift(today, -30), since28 = shift(
 const sources = Object.keys(V2);
 const { fetchOfficialSupply, RELEASE_DAY } = await import(pathToFileURL(join(ROOT, 'supabase/functions/_shared/official-supply.ts')).href);
 const { officialScore, yoy } = await import(pathToFileURL(join(ROOT, 'supabase/functions/_shared/fwi-method.ts')).href);
-const official = await fetchOfficialSupply().then((o) => ({ census_bfs_pbs: o.census_bfs_pbs, bls_incorporated: yoy(o.bls_incorporated) })).catch((e) => ({ error: e.message }));
+// The first record of a day stands, so one refused request must not decide it: on
+// 2026-12-20 a single 403 from FRED scored both official series as unreadable.
+async function officialSupply(tries = 3) {
+  for (let i = 1; ; i++) {
+    try { return await fetchOfficialSupply(); } catch (e) {
+      if (i === tries) throw e;
+      await new Promise((done) => setTimeout(done, i * 20000));
+    }
+  }
+}
+const official = await officialSupply().then((o) => ({ census_bfs_pbs: o.census_bfs_pbs, bls_incorporated: yoy(o.bls_incorporated) })).catch((e) => ({ error: e.message }));
 const monthsBetween = (period, day) => { const [y, m] = period.split('-').map(Number); const [Y, M] = day.split('-').map(Number); return (Y - y) * 12 + (M - m); };
 const signals = await restAll(`signals?select=date,source,normalized_value,metadata&source=in.(${sources.join(',')})&date=gte.${since62}&date=lte.${today}&order=date`);
 const [home, methodology, changelog, feed, llms] = await Promise.all([

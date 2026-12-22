@@ -94,9 +94,12 @@ jobs:
             const code = process.env.CODE;
             const verdict = code === '2' ? '🔴 RED' : code === '1' ? '🟡 AMBER' : '⚠️ audit could not run';
             const today = new Date().toISOString().slice(0, 10);
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+            const { owner, repo } = context.repo;
+            const { weeksSection, replacedBy } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-issue-lib.mjs`);
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: 'pipeline-audit', state: 'open', per_page: 100 });
+            const made = await github.rest.issues.create({
+              owner,
+              repo,
               title: `${verdict} — weekly pipeline audit ${today}`,
               labels: ['pipeline-audit'],
               body: [
@@ -113,5 +116,26 @@ jobs:
                 '```',
                 process.env.TRIAL,
                 '```',
+                '',
+                weeksSection(process.env.REPORT, replacedBy(Infinity, open)[0]?.body),
               ].join('\n'),
             });
+            // One audit issue is open at a time: the new one carries what is
+            // still failing, so the older ones hold nothing that is not here.
+            for (const old of replacedBy(made.data.number, open)) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: old.number, body: `Replaced by #${made.data.number}, which lists what is still failing and for how many weeks.` });
+              await github.rest.issues.update({ owner, repo, issue_number: old.number, state: 'closed', state_reason: 'not_planned' });
+            }
+
+      - name: Close the audit issue when nothing is wrong
+        if: steps.audit.outputs.exit_code == '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { replacedBy } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-issue-lib.mjs`);
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: 'pipeline-audit', state: 'open', per_page: 100 });
+            for (const old of replacedBy(Infinity, open)) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: old.number, body: `This week's audit found nothing wrong: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}` });
+              await github.rest.issues.update({ owner, repo, issue_number: old.number, state: 'closed', state_reason: 'completed' });
+            }

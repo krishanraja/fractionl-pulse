@@ -105,11 +105,21 @@ jobs:
               'Procedure and quality bar: `docs/ANSWER_HUB.md`. This issue was opened by `.github/workflows/answers-weekly.yml`; no model or paid API was used.',
             ].join('\n');
 
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+            const { owner, repo } = context.repo;
+            const made = await github.rest.issues.create({
+              owner,
+              repo,
               title,
               labels: ['answer-hub'],
               body,
             });
             core.info(`Opened "${title}" with ${candidates.length} candidates.`);
+
+            // One brief is open at a time. An earlier one still open was skipped,
+            // and this records that instead of leaving it open.
+            const { replacedBy } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-issue-lib.mjs`);
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: 'answer-hub', state: 'open', per_page: 100 });
+            for (const old of replacedBy(made.data.number, open)) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: old.number, body: `No post was recorded here before the next brief opened. Skipped, and replaced by #${made.data.number}.` });
+              await github.rest.issues.update({ owner, repo, issue_number: old.number, state: 'closed', state_reason: 'not_planned' });
+            }

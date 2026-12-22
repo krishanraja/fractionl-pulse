@@ -29,7 +29,7 @@ const LOW_CONFIDENCE = 0.6;
 
 const TrendlineChart = ({ data }: TrendlineChartProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const chartRef = useRef<Chart | null>(null);
+  const chartRef = useRef<Chart<'line', TimelinePoint[]> | null>(null);
   const isMobile = useMediaQuery("(max-width: 640px)");
 
   useEffect(() => {

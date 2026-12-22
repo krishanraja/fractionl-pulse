@@ -90,3 +90,33 @@ export function alertBody({ today, alerts, runUrl }) {
     'Rules: `scripts/input-watch-lib.mjs`. This issue is commented on each day the failure lasts and closes itself on the first day every input is back.',
   ].filter((l, i, all) => !(l === '' && all[i - 1] === '')).join('\n').trim();
 }
+
+// The bar: citability point 2 needs a reading on 27 of the last 30 days from
+// every input. The two rules above miss an input that fails one day at a time:
+// on 2026-12-21 three inputs were at or past their last allowed miss and the
+// status issue said nothing needed attention. This lists them every day until
+// they are clear. It is a list, not an incident: it starts no investigation.
+export const DELIVERY_BAR = 27;
+
+/** @returns {Array<{source: string, delivered: number, missed: string[], clear_on: string|null, below: boolean}>} */
+export function findAtBar({ inputs }) {
+  return Object.entries(inputs || {})
+    .filter(([, i]) => typeof i?.delivered === 'number' && i.delivered <= DELIVERY_BAR)
+    .map(([source, i]) => ({ source, delivered: i.delivered, missed: i.missed || [], clear_on: i.clear_on ?? null, below: i.delivered < DELIVERY_BAR }))
+    .sort((a, b) => a.delivered - b.delivered);
+}
+
+export function barBody({ today, atBar, health, runUrl }) {
+  const by = Object.fromEntries((health || []).map((h) => [h.source, h]));
+  const row = (a) => `| \`${a.source}\` | ${a.delivered} | ${a.below ? '**below**' : 'no misses left'} | ${a.missed.slice(-5).join(', ')} | ${a.clear_on ?? 'n/a'} | ${String(by[a.source]?.metadata?.last_error ?? 'none recorded').replace(/\|/g, '\\|').slice(0, 160)} |`;
+  return [
+    `As of ${today}, ${atBar.length} index input${atBar.length === 1 ? ' is' : 's are'} below ${DELIVERY_BAR} of 30 delivered days or cannot miss another. The 10/10 streak cannot start or hold until the list is empty.`,
+    '',
+    '| Input | Delivered of 30 | State | Latest missed days | Clears on | Last error |',
+    '|---|---|---|---|---|---|',
+    ...atBar.map(row),
+    '',
+    'A clear date assumes no further miss. The next step is the cause of the newest miss, not the date. Rules: `scripts/input-watch-lib.mjs`.',
+    runUrl ? `Rewritten every day by the daily publication check; closes itself when every input has a miss to spare. Run: ${runUrl}` : 'Rewritten every day; closes itself when every input has a miss to spare.',
+  ].join('\n');
+}

@@ -1,0 +1,51 @@
+# Makes sure every day is recorded in docs/citability-log.jsonl.
+#
+# The North Star counts days in a row at 10/10 and stops at any day missing from
+# the log. The daily publication check records the day, but it is one GitHub
+# schedule, and GitHub runs schedules late or not at all: 1 and 9 December 2026
+# are missing although both readings were published. These later runs record the
+# day only if it is still missing, and otherwise do nothing.
+#
+# A past day is never filled in. Six of the ten points read pages as they are
+# now, so a line written later would describe a day nobody looked at.
+# scripts/citability.mjs scores the day whose reading is due, so a run delayed
+# past midnight still records the day it was meant for (until 09:00 UTC).
+name: Citability record backstop
+
+on:
+  schedule:
+    - cron: '47 12 * * *'
+    - cron: '47 17 * * *'
+    - cron: '47 22 * * *'
+
+permissions:
+  contents: write   # commits the day's line to docs/citability-log.jsonl
+
+concurrency:
+  group: citability-record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record the day if it is still missing
+        run: |
+          set -o pipefail
+          node scripts/citability.mjs --due || { [ $? -eq 3 ] && exit 0; exit 1; }
+          node scripts/citability.mjs --record | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name 'pulse-citability'
+          git config user.email 'pulse-citability@users.noreply.github.com'
+          git add docs/citability-log.jsonl
+          git commit -m "citability: $(tail -n 1 docs/citability-log.jsonl | node -pe "const l=JSON.parse(require('fs').readFileSync(0,'utf8')); l.date+' scored '+l.score+'/10'") (backstop)"
+          for i in 1 2 3 4; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          echo '::error::could not push the citability record'; exit 1

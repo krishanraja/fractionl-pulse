@@ -90,7 +90,13 @@ if (truth) {
     if (!(key in truth)) failures.push(`public/product-truth.json: missing ${key}`);
   }
 
-  if (truth.coverage?.tracked_inputs !== 20) failures.push("public/product-truth.json: tracked_inputs must be 20");
+  // The counts are read from the code, so a change of inputs cannot leave the
+  // published number behind (it said 20 for eight weeks after the seam).
+  const composite = [...readFileSync(resolve(root, "supabase/functions/_shared/fwi-method.ts"), "utf8").match(/V2_SOURCES[^=]*=\s*\{([\s\S]*?)\n\};/)[1].matchAll(/^\s*([a-z0-9_]+)\s*:/gm)].map((m) => m[1]).sort();
+  const tracked = [...readFileSync(resolve(root, "supabase/functions/export-brief/index.ts"), "utf8").match(/TRACKED_INPUTS_V2 = \[([\s\S]*?)\]/)[1].matchAll(/'([a-z0-9_]+)'/g)].length;
+  if (truth.coverage?.tracked_inputs !== tracked) failures.push(`public/product-truth.json: tracked_inputs must be ${tracked}, the list export-brief publishes`);
+  if (truth.coverage?.composite_inputs !== composite.length) failures.push(`public/product-truth.json: composite_inputs must be ${composite.length}`);
+  if ([...(truth.coverage?.composite_inputs_from_2026_10_26 || [])].sort().join() !== composite.join()) failures.push("public/product-truth.json: the composite input list does not match the method code");
   if (truth.coverage?.roles?.length !== 6) failures.push("public/product-truth.json: exactly six role-demand lanes are supported");
   if (!truth.strategy?.primary_paying_icp) failures.push("public/product-truth.json: primary paying ICP is missing");
   if (truth.offers?.public_instrument?.price !== "£0") failures.push("public/product-truth.json: public instrument price drift");
@@ -101,7 +107,8 @@ if (truth) {
 }
 
 try {
-  JSON.parse(readFileSync(resolve(root, "public/.well-known/ai-plugin.json"), "utf8"));
+  const plugin = JSON.parse(readFileSync(resolve(root, "public/.well-known/ai-plugin.json"), "utf8"));
+  if (!/\bTen inputs, one vote each\b/.test(plugin.description_for_model)) failures.push("public/.well-known/ai-plugin.json: the number of inputs is out of date");
 } catch (error) {
   failures.push(`public/.well-known/ai-plugin.json: invalid JSON (${error.message})`);
 }

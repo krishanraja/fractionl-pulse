@@ -3,6 +3,7 @@ import { SOURCE_REGISTRY } from '../_shared/source-registry.ts';
 import { sampleRadar } from '../_shared/radar-sample.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 // Generate-content-radar: clusters this week's content_signals into rising TOPICS,
 // synthesizes breakout QUESTIONS, generates fractional-audience ANGLES, scores by
@@ -50,6 +51,8 @@ function slugify(s: string): string { return (s || '').toLowerCase().replace(/[^
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   const url = new URL(req.url);
   const today = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);

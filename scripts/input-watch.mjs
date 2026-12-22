@@ -1,6 +1,6 @@
 // Which index inputs need someone today. Read-only; public key only.
 //
-//   node scripts/input-watch.mjs <citability.json>   JSON: { date, alerts, body }
+//   node scripts/input-watch.mjs <citability.json>   JSON: { date, alerts, body, bar }
 //
 // <citability.json> is `node scripts/citability.mjs --json`, so the watch uses
 // the score's own definition of a delivered day. The provider's last error
@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alertBody, findInputAlerts } from './input-watch-lib.mjs';
+import { alertBody, barBody, findAtBar, findInputAlerts } from './input-watch-lib.mjs';
 import { buildReceipt, sourceState } from './receipt-lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +33,8 @@ const healthError = Array.isArray(health) ? null : `data_source_health read fail
 
 const alerts = findInputAlerts({ today: cite.date, inputs: cite.inputs, health: healthError ? [] : health });
 const body = alerts.length ? alertBody({ today: cite.date, alerts, runUrl: process.env.RUN_URL }) : null;
+const atBar = findAtBar({ inputs: cite.inputs });
+const bar = { inputs: atBar, body: atBar.length ? barBody({ today: cite.date, atBar, health: healthError ? [] : health, runUrl: process.env.RUN_URL }) : null };
 // The receipt (scripts/receipt-lib.mjs): one state per index input. The newest
 // delivered day comes from the citability record's own definition.
 const healthBy = Object.fromEntries((healthError ? [] : health).map((h) => [h.source, h]));
@@ -57,4 +59,4 @@ const receipt = buildReceipt({
   extra: { health_error: healthError },
 });
 if (process.env.RECEIPT_PATH) writeFileSync(process.env.RECEIPT_PATH, `${JSON.stringify(receipt, null, 2)}\n`);
-console.log(JSON.stringify({ date: cite.date, alerts, health_error: healthError, body, receipt }, null, 2));
+console.log(JSON.stringify({ date: cite.date, alerts, health_error: healthError, body, bar, receipt }, null, 2));

@@ -7,6 +7,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -45,6 +46,8 @@ function renderHtml(bj: BriefJson, weekStart: string): string {
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const refused = refuseUnlessService(req, SERVICE_KEY, cors);
+  if (refused) return refused;
   const preview = new URL(req.url).searchParams.get('preview') === '1';
 
   const { data: brief,error:briefError } = await supabase.from('content_briefs').select('week_start, brief_json, valid_until').order('week_start', { ascending: false }).limit(1).maybeSingle();

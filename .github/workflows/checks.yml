@@ -1,0 +1,41 @@
+# Every check a change must pass, on every pull request and on main.
+#
+# Until 2026-12-22 pull requests ran only the closeout check: the app type check
+# had been failing on main without anybody seeing it. Nothing here needs a
+# secret, calls a paid provider or writes anywhere. The build reads the public
+# API for the prerendered number and falls back when it cannot.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check, app
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Type check, tooling
+        run: npx tsc --noEmit -p tsconfig.node.json
+      - run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - run: npm run answers:check
+      - run: npm run docs:audit
+      - run: npm run build

@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { monthsParam } from '../_shared/http-input.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -246,8 +247,13 @@ async function handleCurrentFWI(): Promise<Response> {
 }
 
 // GET /fwi-api/history?months=3 - no auth required
-async function handleHistory(months: number): Promise<Response> {
-  const clampedMonths = Math.min(12, Math.max(1, months));
+async function handleHistory(rawMonths: string | null): Promise<Response> {
+  const clampedMonths = monthsParam(rawMonths);
+  if (clampedMonths === null) {
+    return new Response(JSON.stringify({ error: 'months must be a whole number from 1 to 12' }), {
+      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
   const since = new Date();
   since.setMonth(since.getMonth() - clampedMonths);
 
@@ -379,7 +385,7 @@ serve(async (req) => {
         });
       }
       const resp = path === 'history'
-        ? await handleHistory(parseInt(url.searchParams.get('months') || '3'))
+        ? await handleHistory(url.searchParams.get('months'))
         : await handleCurrentFWI();
       return withHeaders(resp, m.headers);
     }

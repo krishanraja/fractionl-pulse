@@ -9,9 +9,8 @@
 // These are built by the same machine as the homepage prerender: fetched at build
 // time, baked into static HTML, and refreshed daily by the Supabase pg_cron job
 // `pulse-daily-redeploy` (supabase/migrations/009_redeploy_cron.sql), which pings
-// the Vercel deploy hook at 06:40 UTC after the daily ingest. Vercel checks the
-// filesystem before it applies rewrites, so dist/<slug>/index.html wins over the
-// catch-all and the page is served as real static HTML, not a client-rendered shell.
+// the Vercel deploy hook at 06:40 UTC after the daily ingest. Vercel serves
+// dist/<slug>/index.html as real static HTML, not a client-rendered shell.
 //
 // Data rule: every number on these pages comes from the live /fwi-roles read. If a
 // figure is unavailable for a role, that element is omitted rather than guessed. The

@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '../_types.js';
 // .js extension required — see the note in api/health.ts ("type": "module").
 import { loadConfig } from '../_config.js';
+import { cronAllowed } from '../_cron-auth.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -15,9 +16,8 @@ interface IngestResult {
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Verify this is actually called by Vercel Cron (or has the secret)
-  const authHeader = req.headers['authorization'];
-  if (authHeader !== `Bearer ${CRON_SECRET}` && !req.headers['x-vercel-cron']) {
+  // Not scheduled in vercel.json: a manual route, so it needs the secret.
+  if (!cronAllowed(req.headers, CRON_SECRET, null)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

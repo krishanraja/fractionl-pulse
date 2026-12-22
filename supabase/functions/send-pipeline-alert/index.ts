@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') || '';
 // Delivery to krish@fractionl.ai alone was never verified (no alert has ever
@@ -33,6 +34,8 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type' } });
   }
+  const refused = refuseUnlessService(req, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '', { 'Access-Control-Allow-Origin': '*' });
+  if (refused) return refused;
 
   try {
     const { severity, subject, details } = await req.json() as {
