@@ -1,4 +1,0 @@
-Status: The 22 December rule changes are on `/changelog` and `/methodology`, and the 08:00 backstop can no longer change a reading already published that day; it calculates one only when the day has none.
-Changed: #127 let the Wikipedia window end up to two days earlier without a changelog entry, and let the 08:00 run recalculate a day the site had already published. In a local run with every network call stubbed, the old code recalculated a published day and left a day with no reading empty; the new code does neither.
-Next: Any session reads the scheduled runs of 05:00, 05:40, 06:00 and 08:00 UTC on 2026-12-22 (public `signals` rows and `pipeline_run_status`); a 403 `service_role_required` in the function logs means the vault token is not a service-role token.
-North Star check (2026-12-22): holds.
