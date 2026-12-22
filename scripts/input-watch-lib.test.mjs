@@ -2,7 +2,7 @@
 // Run with `npm run test:watch`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCOUNT_REFUSAL, alertBody, findInputAlerts } from './input-watch-lib.mjs';
+import { ACCOUNT_REFUSAL, alertBody, barBody, findAtBar, findInputAlerts } from './input-watch-lib.mjs';
 
 const TODAY = '2026-11-13';
 const healthy = (source) => ({ source, status: 'healthy', last_success: `${TODAY}T06:01:04Z`, last_checked: `${TODAY}T06:01:04Z`, metadata: { last_error: null } });
@@ -62,4 +62,19 @@ test('the issue body says what only Krish can do and escapes table pipes', () =>
   assert.match(body, /Missed today and yesterday/);
   assert.match(body, /a \\\| b/);
   assert.doesNotMatch(body, /\u2014/, 'no em dashes');
+});
+
+test('inputs that miss single days are listed once they have no miss left (2026-12-21)', () => {
+  const inputs = {
+    adzuna: { delivered: 30, missed: [], clear_on: null },
+    sec_edgar: { delivered: 27, missed: ['2026-12-02', '2026-12-09', '2026-12-17'], clear_on: null },
+    trial_wikipedia: { delivered: 26, missed: ['2026-11-25', '2026-12-01', '2026-12-10', '2026-12-21'], clear_on: '2026-12-25' },
+    census_bfs_pbs: { error: 'unreadable' },
+  };
+  const atBar = findAtBar({ inputs });
+  assert.deepEqual(atBar.map((a) => [a.source, a.below]), [['trial_wikipedia', true], ['sec_edgar', false]]);
+  const body = barBody({ today: '2026-12-21', atBar, health: [{ source: 'sec_edgar', metadata: { last_error: 'a | b' } }] });
+  assert.match(body, /`trial_wikipedia` \| 26 \| \*\*below\*\* .* 2026-12-25/);
+  assert.match(body, /a \\\| b/);
+  assert.deepEqual(findAtBar({ inputs: { adzuna: inputs.adzuna } }), []);
 });

@@ -180,7 +180,7 @@ html = html.replace('</body>', `${noscriptBlock}  </body>`);
 
 writeFileSync(HTML_PATH, html);
 
-function writeAppRouteShell({ path, title: routeTitle, description: routeDescription, indexable, noscript }) {
+function writeAppRouteShell({ path, file = `${path.replace(/^\//, '')}/index.html`, title: routeTitle, description: routeDescription, indexable, noscript }) {
   const canonical = `${SITE}${path}`;
   let routeHtml = html
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escape(routeTitle)}</title>`)
@@ -214,10 +214,24 @@ function writeAppRouteShell({ path, title: routeTitle, description: routeDescrip
     .replace('</head>', `    <meta name="robots" content="${robots}" />${routeLd}\n  </head>`)
     .replace('</body>', `    <noscript><main>${noscript}</main></noscript>\n  </body>`);
 
-  const routeDir = join(__dirname, '..', 'dist', path.replace(/^\//, ''));
-  mkdirSync(routeDir, { recursive: true });
-  writeFileSync(join(routeDir, 'index.html'), routeHtml);
+  // A page that answers for every unknown address has no address of its own.
+  if (file === '404.html') routeHtml = routeHtml.replace(/\s*<link rel="canonical" href="[^"]*" \/>/, '');
+  const out = join(__dirname, '..', 'dist', file);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, routeHtml);
 }
+
+// Vercel serves 404.html, with a 404 status, for any address no file answers.
+// Every route in src/App.tsx is written as a file by this build, so there is no
+// catch-all rewrite: with one, a mistyped or removed address returned 200 and the
+// home page. scripts/routes.test.mjs fails if a route is added without its file.
+writeAppRouteShell({
+  path: '/404', file: '404.html',
+  title: 'Page not found | Pulse by Fractionl',
+  description: 'There is no page at this address.',
+  indexable: false,
+  noscript: '<h1>Page not found</h1><p>There is no page at this address. <a href="/">Go to the Fractional Working Index</a>.</p>',
+});
 
 writeAppRouteShell({
   path: '/pricing',

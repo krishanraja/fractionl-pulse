@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '../_types.js';
 // .js extension required — see the note in api/health.ts ("type": "module").
 import { loadConfig } from '../_config.js';
+import { cronAllowed } from '../_cron-auth.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -155,8 +156,7 @@ async function sendAlert(
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authHeader = req.headers['authorization'];
-  if (authHeader !== `Bearer ${CRON_SECRET}` && !req.headers['x-vercel-cron']) {
+  if (!cronAllowed(req.headers, CRON_SECRET, 6)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

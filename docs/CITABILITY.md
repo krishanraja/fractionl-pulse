@@ -11,7 +11,7 @@ How to re-score: `npm run citability` scores all ten points from live evidence (
 
 The North Star is holding 10/10 for months (Krish, 2026-10-26), so each point is scored by a rule a machine applies the same way every day:
 
-- **Point 2, delivery:** an input passes when it stored a reading on at least 27 of the last 30 days (90%), so a third miss in any 30 days loses the point. A day the anomaly guard held a reading counts as a miss.
+- **Point 2, delivery:** an input passes when it stored a reading on at least 27 of the last 30 days (90%), so a third miss in any 30 days loses the point. A day the anomaly guard held a reading counts as a miss. An input at or below its bar is listed daily on one `input-bar` issue until it has a miss to spare. A Wikipedia reading whose last day Wikimedia had not published yet is the latest complete week, dated in the row's `window_end`.
 - **Point 2, movement:** a daily input passes when its one-vote-per-source value took more than one value in the last 28 days. The monthly official series (Census NAICS 54, BLS incorporated) hold one value between releases by design, so they are judged on their release record with the pipeline's own code: delivered on a day when that day's reading had a release no more than three months old, moving when their score changed across the releases of the last 62 days, and they must vote in today's reading.
 - **Not judgeable is not a pass.** An input with too little history is reported as pending and keeps point 2 below 1.
 - **Point 2, partial:** 0.5 when at least 7 of 10 inputs pass every check, otherwise 0.

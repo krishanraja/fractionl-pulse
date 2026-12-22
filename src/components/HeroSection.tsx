@@ -277,7 +277,7 @@ const HeroSection = ({ data, onShowMethodology, onRefresh, fwiLabel }: HeroSecti
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0" />
-              Market interest <span className="font-semibold text-foreground/80 tabular-nums">{Math.round((data.weights.culture ?? data.weights.momentum ?? 0.3) * 100)}%</span>
+              Market interest <span className="font-semibold text-foreground/80 tabular-nums">{Math.round((data.weights.culture ?? 0.3) * 100)}%</span>
             </span>
           </div>
         </div>

@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { fadeInUp } from '@/lib/motion';
-import type { getFWILabel } from '@/pages/Index';
 
 interface FractionalReadinessProps {
   score?: number;
-  label?: ReturnType<typeof getFWILabel>;
+  label?: { label: string; color: string };
   /** The viewer's own fractional role, if known. Turns the global gauge into a personal read. */
   role?: string | null;
   /** Cross-sectional demand position for the role vs the market average (percent). */

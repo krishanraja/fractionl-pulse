@@ -6,7 +6,8 @@
 # (Ruling, Krish, 2026-10-23.)
 #
 # What it deploys: each function whose own directory changed, plus every
-# function that imports a changed file under supabase/functions/_shared/.
+# function that reaches a changed file under supabase/functions/_shared/ through
+# any chain of imports (scripts/changed-functions.mjs).
 # verify_jwt for each comes from supabase/config.toml, which was checked against
 # every deployed function on 2026-10-23 (22 of 22 match).
 #
@@ -57,14 +58,8 @@ jobs:
           node-version: 22
 
       - name: Unit tests for the shared method and collectors
-        run: |
-          node --test supabase/functions/_shared/fwi-method.test.ts \
-                      supabase/functions/_shared/trials.test.ts \
-                      supabase/functions/_shared/dataforseo.test.ts \
-                      supabase/functions/_shared/outlier.test.ts \
-                      supabase/functions/_shared/radar-health.test.ts \
-                      supabase/functions/_shared/source-registry.test.ts \
-                      supabase/functions/_shared/pulse-export.test.ts
+        # Every test file, so a new one cannot be left off a list here.
+        run: npm test
 
       - name: Work out which functions changed
         id: plan
@@ -72,6 +67,7 @@ jobs:
           REQUESTED: ${{ github.event.inputs.functions }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           if [ -n "$REQUESTED" ]; then
             fns=$(echo "$REQUESTED" | tr -cd 'a-z0-9 -')
           else
@@ -91,21 +87,7 @@ jobs:
               exit 1
             fi
             echo "Planning from the last successful deploy: $base"
-            changed=$(git diff --name-only "$base" HEAD -- supabase/functions supabase/config.toml)
-            fns=""
-            for f in $changed; do
-              case "$f" in
-                supabase/functions/_shared/*)
-                  shared=$(basename "$f")
-                  for dir in supabase/functions/*/; do
-                    name=$(basename "$dir")
-                    [ "$name" = "_shared" ] && continue
-                    grep -rqs "_shared/$shared" "$dir" && fns="$fns $name"
-                  done ;;
-                supabase/functions/*/*)
-                  fns="$fns $(echo "$f" | cut -d/ -f3)" ;;
-              esac
-            done
+            fns=$(git diff --name-only "$base" HEAD -- supabase/functions | node scripts/changed-functions.mjs)
           fi
           fns=$(echo $fns | tr ' ' '\n' | sort -u | grep -v '^$' | tr '\n' ' ')
           echo "functions=$fns" >> "$GITHUB_OUTPUT"

@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { dataForSeoPost, parsePeopleAlsoAsk, parseRelatedQueries } from '../_shared/dataforseo.ts';
 import { HEALTH_CONFLICT, RADAR_SOURCES, radarHealthPlan, readGeneration, type RadarGeneration } from '../_shared/radar-health.ts';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 // Content Radar harvester. Where ingest-signals COUNTS sources into a 0-100 number,
 // this keeps the TEXT (rising queries, questions, headlines, post/episode/video titles,
@@ -456,6 +457,8 @@ async function harvestMarketplaces(): Promise<ContentDoc[]> {
 // ============================================================
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   const today = new URL(req.url).searchParams.get('date') || new Date().toISOString().slice(0, 10);
   const weekStart = isoMonday(today);

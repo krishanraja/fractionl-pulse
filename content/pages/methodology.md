@@ -26,7 +26,7 @@ Three pillars, each the mean of one vote per source:
 |---|---|---|
 | Demand | 50% | Adzuna US job postings naming each of six roles; Google Jobs results for the same six roles (via DataForSEO); SEC Form D technology filings over 90 days (financing context) |
 | Supply | 20% | Census Business Formation Statistics applications in professional services (NAICS 54, seasonally adjusted, monthly); BLS incorporated self-employed (year-over-year change, monthly); Google's result count for LinkedIn profiles naming four fractional roles (via DataForSEO) |
-| Culture | 30% | NewsAPI article count over 28 days; Hacker News stories and comments naming fractional and interim executive roles over 30 days; Wikipedia pageviews of the interim management and fractional executive articles (7-day average, to the day before); Google Trends search interest, scored against its own trailing 28 days |
+| Culture | 30% | NewsAPI article count over 28 days; Hacker News stories and comments naming fractional and interim executive roles over 30 days; Wikipedia pageviews of the interim management and fractional executive articles (7-day average, to the latest day Wikimedia has published, normally the day before); Google Trends search interest, scored against its own trailing 28 days |
 
 **One vote per source.** A source that writes several rows (one per role) is averaged to one value before its pillar is averaged, so its influence does not depend on how many rows it writes.
 

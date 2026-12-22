@@ -46,7 +46,7 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 | `prepare-dataforseo-jobs` | Submits six idempotent, normal-priority Google Jobs tasks and records their non-secret task IDs in `pipeline_runs`; chargeable POSTs are never automatically retried. A manual `retry_rejected_auth=true` is accepted only for a definitive HTTP 401 ledger with zero task IDs | Supabase `pg_cron` at 05:00 UTC + manual |
 | `ingest-signals` | Pulls the tracked inputs (section 4), normalizes 0–100, runs anomaly guard, upserts `signals`, then fires `calculate-fwi`. Collects once per calendar day; later callers get `{"skipped": true}` unless `?force=true` | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
 | `calculate-fwi` | Composites signals into FWI and writes `fwi_scores`; role movers compare with the current six-role average, while non-role movers compare with the prior observation | Called by `ingest-signals` |
-| `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. The in-code comparison of the bearer against the service-role key was removed on 2026-08-29 (`7df98a5`): it had returned 403 to every daily cron call since 2026-08-10 | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer |
+| `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. Since 2026-12-22 every function with `verify_jwt = true` also refuses any role but `service_role` (`_shared/service-auth.ts`), because the gateway accepts the public anon token too. It reads the role claim rather than comparing keys: a key comparison returned 403 to every daily cron call from 2026-08-10 to 2026-08-29, when `7df98a5` removed it | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer |
 | `fwi-api` | Public REST API: `/current`, `/history?months=N`, `/trigger`. Accepts an optional `x-api-key` header for per-key operational rate accounting; anonymous reads stay free | Always-on |
 | `export-brief` | Markdown weekly intelligence brief, `?format=json` available | Always-on (`/export-brief`) |
 | `manage-api-key` | Self-serve operational API-key issuance for signed-in users: mint (POST), list (GET), revoke (DELETE). Plaintext key returned exactly once at creation; only the SHA-256 hash is stored | Called from the dashboard `/pricing` page (user JWT) |
@@ -79,12 +79,15 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 | 06:00 | `daily-ingest` | Vercel Cron | **Primary.** Full collection, insights, alerting |
 | 06:20 | `pulse-daily-insights` | Supabase `pg_cron` | Insights refresh |
 | 06:40 | `pulse-daily-redeploy` | Supabase `pg_cron` | Prerender rebuild via the Vercel deploy hook |
-| 08:00 | `pulse-daily-ingest` | Supabase `pg_cron` | **Backstop.** No-ops when the primary collected |
+| 08:00 | `pulse-daily-ingest` | Supabase `pg_cron` | **Backstop.** Collects everything when the primary did not run, or only the scored inputs it failed to deliver |
 | 08:40 | `pulse-backstop-redeploy` | Supabase `pg_cron` | Second rebuild, for the day the backstop ran |
 
 Read the backstop as a backstop, not a second primary. `ingest-signals` collects
 once per calendar day and answers any later caller with `{"skipped": true}`, so
-the 08:00 job only does real work when the 06:00 run produced nothing. Before
+the 08:00 job does real work only when the 06:00 run produced nothing or left a
+scored input without a reading. In the second case it collects that input once
+more and leaves the others alone (`_shared/backstop.ts`, since 2026-12-22); a
+reading the anomaly guard held is not asked for again. Before
 2026-09-21 it ran at 06:00 alongside the primary and performed a full second
 collection every day — paying every provider twice for rows the upsert then
 deduplicated — and `weekly-fwi-ingest` (migration 002) added a third on Mondays.

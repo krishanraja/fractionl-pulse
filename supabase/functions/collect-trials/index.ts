@@ -28,9 +28,10 @@ import { guardPromoted, writePromotedHealth } from '../_shared/promoted.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
 import {
   BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, WIKI_TRIAL_PAGES,
-  logScale, trailingZScore,
+  latestCompleteWindow, logScale, trailingZScore,
 } from '../_shared/trials.ts';
 import { fetchWithRetry } from '../_shared/fetch-retry.ts';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const supabase = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '');
@@ -90,12 +91,6 @@ async function wikiDaily(from: string, to: string): Promise<{ byDate: Record<str
   if (!pages.length) throw new Error(`none of the trial pages exist: ${missing.join(', ')}`);
   return { byDate, pages, missing };
 }
-
-const windowSum = (byDate: Record<string, number>, date: string, days: number) => {
-  let s = 0, n = 0;
-  for (let i = 0; i < days; i++) { const v = byDate[addDays(date, -i)]; if (v !== undefined) { s += v; n++; } }
-  return n === days ? s : null;
-};
 
 // ---- trial_hn_wide: stories + comments over the 30 days ending each date
 async function hnCount(date: string): Promise<number> {
@@ -193,6 +188,8 @@ async function diagnoseRepairs(): Promise<Record<string, unknown>> {
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '', corsHeaders);
+  if (refused) return refused;
   const url = new URL(req.url);
   // ?diagnose=guardian: the headlines behind each part of GUARDIAN_TRIAL_QUERY
   // over its 90-day window, so every match can be classified. Stores nothing.
@@ -301,7 +298,11 @@ serve(async (req) => {
     // The seven days ending the day before: Wikimedia publishes a day's views
     // the next day, so a window ending on the reading's own date never exists
     // when the daily run reads it (found 2026-10-23: no daily row, ever).
-    return dates.flatMap((d) => { const end = addDays(d, -1); const s = windowSum(w.byDate, end, 7); return s == null ? [] : [row(d, 'trial_wikipedia', 'interim_fractional_pages', Math.round(s / 7), logScale(s / 7, SCALE_FULL.trial_wikipedia), { pages: w.pages, missing_pages: w.missing, window_end: end, backfilled })]; });
+    // When that last day is late, the latest complete window up to two days
+    // earlier is used and window_end says so. A rebuild of past days stays exact.
+    const out = dates.flatMap((d) => { const s = latestCompleteWindow(w.byDate, addDays(d, -1), 7, backfilled ? 0 : 2); return s == null ? [] : [row(d, 'trial_wikipedia', 'interim_fractional_pages', Math.round(s.sum / 7), logScale(s.sum / 7, SCALE_FULL.trial_wikipedia), { pages: w.pages, missing_pages: w.missing, window_end: s.end, backfilled })]; });
+    if (!out.length && !backfilled) throw new Error(`Wikimedia has no complete 7-day window ending in the last three days (newest day it returned: ${Object.keys(w.byDate).sort().at(-1) ?? 'none'})`);
+    return out;
   });
   await attempt('trial_hn_wide', async () => {
     const out: Row[] = [];

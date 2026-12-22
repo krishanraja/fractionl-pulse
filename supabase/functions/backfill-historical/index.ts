@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -298,6 +299,8 @@ function generateEstimatedMomentum(weekEnd: string, weekIndex: number, totalWeek
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   const callerAuth = req.headers.get('Authorization') || '';
   const urlParams = new URL(req.url).searchParams;

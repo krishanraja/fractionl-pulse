@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-21
+as_of: 2026-12-22
 head: e357891
 lifecycle: live
 production_url: https://pulse.fractionl.ai
@@ -31,7 +31,7 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-21)
+## Where it is right now (as of 2026-12-22)
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-21, is 9.5/10 (reading 48, band 44 to 53); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 17 of 30 days (clears 2027-01-03), `trial_wikipedia` 26 (2026-12-25), `trial_trends` 23 (2027-01-13). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-13 at the earliest and reaches 30 days on 2027-02-11 (computed from the log).
 
@@ -62,7 +62,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 ## What is next and what is waiting on Krish
 
 - Next (2026-12-21): Read `trial_wikipedia` in the next daily `collect-trials` runs; if it still fails, the stored report names the answer it got.
-- Hold: `trial_trends` keeps missing days, on 2026-12-21 because the anomaly guard held its reading (z 27.6, issue #122). It sets the 13 January date. Cleared by a session that shows whether the guard or the reading is wrong, with a test; proof is no miss between now and 13 January.
+- Decision for Krish: how the anomaly guard should treat `trial_trends`, which sets the 13 January date. Read on 2026-12-22 from the stored rows: the guard has held five of its readings since the seam. Four were right (31 October, 28 November, 19 and 21 December: Google rescaled the series, and on 19 and 21 December every term doubled at once). One was wrong: on 17 December an ordinary 43 against a mean of 50.4 was held because the last eight scores had a spread of only 2.4. The guard's rule is published on `/methodology`, so changing it is a method change; a tested proposal waits on the draft pull request titled "Proposal: judge Google Trends on its own scale". From 2026-12-22 each Trends row also stores every term's 90-day mean, the evidence for a repair of the rescaling itself.
 - Hold: the dashboard fix of 2026-12-20 (#121) was tested on fixtures only. Cleared by opening https://pulse.fractionl.ai and checking that its score and date match `/fwi-api/current`; any session with a browser can do it.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
@@ -70,7 +70,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the commercial gate of 31 October 2026 (`docs/CORPORATE_STRATEGY.md` section 8) passed with no result recorded here: 25 conversations, 10 letters of intent, 5 paid pilots. The strategy says to reposition or stop the paid benchmark if it fails. Krish records the counts, sets a new gate, or stops the offer.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-21): holds.
+- North Star check (2026-12-22): holds.
 
 ## Read next
 

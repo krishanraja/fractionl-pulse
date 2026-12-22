@@ -7,7 +7,7 @@
 //
 // Pure definitions here; collection is in supabase/functions/collect-trials.
 
-import type { Pillar } from './fwi-method.ts';
+import { addDays, type Pillar } from './fwi-method.ts';
 
 export interface TrialDef {
   source: string;
@@ -101,3 +101,18 @@ export function trailingZScore(value: number, trailing: number[]): number | null
 
 export const WIKI_TRIAL_PAGES = ['Interim_management', 'Fractional_executive', 'Fractional_CFO', 'Interim_executive'];
 export const HN_TRIAL_PHRASES = ['fractional cfo', 'fractional cto', 'fractional cmo', 'fractional coo', 'fractional executive', 'interim cto', 'interim cfo'];
+
+// The sum over the latest `days`-day window that is complete, ending on `end` or
+// up to `back` days before it. Wikimedia usually has yesterday's views by 05:40
+// UTC, but not always: on 25 November, 1, 10 and 21 December 2026 it did not, the
+// one window tried was a day short, and the input stored nothing. A window that
+// ends a day earlier is the same measurement, dated by its own `end`.
+export function latestCompleteWindow(byDate: Record<string, number>, end: string, days: number, back: number): { sum: number; end: string } | null {
+  for (let b = 0; b <= back; b++) {
+    const last = addDays(end, -b);
+    let sum = 0, n = 0;
+    for (let i = 0; i < days; i++) { const v = byDate[addDays(last, -i)]; if (v !== undefined) { sum += v; n++; } }
+    if (n === days) return { sum, end: last };
+  }
+  return null;
+}

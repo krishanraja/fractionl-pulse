@@ -1,0 +1,33 @@
+// What the 08:00 backstop still has to collect.
+//
+// The 06:00 run counts as done once it stores any row, so the backstop skipped
+// every day from 2026-11-24 while single inputs were missing: SEC EDGAR on 2, 9
+// and 17 December, Google Trends on 30 November, 5 and 14 December. Each was a
+// day the citability score lost and a second try might have saved.
+//
+// An input the anomaly guard held was collected, so it is never asked for
+// again: a second request would be shopping for a reading that passes.
+import { V2_SOURCES } from './fwi-method.ts';
+
+/** The only caller that repairs. A retry seconds after 06:00 would meet the same outage. */
+export const BACKSTOP_CALLER = 'pg_cron_backstop';
+
+// Scored inputs that collect-trials owns, at 05:40.
+const COLLECTED_ELSEWHERE = ['trial_wikipedia', 'trial_hn_wide'];
+// trial_trends is worked out from the raw Trends reading; the raw row is what
+// shows whether the provider was read.
+const RAW_ROW: Record<string, string> = { trial_trends: 'trial_trends_raw' };
+
+export interface StoredRow { source: string; metadata?: { source?: unknown } | null }
+
+/** The scored inputs this day's run asked for and stored nothing for. */
+export function missingInputs(rowsToday: StoredRow[]): string[] {
+  const got = new Set<string>();
+  for (const r of rowsToday) got.add(r.source === 'guard_held' ? String(r.metadata?.source ?? '') : r.source);
+  return Object.keys(V2_SOURCES)
+    .filter((s) => !COLLECTED_ELSEWHERE.includes(s))
+    .filter((s) => !got.has(s) && !got.has(RAW_ROW[s] ?? s));
+}
+
+/** The scored input a collected row belongs to. */
+export const scoredSource = (source: string): string => (source === 'trial_trends_raw' ? 'trial_trends' : source);

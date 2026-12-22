@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { METHOD_V2_EFFECTIVE } from '../_shared/fwi-method.ts';
 import { calculateV2 } from './v2.ts';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -70,6 +71,8 @@ const getFWILabel = (score: number) => {
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   const params = new URL(req.url).searchParams;
   const targetDate = params.get('date') || new Date().toISOString().slice(0, 10);

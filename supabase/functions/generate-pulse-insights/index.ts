@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 // Allowed origins for CORS
 const ALLOWED_ORIGINS = [
@@ -115,6 +116,8 @@ serve(async (req) => {
   }
   const corsHeaders = getCorsHeaders(req);
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
+  if (refused) return refused;
 
   try {
     // Check if insights generated recently (cache for 12h)

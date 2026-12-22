@@ -5,6 +5,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isDuplicate } from '../_shared/http-input.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -56,7 +57,7 @@ async function stripeGet(path: string): Promise<StripeResource | null> {
 
 async function emit(event: string, dedupeKey: string, extra: Record<string, unknown>) {
   try {
-    await fetch(EMIT_URL, {
+    const res = await fetch(EMIT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -64,7 +65,15 @@ async function emit(event: string, dedupeKey: string, extra: Record<string, unkn
         occurred_at: new Date().toISOString(), dedupe_key: dedupeKey, ...extra,
       }),
     });
-  } catch { /* emit-event no-ops until OS wires it */ }
+    // Attribution never blocks a payment record, but a refused event is not silent.
+    if (!res.ok) console.error(`[emit] ${event} ${dedupeKey} refused: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+  } catch (err) { console.error(`[emit] ${event} ${dedupeKey} failed: ${(err as Error).message}`); }
+}
+
+// supabase-js returns a failed write instead of throwing it. Throwing here
+// releases the claim and answers 500, so Stripe sends the event again.
+function mustWrite({ error }: { error: { message: string } | null }) {
+  if (error) throw new Error(`subscriptions write failed: ${error.message}`);
 }
 
 function isPulse(obj: StripeResource): boolean {
@@ -82,8 +91,12 @@ serve(async (req) => {
 
   // Idempotency: claim the event id; if already present, skip.
   const claim = await supabase.from('processed_stripe_events').insert({ event_id: evt.id });
+  if (claim.error && !isDuplicate(claim.error)) {
+    // Not claimed and not processed: a 200 here would make Stripe drop the payment event.
+    console.error(`[webhook] could not claim ${evt.id}: ${claim.error.message}`);
+    return new Response(JSON.stringify({ status: 'error', detail: 'could not record the event' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  }
   if (claim.error) {
-    // unique violation = already processed
     return new Response(JSON.stringify({ status: 'duplicate' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
 
@@ -111,11 +124,11 @@ serve(async (req) => {
         }
       }
       if (userId) {
-        await supabase.from('subscriptions').upsert({
+        mustWrite(await supabase.from('subscriptions').upsert({
           user_id: userId, stripe_customer_id: customerId, stripe_subscription_id: subId,
           price_id: priceId, tier: 'pro', status, current_period_end: periodEnd,
           metadata: obj.metadata || {}, updated_at: new Date().toISOString(),
-        }, { onConflict: 'stripe_subscription_id' });
+        }, { onConflict: 'stripe_subscription_id' }));
       }
       await emit('purchased', `pulse:purchased:${subId}:${obj.id}`, {
         user_id: userId, anonymous_id: obj.metadata?.anonymous_id, stripe_customer_id: customerId,
@@ -126,15 +139,15 @@ serve(async (req) => {
       });
     } else if (type === 'customer.subscription.updated') {
       if (!isPulse(obj)) return new Response('ignored', { status: 200 });
-      await supabase.from('subscriptions').update({
+      mustWrite(await supabase.from('subscriptions').update({
         status: obj.status,
         current_period_end: obj.current_period_end ? new Date(obj.current_period_end * 1000).toISOString() : null,
         price_id: obj.items?.data?.[0]?.price?.id || null,
         updated_at: new Date().toISOString(),
-      }).eq('stripe_subscription_id', obj.id);
+      }).eq('stripe_subscription_id', obj.id));
     } else if (type === 'customer.subscription.deleted') {
       if (!isPulse(obj)) return new Response('ignored', { status: 200 });
-      await supabase.from('subscriptions').update({ status: 'canceled', updated_at: new Date().toISOString() }).eq('stripe_subscription_id', obj.id);
+      mustWrite(await supabase.from('subscriptions').update({ status: 'canceled', updated_at: new Date().toISOString() }).eq('stripe_subscription_id', obj.id));
       await emit('churned', `pulse:churned:${obj.id}`, { stripe_subscription_id: obj.id, anonymous_id: obj.metadata?.anonymous_id });
     } else if (type === 'invoice.payment_succeeded') {
       // Renewal. Resolve the subscription to confirm it is Pulse before emitting.

@@ -43,3 +43,18 @@ test('promoted trials are composite inputs; what they replaced and what was reti
   for (const s of [...REPLACED_AT_V2, ...RETIRED_AT_V2]) assert.equal(s in V2_SOURCES, false, s);
   assert.equal(TRIALS.some((t) => PROMOTED.includes(t.source)), false, 'a promoted input is no longer on trial');
 });
+
+import { latestCompleteWindow } from './trials.ts';
+
+test('a pageview window moves back when the last day is not published yet, and says where it ends', () => {
+  const views: Record<string, number> = {};
+  for (let d = 10; d <= 20; d++) views[`2026-12-${d}`] = d;
+  // 2026-12-21, 05:40 UTC: the window should end on the 20th, and does when that day is there.
+  assert.deepEqual(latestCompleteWindow(views, '2026-12-20', 7, 2), { sum: 14 + 15 + 16 + 17 + 18 + 19 + 20, end: '2026-12-20' });
+  delete views['2026-12-20'];
+  assert.equal(latestCompleteWindow(views, '2026-12-20', 7, 0), null, 'the one window tried before stored nothing');
+  assert.deepEqual(latestCompleteWindow(views, '2026-12-20', 7, 2), { sum: 13 + 14 + 15 + 16 + 17 + 18 + 19, end: '2026-12-19' });
+  // A gap inside the series is a gap, not a late last day: nothing complete, nothing stored.
+  delete views['2026-12-16'];
+  assert.equal(latestCompleteWindow(views, '2026-12-20', 7, 2), null);
+});
