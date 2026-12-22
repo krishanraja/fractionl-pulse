@@ -344,7 +344,7 @@ See [`MCP_TOOL.md`](./MCP_TOOL.md) for the full tool definition, Claude/OpenAI i
 
 ## Operational Notes
 
-- Supabase `pg_cron` prepares DataForSEO Jobs at **05:00 UTC**. Vercel runs the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only if the first run did not.
+- Supabase `pg_cron` prepares DataForSEO Jobs at **05:00 UTC**. Vercel runs the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only what the first run did not deliver, without changing a reading already published that day.
 - On failure, `send-pipeline-alert` triggers a Resend email — pipeline reliability is monitored, not hoped for.
 - The dashboard uses **Supabase Realtime** subscriptions on `fwi_scores`, `signals`, `cached_insights`, and `data_source_health` — your dashboard updates within seconds of a successful pipeline run, not on the next user refresh.
 - Per-source health is exposed via the public-readable `data_source_health` table for any agent that wants to audit which sources reported in a given week.

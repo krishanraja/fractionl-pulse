@@ -79,7 +79,7 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 | 06:00 | `daily-ingest` | Vercel Cron | **Primary.** Full collection, insights, alerting |
 | 06:20 | `pulse-daily-insights` | Supabase `pg_cron` | Insights refresh |
 | 06:40 | `pulse-daily-redeploy` | Supabase `pg_cron` | Prerender rebuild via the Vercel deploy hook |
-| 08:00 | `pulse-daily-ingest` | Supabase `pg_cron` | **Backstop.** Collects everything when the primary did not run, or only the scored inputs it failed to deliver |
+| 08:00 | `pulse-daily-ingest` | Supabase `pg_cron` | **Backstop.** Collects everything when the primary did not run, or only the scored inputs it failed to deliver. Never changes a reading already published that day |
 | 08:40 | `pulse-backstop-redeploy` | Supabase `pg_cron` | Second rebuild, for the day the backstop ran |
 
 Read the backstop as a backstop, not a second primary. `ingest-signals` collects
@@ -87,13 +87,16 @@ once per calendar day and answers any later caller with `{"skipped": true}`, so
 the 08:00 job does real work only when the 06:00 run produced nothing or left a
 scored input without a reading. In the second case it collects that input once
 more and leaves the others alone (`_shared/backstop.ts`, since 2026-12-22); a
-reading the anomaly guard held is not asked for again. Before
+reading the anomaly guard held is not asked for again. The 06:00 reading is
+public at once, so the 08:00 run calculates a score only when the day has none
+(`mayWriteScore`); a late input counts towards later days. Before
 2026-09-21 it ran at 06:00 alongside the primary and performed a full second
 collection every day — paying every provider twice for rows the upsert then
 deduplicated — and `weekly-fwi-ingest` (migration 002) added a third on Mondays.
 That job is unscheduled; `018_ingest_schedule.sql` is the change.
 
-`?force=true` overrides the guard for a deliberate manual re-collection. Runs
+`?force=true` overrides the guard for a deliberate manual re-collection, and it is the
+only ingest path that recalculates a published day. Runs
 record their caller in `pipeline_runs.metadata->>'caller'`, so a future duplicate
 is attributable rather than merely countable.
 

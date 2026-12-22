@@ -17,7 +17,7 @@ import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/opena
 import { guardPromoted, trendsRowFor, writePromotedHealth } from '../_shared/promoted.ts';
 import { RELEASE_DAY, fetchOfficialSupply } from '../_shared/official-supply.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
-import { BACKSTOP_CALLER, missingInputs, scoredSource, type StoredRow } from '../_shared/backstop.ts';
+import { BACKSTOP_CALLER, mayWriteScore, missingInputs, scoredSource, type StoredRow } from '../_shared/backstop.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -218,7 +218,7 @@ function providerMetadata(source: string): Record<string, string> {
 
 interface ApifyTrendPoint { hasData?: boolean[]; value?: number[] }
 interface ApifyTrendItem { interestOverTime_timelineData?: ApifyTrendPoint[] }
-interface FwiResult { overall_score?: number; error?: string }
+interface FwiResult { overall_score?: number; error?: string; kept?: boolean }
 
 function safeNumber(value: unknown, fallback: number): number {
   const num = Number(value);
@@ -1624,8 +1624,39 @@ serve(async (req) => {
   // This is a guard, not a lock: the pg_cron backstop still runs. It takes over
   // when the primary run failed or never happened, and when the primary
   // delivered but some scored inputs did not, it collects those inputs once
-  // more and leaves the rest alone (_shared/backstop.ts). ?force=true is the
-  // deliberate override for a manual re-collection.
+  // more and leaves the rest alone (_shared/backstop.ts). It never changes a
+  // reading already published that day; it calculates one only when the day has
+  // none. ?force=true is the deliberate override for a manual re-collection.
+  const writeScore = async (earlierRunFinished: boolean): Promise<FwiResult> => {
+    const { data: stored, error: storedError } = await supabase.from('fwi_scores').select('overall_score').eq('date', today).limit(1);
+    const scored = storedError ? null : (stored || []).length > 0;
+    if (!mayWriteScore({ force, scored, earlierRunFinished })) {
+      console.log(scored
+        ? `[Pipeline] ${today} already has a published reading; it is kept, and inputs collected now count only towards later days.`
+        : `[Pipeline] The stored reading for ${today} could not be read (${storedError?.message}); nothing is recalculated.`);
+      return scored ? { kept: true, overall_score: Number(stored![0].overall_score) } : { error: 'stored reading unreadable, not recalculated' };
+    }
+    console.log('[Pipeline] Triggering FWI calculation...');
+    let result: FwiResult = { error: 'FWI calculation not attempted' };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+        const fwiResponse = await fetch(`${SUPABASE_URL}/functions/v1/calculate-fwi?date=${today}`, {
+          headers: { 'Authorization': callerAuth || `Bearer ${SUPABASE_SERVICE_KEY}` }
+        });
+        if (fwiResponse.ok) {
+          result = await fwiResponse.json() as FwiResult;
+          console.log(`[Pipeline] FWI calculation succeeded: ${result.overall_score}`);
+          break;
+        }
+        result = { error: `calculate-fwi answered ${fwiResponse.status}` };
+      } catch (fwiErr) {
+        result = { error: (fwiErr as Error).message };
+      }
+    }
+    return result;
+  };
+  let lateScore: FwiResult | null = null;
   let repair: string[] | null = null;
   let storedToday: string[] = [];
   if (!force) {
@@ -1658,6 +1689,9 @@ serve(async (req) => {
         repair = missing;
         storedToday = (rows || []).map((r) => r.source).filter((src) => src !== 'guard_held');
         console.log(`[Pipeline] ${today} was collected without ${missing.join(', ')}; the backstop collects only those.`);
+      } else {
+        // Everything arrived, but the calculation may have failed at 06:00.
+        lateScore = await writeScore(true);
       }
     }
     if (prior && !repair) {
@@ -1665,12 +1699,12 @@ serve(async (req) => {
       await supabase.from('pipeline_runs').insert({
         source: 'ingest-signals', started_at: new Date().toISOString(),
         completed_at: new Date().toISOString(), status: 'skipped', records_inserted: 0,
-        metadata: { target_date: today, caller, reason: prior.status === 'running' ? 'collection_in_flight' : 'already_collected_today', superseded_by: prior.id },
+        metadata: { target_date: today, caller, reason: prior.status === 'running' ? 'collection_in_flight' : 'already_collected_today', superseded_by: prior.id, ...(lateScore ? { fwi_result: lateScore } : {}) },
       });
       return new Response(JSON.stringify({
         ok: true, skipped: true,
         reason: prior.status === 'running' ? 'collection_in_flight' : 'already_collected_today',
-        date: today, prior_run_at: prior.started_at, caller,
+        date: today, prior_run_at: prior.started_at, caller, ...(lateScore ? { fwi_result: lateScore } : {}),
       }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
   }
@@ -1798,6 +1832,8 @@ serve(async (req) => {
 
     // A full run needs two inputs to be worth a reading; a repair may have one to find.
     if (successfulSignals.length < (repair ? 1 : 2)) {
+      // Still missing at 08:00 is no reason to leave a day without its reading.
+      if (repair) await writeScore(true);
       throw new Error(`Insufficient signals: ${successfulSignals.length} sources succeeded`);
     }
 
@@ -2001,24 +2037,7 @@ serve(async (req) => {
       if (cleanupError) console.warn('[Health] retired-source cleanup failed:', cleanupError.message);
     }
 
-    console.log('[Pipeline] Triggering FWI calculation...');
-    let fwiResult: FwiResult = { error: 'FWI calculation not attempted' };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-        const fwiAuthHeader = callerAuth || `Bearer ${SUPABASE_SERVICE_KEY}`;
-        const fwiResponse = await fetch(`${SUPABASE_URL}/functions/v1/calculate-fwi?date=${today}`, {
-          headers: { 'Authorization': fwiAuthHeader }
-        });
-        if (fwiResponse.ok) {
-          fwiResult = await fwiResponse.json() as FwiResult;
-          console.log(`[Pipeline] FWI calculation succeeded: ${fwiResult.overall_score}`);
-          break;
-        }
-      } catch (fwiErr) {
-        fwiResult = { error: fwiErr.message };
-      }
-    }
+    const fwiResult = await writeScore(repair !== null);
 
     return new Response(JSON.stringify({
       success: true, date: today,

@@ -2,9 +2,16 @@
 title: Fractional Working Index changelog
 slug: changelog
 description: Every change to what the Fractional Working Index means, with its effective date and measured impact. Published readings are not restated.
-dateModified: 2026-10-23
+dateModified: 2026-12-22
 ---
 Every change to what the Fractional Working Index measures or how it is computed is listed here with its effective date and, where it was measured, its impact. The rule since 23 October 2026: **a change takes effect from a dated seam and never restates a published reading.** Two entries from June 2026, below, predate that rule and did change published history; they are disclosed rather than hidden. Method: [how the index is made](/methodology). Corrections: [hello@krishraja.com](mailto:hello@krishraja.com).
+
+## 22 December 2026: late Wikipedia days, and a second try for a missing input
+
+**Effective from the reading of 22 December 2026. Readings before it are unchanged.**
+
+- **Wikipedia window.** The 7-day average used to end the day before the reading, and a day Wikimedia had not yet published left the input with no reading. It now ends on the latest day Wikimedia has published, at most two days earlier than before, and the stored row carries the window's last day. **Impact on the score: none expected** when the previous day was read, because that earlier window is the same one the 7-day hold already carried. What changes is that the day counts as delivered, in completeness and in the delivery record, instead of carried. From 26 October to 21 December 2026 six days stored no Wikipedia reading, and a seventh was held by the anomaly guard; none is filled in.
+- **A second try at 08:00 UTC.** An input that stored nothing at 06:00 UTC is asked for once more at 08:00. **A reading already published that day does not change.** The late value is stored under its own date and counts only towards later days. A reading is calculated at 08:00 only when the day has none.
 
 ## 26 October 2026: method v2 (the seam)
 
