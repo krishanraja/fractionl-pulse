@@ -8,7 +8,7 @@
 // trial_trends, because it is derived from the Trends reading ingest collects.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { addDays } from './fwi-method.ts';
-import { anomalyDecision } from './outlier.ts';
+import { Z_SCORED_MIN_SD, anomalyDecision } from './outlier.ts';
 import { PROMOTED, trailingZScore } from './trials.ts';
 
 export interface PromotedRow {
@@ -39,7 +39,7 @@ export async function guardPromoted(supabase: SupabaseClient, rows: PromotedRow[
   for (const r of rows) {
     if (!judged.includes(r)) { keep.push(r); continue; }
     const key = `${r.source}_${r.category}`;
-    const d = anomalyDecision(r.normalized_value, history[key] || [], heldYesterday[key] ?? null);
+    const d = anomalyDecision(r.normalized_value, history[key] || [], heldYesterday[key] ?? null, Z_SCORED_MIN_SD[r.source]);
     if (d.action === 'hold') {
       console.warn(`[Anomaly Guard] HELD ${key}: ${r.normalized_value} is ${d.z} sd from ${d.mean} (sd ${d.sd})`);
       held.push({ date: today, source: 'guard_held', signal_type: 'candidate', category: key, raw_value: r.raw_value, normalized_value: r.normalized_value,
