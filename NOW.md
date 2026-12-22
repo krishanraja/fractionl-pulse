@@ -2,7 +2,7 @@
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
 as_of: 2026-12-22
-head: e357891
+head: 982b359
 lifecycle: live
 production_url: https://pulse.fractionl.ai
 state_doc: docs/DOCUMENTATION_GOVERNANCE.md
