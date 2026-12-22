@@ -1,6 +1,6 @@
 {
   "schema_version": "1.2",
-  "content_version": "2026-10-23",
+  "content_version": "2026-12-22",
   "last_reconciled": {
     "date": "2026-08-11",
     "against": [
@@ -131,7 +131,7 @@
     },
     "tracked_inputs": 14,
     "composite_inputs": 10,
-    "cadence": "DataForSEO Google Jobs tasks are prepared daily at 05:00 UTC. Vercel schedules the main ingest at 06:00 UTC daily. Supabase runs a daily backstop at 08:00 UTC, which collects only what the main ingest did not deliver. The composite is recalculated after each successful ingest; the brief and role windows use a weekly context.",
+    "cadence": "DataForSEO Google Jobs tasks are prepared daily at 05:00 UTC. Vercel schedules the main ingest at 06:00 UTC daily. Supabase runs a daily backstop at 08:00 UTC, which collects only what the main ingest did not deliver. The composite is calculated once a day, after the first successful ingest, and a reading already published that day is not changed by the backstop; the brief and role windows use a weekly context.",
     "history": "The public API exposes up to 12 months of mixed-frequency observations. Daily score rows accumulate from June 2026; full three-pillar coverage does not exist for the entire period.",
     "publisher_status": "A private composite published by Fractionl, not an official or government index",
     "tracked_inputs_note": "20 until 2026-10-25 (method v1). 14 from 2026-10-26 (method v2): 10 vote in the composite and 4 (bls, fred, census_acs, openalex) are collected as context and not scored. The composite uses 10 inputs, every one of which moves; 8 of the 20 never moved and a 9th sat at its normalizer floor, so they were retired at that seam. Two culture inputs (hn, wikipedia_pageviews) were replaced by corrected versions (trial_hn_wide, trial_wikipedia) and Google Trends returned rescored on its own history (trial_trends).",
@@ -431,7 +431,7 @@
     "current_method": "fwi-v2-2026-10-26",
     "seam": "2026-10-26",
     "precision": "From 2026-10-26 every reading is a whole number with a band (interquartile range of 500 seeded draws resampling each pillar's source votes). Earlier readings are kept as published, to one decimal.",
-    "restatement_rule": "A method change takes effect from a dated seam and never restates a published reading. The series is chain-linked at 2026-10-26 with a fixed additive offset recorded on the changelog. Two June 2026 history edits predate this rule and are disclosed on the changelog.",
+    "restatement_rule": "A method change takes effect from a dated seam and never restates a published reading, and an input collected late never changes the reading already published that day (from 2026-12-22). The series is chain-linked at 2026-10-26 with a fixed additive offset recorded on the changelog. Two June 2026 history edits predate this rule and are disclosed on the changelog.",
     "external_validation": {
       "status": "not validated",
       "as_of": "2026-10-23",
