@@ -1,4 +1,0 @@
-Status: Every function that spends money or sends an alert refuses any caller but the service role; the 08:00 backstop collects only the scored inputs the 06:00 run missed; a late Wikimedia day no longer costs a day; and pull requests run both type checks, lint, all unit tests, the content and docs checks and the build.
-Changed: the public key shipped in the website was enough to start a paid collection or send an alert email, a single input failing at 06:00 was never tried again, a change to a shared file left indirect users undeployed, and an unknown address answered 200 with the home page.
-Next: Any session reads the scheduled runs of 05:00, 05:40, 06:00 and 08:00 UTC on 2026-12-22 (public `signals` rows and `pipeline_run_status`); a 403 `service_role_required` in the function logs means the vault token is not a service-role token.
-North Star check (2026-12-22): holds.
