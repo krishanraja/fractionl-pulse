@@ -110,7 +110,7 @@ Base URL: `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1`
 | `GET /fwi-feed` | Up to 26 recent readings as RSS or JSON |
 | `POST /fwi-api/trigger` | Service-role-only ingestion trigger, not public |
 
-The [OpenAPI 3.1 description](public/openapi.json) covers five public reads in this release candidate. See [agent integration](docs/AGENT_INTEGRATION.md) for the rollout boundary, citation rules and worked example. The optional key tracks operating limits.
+The [OpenAPI 3.1 description](public/openapi.json) covers five public reads. See [agent integration](docs/AGENT_INTEGRATION.md) for the rollout boundary, citation rules and worked example. The optional key tracks operating limits.
 
 Hosted MCP server:
 

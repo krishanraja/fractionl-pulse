@@ -1,6 +1,6 @@
 # Technical Specification: Fractionl Pulse
 
-**Status**  Engineering reference. The [operations guide](PULSE_OPERATIONS.md) covers the local release candidate and its unverified deployment prerequisites.
+**Status**  Engineering reference. The [operations guide](PULSE_OPERATIONS.md) covers release checks, migration ordering, rollback and recovery.
 
 **Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. The schedule, caching and instrument notes were reconciled to the local candidate on 2026-12-22. The schedule still needs a host readback and the production readbacks elsewhere in this document are dated 11 August 2026.
 
@@ -233,7 +233,7 @@ Every insert, changed value or delete on `signals` and `fwi_scores` is appended 
   accepted reading, lag, the consumer's last receipt and one state: delivered,
   no_evidence, not_collected, too_stale, not_exported or rejected.
 
-Local candidate [031](../supabase/migrations/031_revision_evidence.sql) serialises
+Migration [031](../supabase/migrations/031_revision_evidence.sql) serialises
 revision writers before reserving cursor IDs. A later commit cannot advance the
 reader beyond an earlier uncommitted change. Changes to the band, weights,
 coverage, voter observations or carried dates generate a revision even when
@@ -249,7 +249,7 @@ diagnostic request can see its replacement, with `measured=false`. Treat
 null. The insert-only observatory counts withdrawals without erasing
 measurements already posted. Reconcile those separately with the owner.
 
-Local candidate [033](../supabase/migrations/033_export_receipts.sql) keeps the v1 adapter and validates
+Migration [033](../supabase/migrations/033_export_receipts.sql) keeps the v1 adapter and validates
 the measured export range. The cursor refers to every scanned revision. The
 tally refers to the destination's measurements, which can include both raw
 and normalized scales from one revision. The receiver rejects a vintage over

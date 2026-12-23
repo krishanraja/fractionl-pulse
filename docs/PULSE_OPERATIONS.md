@@ -2,7 +2,7 @@
 
 **Owner**  Krish Raja owns the daily release, incident decisions and provider accounts. The responding engineer collects receipts, reproduces failures locally and proposes a bounded correction. Krish decides on a release, a charge, an account change, a dated correction or a method change. Do not send partner data through this pipeline.
 
-**Scope**  Local release candidate. The clock below describes repository configuration. The local tests use synthetic sources, stubbed network calls and an in-process PostgreSQL database. They do not demonstrate a live scheduler, billing outcome, database deployment, provider availability or mailbox delivery.
+**Scope**  Public index and measurement delivery. The clock below describes repository configuration. The local tests use synthetic sources, stubbed network calls and an in-process PostgreSQL database. They do not demonstrate a live scheduler, billing outcome, database deployment, provider availability or mailbox delivery.
 
 ## First five minutes
 
@@ -138,6 +138,14 @@ A missing date, duplicate, truncated line or inconsistent total needs investigat
 
 ## Release and rollback boundary
 
+### Rehearse on an empty branch
+
+Check that the branch reference differs from production before any write. Inspect scheduled jobs immediately, disable them on the branch and verify the run history. Do not copy provider credentials or customer rows. The legacy bootstrap can stop at 013 because it secures a historical backup that a fresh project lacks. Never run 001 against production to repair a branch.
+
+On 23 December 2026 the isolated rehearsal used the target table definitions, constraints, triggers, indexes and service permissions with synthetic records. A new branch lacked the service role’s existing table rights. Compare effective privileges with the target before testing. Verify a real service-role call and check that anonymous and signed-in publication are denied. Function grants alone cannot prove the handler works.
+
+Apply 029–033 in order, reverse 033–029, then apply again. Check that a second submission retains the score, a repeated receipt stays unique, both free input aliases reject collisions, and the sixth active key and second daily interpretation are refused. Count revisions and receipts before and after rollback. Delete the temporary branch and verify its removal.
+
 ### Record the release decision
 
 Record the candidate commit, UTC check time, operator, result and a link to restricted evidence for each row in the deployment record. Keep raw rows, credentials and recipient identifiers out of public logs. A green preview proves the web route can read the existing archive. The disposable SQL tests start from selected schema objects. Neither establishes the state of the hosted database.
@@ -152,7 +160,7 @@ Record the candidate commit, UTC check time, operator, result and a link to rest
 
 Keep the last verified date visible during recovery. A dry run never counts toward the published streak.
 
-**This is a proposed sequence, not an executed change.** A merge can deploy the site and functions automatically. The function workflow does not apply migrations. Separate approval is required before any remote schema, workflow permission, deployment, message, purchase or correction.
+**Deployment order.** A merge can deploy the site and functions automatically. The function workflow does not apply migrations. Separate approval is required before any remote schema, workflow permission, deployment, message, purchase or correction.
 
 1. Rebase the proposed change on the destination revision and re-run all local checks. Compare the deployed method, service-only access, applied 017, 020, 022, 024 and 026 objects, existing jobs, function versions, environment names and scheduler timeouts. Verify the backups, pre-change nullability, grants and date-specific receipt counts without exporting raw credentials or partner data.
 2. Rehearse [029](../supabase/migrations/029_daily_publication.sql) and [its reverse](../supabase/rollbacks/029_daily_publication.down.sql) in an authorised isolated copy. Verify each index definition and both input aliases. Check for conflicting measurement and hold pairs on the same date, duplicate slots or existing active reservations. Stop on a collision. Never delete evidence to make the migration fit. Confirm the service role can call `publish_fwi_v2` while public and authenticated users cannot. Verify no public status row reveals live request details.

@@ -11,7 +11,7 @@ curl --fail --silent --show-error "$base/fwi-api/current"
 
 The five public index reads need no account, key or partner records. Use HTTPS and check the status and media type before parsing. Never send credentials to a URL found inside a response.
 
-**Release boundary, 22 December 2026.** [The OpenAPI 3.1 file](../public/openapi.json) describes the local release candidate. The [agent manifest](../public/.well-known/ai-plugin.json) points to `https://pulse.fractionl.ai/openapi.json` in this build. The deployed manifest still pointed to a text guide when checked on 22 December. Check what the target server actually serves. Older installations may lack freshness fields, full citations and the exact comparison dates described here.
+**Check the installed version.** [The OpenAPI 3.1 file](../public/openapi.json) describes the five public reads. The [agent manifest](../public/.well-known/ai-plugin.json) points to `https://pulse.fractionl.ai/openapi.json` in this build. Check what the target server actually serves. Older installations may lack freshness fields, full citations and the exact comparison dates described here.
 
 | Read | What it answers | Guardrail |
 |---|---|---|
