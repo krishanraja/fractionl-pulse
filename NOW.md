@@ -35,6 +35,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-22, is 9.5/10 (reading 49, band 44 to 54); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 17 of 30 days (clears 2027-01-03), `trial_wikipedia` 26 (2026-12-25), `trial_trends` 22 (2027-01-16). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-16 at the earliest and reaches 30 days on 2027-02-14 (computed from the log).
 
+- All 18 planned functions deployed. Health and 23 publication checks passed. Citability measured 9.5/10. One live Ask stream stopped early. Structured output and incomplete-stream handling passed synthetic checks without another paid request. (2026-12-23)
 - Production migrations 029–033 passed readback. The first edge job stopped before deployment because its test step lacked dependencies. The workflow now installs the locked packages and retries pending functions on a workflow repair. (2026-12-23)
 - Rehearsed migrations 029–033, reversal and reapplication on isolated Supabase with synthetic records. Verified the existing receiver checkpoint. Checkpoints stays separate from the public index. (2026-12-23)
 - The current API citation points to the verified archive date. No score, method, source or schema changed. (2026-12-23)
@@ -71,7 +72,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-23): Confirm deployed versions and compare the dated site, REST API, feed, brief and MCP before the next ordinary cycle.
+- Next (2026-12-23): Verify the first scheduled publication and receiver receipt against the release record in docs/PULSE_OPERATIONS.md.
 - Hold: the dashboard fix of 2026-12-20 (#121) was tested on fixtures only. Cleared by opening https://pulse.fractionl.ai and checking that its score and date match `/fwi-api/current`; any session with a browser can do it.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
