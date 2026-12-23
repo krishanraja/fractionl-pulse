@@ -35,6 +35,7 @@ export function sourceState({ today, source, health, lastReading, skipped = fals
   if (health === undefined) return { state: 'unverified', reason: 'data_source_health could not be read' };
   if (!lastReading && !health) return { state: 'unverified', reason: 'no health row and no stored reading' };
   const lag = lastReading ? days(today, lastReading) : null;
+  if (lag !== null && (!Number.isFinite(lag) || lag < 0)) return { state: 'unverified', reason: 'invalid or future reading date' };
   const limit = staleAfter(source);
   if (lag === null || lag > limit) {
     return { state: 'stale', reason: lastReading ? `newest reading ${lastReading} is ${lag} days old (allowed ${limit})` : 'no stored reading' };

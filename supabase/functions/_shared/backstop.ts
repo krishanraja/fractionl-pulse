@@ -39,12 +39,10 @@ export const scoredSource = (source: string): string => (source === 'trial_trend
  * 08:00 counts only towards later days (the seven-day hold and the trailing
  * windows). ?force=true is a person's deliberate recalculation.
  *
- * `scored` is null when the stored score could not be read. A first run then
- * calculates, or the day would have no reading; a run that knows an earlier run
- * finished does not, because it would be guessing with a published number.
+ * An unreadable date is an operational fault. The caller must stop until a
+ * successful read confirms there is no existing publication.
  */
 export function mayWriteScore(o: { force: boolean; scored: boolean | null; earlierRunFinished: boolean }): boolean {
   if (o.force) return true;
-  if (o.scored === null) return !o.earlierRunFinished;
-  return !o.scored;
+  return o.scored === false;
 }

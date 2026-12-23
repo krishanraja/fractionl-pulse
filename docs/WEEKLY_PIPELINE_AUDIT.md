@@ -36,8 +36,7 @@ why the script exists:
 - Reconciling three source sets by hand is a dozen paginated queries before any
   thinking starts, which is most of the twenty minutes.
 
-The script parses every threshold, weight, address and source list out of the
-code that actually runs, so it cannot disagree with production.
+The audit reads the checked-out source registry, method, alert configuration and thresholds. Compare their revision and environment with the deployed release. A local pass cannot prove the hosted scheduler or mailbox.
 
 ## 1. Run it
 
@@ -49,23 +48,30 @@ npm run audit:json     # same thing, machine-readable
 Exit codes: `0` GREEN, `1` AMBER, `2` RED, `3` the audit itself could not run —
 which is itself a finding, because nothing has confirmed the pipeline is healthy.
 
-The script covers, without a fixed source list anywhere in it:
+The audit window ends on the verified early publication if present. Otherwise it ends on the reading due at 09:00 UTC. The operator guide is [Pulse operations](PULSE_OPERATIONS.md).
 
 | Area | What it establishes |
 |---|---|
-| Source universe | Reconciles intended (`SOURCE_CONFIDENCE_WEIGHTS`) vs monitored (`data_source_health`) vs delivering (`signals`, 30d), and flags every asymmetry |
-| Schedule | Every calendar day present in `signals`, newest write < 24h, `fwi_scores` row for today, no gap > 7d in history |
-| Source health | Failures with `last_error` and days-since-success; **plus** sources whose health row attests success *today* while no row was written today, and sources marked healthy that are overdue against their own inferred cadence |
-| Root cause | Groups failures by the credential that gates them, derived by reading the collectors — so five dead sources report as one vendor account with a blast radius in index-weight |
-| Denominator hygiene | Sources weighted but silent > 14 days, quantified as the completeness tax they impose |
-| Composite quality | Completeness vs the thresholds in `api/cron/daily-ingest.ts`, week-over-week trend, healthy-source floor |
-| **Provenance** | Counts days carrying an invented value, diffs against `docs/audit-baseline.json`, and pulls a known estimated day through every public surface |
-| Alert path | Reads the real sender and recipients out of `send-pipeline-alert`, and reports the exact Gmail search to run |
-| Surface | Public API 200 + fresh `asOf` + completeness matching the DB; every sitemap URL resolves with its own title; pre-rendered number matches live data |
+| Coverage | Count each configured source once if it had an eligible observation across exactly 30 calendar dates. List other sources separately. Count the fresh inputs from the votes and context for the reading. A carried vote cannot count as fresh. |
+| Schedule | Check each date for a daily voter and a verified score. Trials, holds, context and monthly releases alone cannot establish daily collection. Show older archive gaps over seven days separately. |
+| Health | Distinguish failures, overdue or conflicting records, missing evidence and a fresh success without a measured observation. Review errors privately. |
+| Shared dependencies | Group failures by provider and estimate the share of completeness at risk. Check whether the common dependency actually caused the failures. |
+| Movement | Inspect daily values over 28 days, including flat categories with at least 14 observed dates. The citability diagnostic measures monthly inputs across 62 days. |
+| Quality | Check coverage and fresh inputs against the cron thresholds. Require two adjacent seven-day periods to compare weeks. |
+| Provenance | Reconcile dates with `docs/audit-baseline.json`. Check each simulated supply date in the latest year against public history and report any overlap with missing pillars. Other surfaces can establish disclosure only if they carry the date. |
+| Alert path | Look for evidence of provider acceptance. Distinguish failure, fallback sender, missing receipt and receipt in a mailbox. |
+| Public reading | Check the dated API score, band, votes and coverage against storage. Verify sitemap responses, titles and the pre-rendered score and band. |
 
 ### The trial lane
 
-`npm run trial` reports every candidate input in the trial lane (`supabase/functions/collect-trials`, stored as `signal_type = 'candidate'`, never scored) against the six-check entry gate in `docs/CITABILITY.md`, with its measured impact. A trial that reads READY goes to Krish for a ruling at the next monthly seam; nothing promotes itself. Trial sources (`trial_*`) are excluded from the reconciliation above by design.
+`npm run trial` applies the [candidate gate](CITABILITY.md) to the four registered trials. Use `node scripts/trial-evaluate.mjs --json` to retain the evidence for a decision. The check reads anonymous published scores and stored trial observations. It needs no supplier calls. An incomplete or stale publication, unreadable page, or changing row count stops the check.
+
+- Inspect the latest relevance review, sample size, publisher concentration and expiration date. A result is only a candidate for a ruling. Krish owns the decision, timing and changelog.
+- Count complete dated observations. A Google Jobs day needs the same six roles. The news series counts distinct sites. Reject conflicting rows, invalid measurements and estimates. The movement check requires at least 14 observed days in the last 28, variation by category and no provider or scale cap.
+- Compare seven-day changes to each retained published input using pairs of actual dates. The comparison window includes the latest 71 dates or the v2 history if shorter. Exclude carried votes from pairs. A constant series or fewer than ten pairs leaves that comparison open. A maximum absolute correlation at or above 0.8 fails it.
+- Measure the 28-day impact against the actual archived votes, including all promoted inputs, monthly releases and carried votes. Add one candidate and remove only its named predecessor for a replacement. The trial uses the existing seven-day carry window. A missing day beyond that window withholds impact. Report the shift before linking and whole-number rounding. Never change the live series to run the comparison.
+
+The local exercise for these rules is `node --test scripts/trial-evidence.test.mjs scripts/audit-evidence.test.mjs`. Candidate data, hypothetical impacts and synthetic test fixtures stay out of the published calculation.
 
 ## 2. Judge what the script cannot
 
@@ -88,15 +94,7 @@ The script establishes facts. These need a person:
 
 ## 3. Verify the alert path when the week had an incident
 
-If the week had completeness < 0.75 or a missed day, an alert email must exist.
-The script prints the exact search, with both senders and both recipient lists,
-because they change. An incident with no alert email means the alert path is
-broken → 🟡 minimum, regardless of what the pipeline reports.
-
-Note the current state: the primary sending domain is unverified, so alerts only
-reach the fallback address, which is not a mailbox the audit runs from. Until
-`fractionl.ai` is verified at resend.com/domains, absence of an alert in the
-primary inbox is not evidence that no alert fired.
+Krish owns alert follow-up. When an incident met the alert conditions, compare its timestamp with the alert run and provider receipt. Check the configured recipient's inbox with authorised access. Provider acceptance alone cannot establish delivery. Reconcile any uncertain attempt before considering a new send. Keep addresses, provider messages and private identifiers out of issue bodies.
 
 ## 4. Report
 
@@ -114,7 +112,7 @@ single-vendor concentration.
 
 - 🟢 **GREEN** — on schedule, no failing sources, completeness ≥ target
 - 🟡 **AMBER** — running but degraded, or any reconciliation drift
-- 🔴 **RED** — missed day, completeness < 0.75, fewer than 14 healthy sources,
+- 🔴 **RED** — missed day, completeness < 0.75, fewer fresh sources than the applicable method minimum,
   public API down, or any estimated value published as measured
 
 **Decided 2026-09-21 (Krish): "attested success today but wrote nothing" is
@@ -217,12 +215,11 @@ the evolution work never happens.
 
 ## Automation
 
-`.github/workflows/weekly-pipeline-audit.yml` runs the audit every Monday at
-07:00 UTC (an hour after the daily ingest) and opens a GitHub issue on AMBER or
-RED. It needs no secrets — the audit only reads public data.
+The proposed revision keeps Monday at 07:00 UTC and the existing issue permission. It can see an early publication or the prior day if the new reading is still pending. Check the date in the report. The audit and candidate evaluation must both finish, agree on that date and have complete receipts. The job keeps the evidence for 90 days. Run `node --test scripts/weekly-*.test.mjs` for the simulated reporting and recovery checks.
 
-That job is a backstop against the audit silently not happening, not a
-replacement for §2. Nothing in CI decides whether a source is worth keeping.
+Krish owns follow-up. An AMBER result keeps a review issue open. A RED result or incomplete report fails the job after reporting. An incomplete check leaves older findings in place. A same-week rerun reconciles its issue without adding another week to outstanding findings. Check the stored replacement before closing anything. Only a verified green pair can mark former incidents resolved. Verify mailbox delivery independently. A healthy audit never authorises trial promotion.
+
+Before enabling this workflow revision, review issue access and reporting rules, and test in an authorised isolated repository. A missing artifact, malformed receipt or failed issue readback blocks normal closeout. Preserve the open incidents and investigate the named step. Restore the prior workflow and scripts together if needed and suspend automated closeout until the cause is understood. Do not reconstruct or overwrite a lost receipt from memory.
 
 **No scheduled session does the judgement halves, §2 and §8** (scheduled tasks
 listed 2026-12-21; none is for Pulse). They happen only when someone runs

@@ -1,8 +1,8 @@
 # Technical Specification: Fractionl Pulse
 
-**Status:** Engineering reference for the system as it ships from `main`
+**Status**  Engineering reference. The [operations guide](PULSE_OPERATIONS.md) covers release checks, migration ordering, rollback and recovery.
 
-**Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. Section 2's schedule carries its own 2026-09-21 production readback; the production readbacks elsewhere in this document are dated 11 August 2026.
+**Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. The schedule, caching and instrument notes were reconciled to the local candidate on 2026-12-22. The schedule still needs a host readback and the production readbacks elsewhere in this document are dated 11 August 2026.
 
 _Source of truth for the system as it ships today. Ten composite inputs and four context inputs, core and supporting edge functions, Supabase and Vercel scheduling, and an agent-native API. Generated from the live codebase; see commit history for last update._
 
@@ -44,13 +44,13 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 | Function | Purpose | Trigger |
 |----------|---------|---------|
 | `prepare-dataforseo-jobs` | Submits six idempotent, normal-priority Google Jobs tasks and records their non-secret task IDs in `pipeline_runs`; chargeable POSTs are never automatically retried. A manual `retry_rejected_auth=true` is accepted only for a definitive HTTP 401 ledger with zero task IDs | Supabase `pg_cron` at 05:00 UTC + manual |
-| `ingest-signals` | Pulls the tracked inputs (section 4), normalizes 0–100, runs anomaly guard, upserts `signals`, then fires `calculate-fwi`. Collects once per calendar day; later callers get `{"skipped": true}` unless `?force=true` | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
+| `ingest-signals` | Collects and guards observations, records health and verifies the dated calculation. A second slot repairs missing evidence. The first published score stands | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
 | `calculate-fwi` | Composites signals into FWI and writes `fwi_scores`; role movers compare with the current six-role average, while non-role movers compare with the prior observation | Called by `ingest-signals` |
 | `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. Since 2026-12-22 every function with `verify_jwt = true` also refuses any role but `service_role` (`_shared/service-auth.ts`), because the gateway accepts the public anon token too. It reads the role claim rather than comparing keys: a key comparison returned 403 to every daily cron call from 2026-08-10 to 2026-08-29, when `7df98a5` removed it | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer |
-| `fwi-api` | Public REST API: `/current`, `/history?months=N`, `/trigger`. Accepts an optional `x-api-key` header for per-key operational rate accounting; anonymous reads stay free | Always-on |
+| `fwi-api` | Free public `/current` and `/history?months=N` reads accept an optional `x-api-key` for rate accounting. `POST /trigger` requires the configured service bearer and only confirms verified collection work | Always-on |
 | `export-brief` | Markdown weekly intelligence brief, `?format=json` available | Always-on (`/export-brief`) |
 | `manage-api-key` | Self-serve operational API-key issuance for signed-in users: mint (POST), list (GET), revoke (DELETE). Plaintext key returned exactly once at creation; only the SHA-256 hash is stored | Called from the dashboard `/pricing` page (user JWT) |
-| `backfill-historical` | Legacy manual backfill utility. It can include explicitly tagged estimates for sources without historical APIs and must never be used to present estimated values as measured observations | Manual; provenance audit required |
+| `backfill-historical` | Read-only legacy weekly estimates. Requires explicit `dry_run=true`. No signal, run or score writes. Supplier requests can still incur fees | Manual preview |
 | `send-pipeline-alert` | Sends Resend transactional email (critical/warning) on cron failures | Called by Vercel cron handlers |
 
 ### Vercel Cron (`vercel.json`)
@@ -63,42 +63,23 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 }
 ```
 
-- `daily-ingest.ts`: runs full ingest and insights with two retries and 5-second
-  backoff, writes `pipeline_runs`, and fires `send-pipeline-alert` on failure. It
-  is the primary and the only Vercel cron. A `{"skipped": true}` response means
-  the day was already collected; it then does nothing further and does not alert.
-- `weekly-ingest.ts` still exists as a manually invocable route but is no longer
-  scheduled. Its Monday 06:00 UTC schedule was removed on 2026-09-21: the daily
-  cron already covers Monday, so it was a third simultaneous collection.
+- Both Vercel collection routes require the configured `CRON_SECRET` bearer. A missing value degrades `/api/health`. Check the hosted configuration before deployment.
+- `daily-ingest.ts` is the only Vercel schedule. Each invocation may retry eligible transport failures twice within 210 seconds. One cycle ID lets the collector recover a committed response for the same invocation. A separate invocation must verify the parent, collection, commentary and any required alert before confirming a completed skip. Pending work returns 202. An unresolved skip returns 503. Neither repeats paid work or sends an alert.
+- `weekly-ingest.ts` remains an authenticated manual alias for the same daily path. The separate Monday schedule was removed on 21 September 2026.
 
-### Full daily schedule (production readback, 2026-09-21)
+### Daily schedule in code and migrations
 
 | UTC | Job | Where | What it does |
 |---|---|---|---|
 | 05:00 | `pulse-prepare-dataforseo-jobs` | Supabase `pg_cron` | Submits the paid Google Jobs tasks |
+| 05:40 | `pulse-daily-trials` | Supabase `pg_cron` | Collects the two public promoted inputs plus the trial lane |
 | 06:00 | `daily-ingest` | Vercel Cron | **Primary.** Full collection, insights, alerting |
 | 06:20 | `pulse-daily-insights` | Supabase `pg_cron` | Insights refresh |
 | 06:40 | `pulse-daily-redeploy` | Supabase `pg_cron` | Prerender rebuild via the Vercel deploy hook |
 | 08:00 | `pulse-daily-ingest` | Supabase `pg_cron` | **Backstop.** Collects everything when the primary did not run, or only the scored inputs it failed to deliver. Never changes a reading already published that day |
 | 08:40 | `pulse-backstop-redeploy` | Supabase `pg_cron` | Second rebuild, for the day the backstop ran |
 
-Read the backstop as a backstop, not a second primary. `ingest-signals` collects
-once per calendar day and answers any later caller with `{"skipped": true}`, so
-the 08:00 job does real work only when the 06:00 run produced nothing or left a
-scored input without a reading. In the second case it collects that input once
-more and leaves the others alone (`_shared/backstop.ts`, since 2026-12-22); a
-reading the anomaly guard held is not asked for again. The 06:00 reading is
-public at once, so the 08:00 run calculates a score only when the day has none
-(`mayWriteScore`); a late input counts towards later days. Before
-2026-09-21 it ran at 06:00 alongside the primary and performed a full second
-collection every day — paying every provider twice for rows the upsert then
-deduplicated — and `weekly-fwi-ingest` (migration 002) added a third on Mondays.
-That job is unscheduled; `018_ingest_schedule.sql` is the change.
-
-`?force=true` overrides the guard for a deliberate manual re-collection, and it is the
-only ingest path that recalculates a published day. Runs
-record their caller in `pipeline_runs.metadata->>'caller'`, so a future duplicate
-is attributable rather than merely countable.
+The primary and backstop have separate daily slots. Only missing inputs, incomplete derivations and failed receipts need repair after a primary. Live provider measurements require their own reservations and cannot be bought again by `?force=true`. A published reading survives later collection. The calculation can change only through a separately authorised correction. Inspect the date and caller in the private receipt. Check [the runbook](PULSE_OPERATIONS.md) before a retry.
 
 - Neither Vercel route submits paid DataForSEO Jobs tasks.
 - The legacy `SERP_API_KEY` may remain in deployed secrets temporarily for rollback, but no current function reads it or calls `serpapi.com`.
@@ -252,6 +233,43 @@ Every insert, changed value or delete on `signals` and `fwi_scores` is appended 
   accepted reading, lag, the consumer's last receipt and one state: delivered,
   no_evidence, not_collected, too_stale, not_exported or rejected.
 
+Migration [031](../supabase/migrations/031_revision_evidence.sql) serialises
+revision writers before reserving cursor IDs. A later commit cannot advance the
+reader beyond an earlier uncommitted change. Changes to the band, weights,
+coverage, voter observations or carried dates generate a revision even when
+the score is unchanged. Reordered votes and repeated calculations do not.
+New score revisions can expose `coverage`, `method_id`, `band` and typed `votes`
+in the existing provenance object. Historic rows remain as recorded.
+
+A change to the date or series identity produces a withdrawal and a new
+entry. An update that reclassifies an earlier record as simulated produces
+a withdrawal in the default export. Only an explicit `include=synthetic`
+diagnostic request can see its replacement, with `measured=false`. Treat
+`op=delete` as a withdrawal of the dated identity. Both value fields are
+null. The insert-only observatory counts withdrawals without erasing
+measurements already posted. Reconcile those separately with the owner.
+
+Migration [033](../supabase/migrations/033_export_receipts.sql) keeps the v1 adapter and validates
+the measured export range. The cursor refers to every scanned revision. The
+tally refers to the destination's measurements, which can include both raw
+and normalized scales from one revision. The receiver rejects a vintage over
+36 hours old once per revision before posting. A withdrawal posts no scale.
+Acknowledgement always starts at the consumer's existing cursor. Duplicate
+or idle acknowledgements leave counts, refusals and timestamp untouched.
+A conflicting range returns 409. If a reply is lost, read the named coverage
+checkpoint before retrying. A missing migration or unreadable receipt returns
+503. The handler never returns the underlying database error.
+
+A named recipient's `delivered` state needs a checked receipt for each
+active measurement on its last observed day. A named refusal stays visible
+for the active revision in the requested window, even after a clean sibling
+or a later batch. A withdrawal also requires review. `last_accepted_on`
+is null unless delivery is confirmed. Unnamed reads show `not_exported`
+for otherwise current observations, with a reason that delivery is unknown.
+The default window is 60 UTC dates including today. Receipt coverage proves
+what the adapter acknowledged. It cannot prove a remote store's current
+contents. See the [runbook](PULSE_OPERATIONS.md) for reconciliation.
+
 Auth is `Authorization: Bearer <PULSE_EXPORT_TOKEN>` (a function secret); with no
 secret the function answers 503. History before migration 026 is not in the record.
 
@@ -319,7 +337,7 @@ Both views are publicly readable for the dashboard's `DataHealthCard`.
 
 Ten inputs vote, one vote each. The list by pillar is in [`DATA_SOURCES_ROADMAP.md`](DATA_SOURCES_ROADMAP.md) section 1.
 
-`collect-trials` collects the three `trial_*` inputs at 05:40 UTC, and `ingest-signals` the rest at 06:00 UTC. The two monthly official series are read from their release records. The context inputs (BLS, FRED, Census ACS, OpenAlex) are stored and never vote.
+`collect-trials` collects Wikipedia and Hacker News at 05:40 UTC. At 06:00 UTC `ingest-signals` collects the other inputs and derives the Trends vote from its raw observation. The two monthly official series are read from their release records. The context inputs (BLS, FRED, Census ACS, OpenAlex) are stored and never vote.
 
 `serpapi_linkedin` normalizes as `min(100, log10(count+1) / log10(10,000) x 100)`. Every role has counted more than 10,000 on every stored day since 2026-12-01, so the input reads 100 and cannot move (read from `signals`, 2026-12-21).
 
@@ -416,31 +434,32 @@ Each new value is compared with the last eight stored readings for `(source, cat
 
 ## 6. Public Agent API (`fwi-api`)
 
-Three routes via the `fwi-api` edge function. CORS is wide-open.
+The `fwi-api` function serves two public reads with anonymous browser access and a separate authenticated trigger. The local read routes support GET and HEAD. Unsupported methods on a read URL return 405 before any key accounting.
 
 | Route | Method | Auth | Caching |
 |-------|--------|------|---------|
-| `/fwi-api/current` | GET | none (optional `x-api-key`) | `Cache-Control: public, max-age=3600, stale-while-revalidate=86400` |
-| `/fwi-api/history?months=N` | GET | none (optional `x-api-key`) | `Cache-Control: public, max-age=3600` |
-| `/fwi-api/trigger` | POST | service role JWT | none |
+| `/fwi-api/current` | GET | none (optional `x-api-key`) | At most 300 seconds, revalidate at the UTC cutoff. Stale, unavailable and keyed replies use `no-store` |
+| `/fwi-api/history?months=N` | GET | none (optional `x-api-key`) | Up to 300 seconds until the next cutoff. Stale, empty, unavailable and keyed replies use `no-store` |
+| `/fwi-api/trigger` | POST | exact configured service bearer | 200 for confirmed work or a duplicate, 202 pending, 502 unconfirmed |
 
-Shortcut response headers on `/current`:
+Example headers from a dated `/current` response
 
 ```
-X-FWI-Score: 62.4
-X-FWI-Label: Growing
+X-FWI-Score: 49
+X-FWI-Band: 44-54
+X-FWI-Label: Stable
 ```
 
 ### Optional `x-api-key` rate accounting
 
 `fwi-api` accepts an **optional** `x-api-key` header (`config.toml` keeps `verify_jwt = false`, and CORS allows the header). The read endpoints stay free and no-auth:
 
-- **No key supplied**: the request is served on the free anonymous tier, unmetered and unchanged. The dashboard and existing agents never break.
+- **No key supplied**: the application serves the public reading without key metering.
 - **Key supplied**: `fwi-api` SHA-256-hashes the key, looks it up in `api_keys` by `key_hash`, and meters it per day. An unknown or revoked key returns HTTP 401 (`invalid_or_revoked_api_key`). Within the tier limit, `requests_used` is incremented (reset to 0 when `last_used_at` rolls to a new UTC day) and the response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Over the limit returns HTTP 429 (`rate_limit_exceeded`) with `X-RateLimit-Remaining: 0`.
 
 Technical limits (`TIER_LIMITS` in `fwi-api`): `free` = 1,000 requests/day, `pro` = 10,000 requests/day, `enterprise` = unlimited (`X-RateLimit-Limit: unlimited`). These labels are retained in the current schema for compatibility and do not represent the current commercial packaging. Users self-serve a free key at `/pricing` via `manage-api-key`.
 
-Full schema lives in [`AGENT_INTEGRATION.md`](./AGENT_INTEGRATION.md).
+The [local OpenAPI 3.1 description](../public/openapi.json) defines the five public index GET routes. [Agent integration](AGENT_INTEGRATION.md) covers citations, rollout and recovery.
 
 ### Markdown brief
 
@@ -452,11 +471,10 @@ Full schema lives in [`AGENT_INTEGRATION.md`](./AGENT_INTEGRATION.md).
 
 - **Framework:** React 18 + TypeScript + Vite
 - **Styling:** Tailwind CSS + shadcn/ui (`components.json`)
-- **Animation:** Framer Motion
-- **Charts:** Recharts + Chart.js (sparklines)
+- The instrument uses CSS motion with reduced-motion handling. `RecentReadings` renders an inline SVG with a dated text equivalent and gaps for withheld observations.
 - **State:** React hooks + `@tanstack/react-query` v5
 - **Data freshness:** Supabase Realtime channel `pulse-data-changes` subscribing to `fwi_scores`, `signals`, `cached_insights`, `data_source_health`. React Query cache is invalidated on every change event.
-- **Stale detection:** `useFWIData` flags `isStale` if latest `fwi_scores.date` is more than 48h old.
+- **Stale detection:** `useFWIData` expects yesterday’s UTC reading before 09:00 and today’s thereafter. A newer verified reading can appear early. A dated archive link keeps its own date.
 - **Auth:** Supabase Auth with email/password, password reset, and Google OAuth; fractional role is captured in profile state
 - **Routing:** `react-router-dom` v7
 
@@ -466,7 +484,7 @@ Full schema lives in [`AGENT_INTEGRATION.md`](./AGENT_INTEGRATION.md).
 |-----------|---------|
 | `PulseInstrument` | Primary desktop and mobile instrument: index level, 30-day movement, timeline, your role, data coverage, decision cues, navigation, and Ask the Index entry. It owns `overlayOpen` so fixed mobile navigation is removed while a modal surface is active. Secondary views mount once in a responsive surface; Sources and Methods has one navigation entry. |
 | `AskIndexModal` | Streams an evidence-bounded, rate-limited explanation grounded in the current public FWI response. Below 1024px it is a full-height composer sized from `window.visualViewport`, with `100dvh` fallback and a keyboard-safe fixed composer. |
-| `SignalsTable` | Pulse-native ruled register for per-role and per-source movement |
+| `SignalsTable` | Daily Adzuna role comparisons against the same-day measured role mean |
 | `AIInsights` | Pulse-native editorial interpretation register from `generate-pulse-insights` |
 | `DataHealthCard` | Pulse-native per-source health register (`data_source_health`) with explicit text status |
 | `MethodologyDrawer` | Plain-first Sources and Methods explainer. It uses a branded viewport-safe drawer below 1024px and a branded right sheet on larger screens, with technical detail disclosed through native expandable sections. |
@@ -475,7 +493,7 @@ Full schema lives in [`AGENT_INTEGRATION.md`](./AGENT_INTEGRATION.md).
 
 | Hook | Job |
 |------|-----|
-| `useFWIData` | React Query loader for `fwi_scores` + `movers`; computes context + stale flag |
+| `useFWIData` | Reads at most 31 score rows and checks the exact 30-day comparison. `useMovers` reads the dated signal register separately |
 | `useRoleBreakdown` | Loads public per-role demand, current role-average comparisons, and seven-day movement |
 | `useUserRole` | Persists the visitor's selected role and reconciles authenticated profile state |
 | `useAuth` | Supabase auth state |
@@ -483,7 +501,7 @@ Full schema lives in [`AGENT_INTEGRATION.md`](./AGENT_INTEGRATION.md).
 ### Performance
 
 - Index and role pages render through the eager Pulse instrument; Login, Pricing, Terms, Privacy, and NotFound are route-level lazy imports
-- Lazy-loaded charts and Methodology drawer
+- Methods, Ask, source checks, the signal register and interpretation load on request
 - The history API exposes up to 12 months of mixed-frequency observations; daily score rows accumulate from June 2026
 - React Query `refetchInterval: 5min` + Realtime invalidation
 
@@ -544,13 +562,7 @@ CRON_SECRET                 # asserted in /api/cron handlers
 
 ## 10. Operational Playbook
 
-| Symptom | Where to look | Action |
-|---------|---------------|--------|
-| Dashboard says "stale" | `pipeline_runs` for `source='daily-cron'` | Inspect latest run error; manually `POST /fwi-api/trigger` with service role |
-| One source flat-lined | `data_source_health` row | Check `last_error`, rotate API key if 401, add to `SKIP_SOURCES` if rate-limited until fixed |
-| Score moved sharply | `pipeline_runs.metadata.successful_sources` | Compare against the prior observed reading; if a heavyweight input dropped (Adzuna, SEC EDGAR, DataForSEO Jobs), expect movement |
-| AI insights stuck | `cached_insights.valid_until` | Force-regenerate by calling `generate-pulse-insights`; OPENAI quota is most common cause. From 2026-08-10 to 2026-08-29 the cause was an in-function bearer check returning 403 to the cron while the run reported success; check the function's response, not only the cron's status |
-| Cron failing | Vercel logs + `pipeline_runs.error` | Resend alert should already have fired. Re-trigger after fix |
+Krish owns the daily incident. Use [Pulse operations](PULSE_OPERATIONS.md) to verify the schedule, identify a degraded reading, trace a missing or held input, check the stored result, reconcile an uncertain request and roll back. Do not replay an entire day to repair one step. The [citability procedure](CITABILITY.md#daily-check-and-recovery) covers the separate first daily score and streak.
 
 ---
 

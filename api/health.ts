@@ -1,104 +1,56 @@
 import type { VercelRequest, VercelResponse } from './_types.js';
-// The .js extension is required: package.json sets "type": "module", and under
-// ESM an extensionless relative specifier throws ERR_MODULE_NOT_FOUND at
-// invocation. The specifier names the emitted file, not the .ts source.
 import { loadConfig } from './_config.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-const STALE_HOURS = 48;
-
-interface FWIScoreRow { date: string }
-interface PipelineRunRow { status: string; error?: string | null }
-interface SourceHealthRow { source: string; status: string }
-
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+import { calendarDay, isDueReading, publicationDay } from '../supabase/functions/_shared/reading.js';
+import { publishedReading, type PublishedRow } from '../supabase/functions/_shared/published.js';
+import { sourceChecks, type SourceCheck } from '../supabase/functions/_shared/source-health.js';
+import { readRuns, scheduledIssues } from './_runs.js';
 
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  // A misconfigured deployment must not look like an unhealthy pipeline. Three
-  // upstream checks failing on "Failed to parse URL" reads as a Supabase outage
-  // when the truth is that this function was never given the URL.
+  const now = new Date();
+  const due = publicationDay(now);
   const config = loadConfig();
   if (!config.ok) {
-    return res.status(503).json({
-      status: 'misconfigured',
-      issues: [config.message],
-      missing: config.missing,
-      checked_at: new Date().toISOString(),
-    });
+    return res.status(503).json({ status: 'misconfigured', issues: [config.message], missing: config.missing, checked_at: now.toISOString() });
   }
-
-  const headers = {
-    'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-    'apikey': SUPABASE_SERVICE_ROLE_KEY,
-    'Content-Type': 'application/json',
+  const headers = { Authorization: `Bearer ${config.serviceKey}`, apikey: config.serviceKey };
+  const read = async <T>(path: string): Promise<T[] | null> => {
+    try {
+      const response = await fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
+        headers, cache: 'no-store', signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return null;
+      const rows = await response.json();
+      return Array.isArray(rows) ? rows : null;
+    } catch { return null; }
   };
-
+  const [scores, runs, health] = await Promise.all([
+    read<PublishedRow>('fwi_scores?select=date,overall_score,demand_score,supply_score,momentum_score,weights,confidence,metadata&order=date.desc&limit=2'),
+    readRuns(config.supabaseUrl, headers, due),
+    read<SourceCheck>('data_source_health?select=source,status,last_checked,last_success&pipeline=eq.fwi'),
+  ]);
   const issues: string[] = [];
-
-  // 1. Check latest FWI score age
-  try {
-    const fwiRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/fwi_scores?select=date&order=date.desc&limit=1`,
-      { headers },
-    );
-    const [latest] = await fwiRes.json() as FWIScoreRow[];
-    if (!latest) {
-      issues.push('No FWI scores exist in database');
-    } else {
-      const ageHours = (Date.now() - new Date(latest.date + 'T00:00:00Z').getTime()) / (1000 * 60 * 60);
-      if (ageHours > STALE_HOURS) {
-        issues.push(`Latest FWI score is ${Math.round(ageHours)}h old (threshold: ${STALE_HOURS}h)`);
-      }
-    }
-  } catch (error: unknown) {
-    issues.push(`FWI score check failed: ${errorMessage(error)}`);
+  const latest = scores?.[0];
+  const valid = publishedReading(latest, now) && isDueReading(latest.date, now);
+  if (!valid) issues.push(`No verifiable reading for the day due ${due}`);
+  const dueRows = scores?.filter(row => row?.date === due) ?? [];
+  // Today's early publication must not conceal a missing previous UTC day.
+  if (valid && (dueRows.length !== 1 || (latest.date !== due && !publishedReading(dueRows[0], now)))) {
+    issues.push(`Missing, conflicting or unverified publication due ${due}`);
+  }
+  const day = valid ? latest.date : due;
+  issues.push(...scheduledIssues(runs, day, now));
+  // A newer score before cutoff cannot settle yesterday's parent,
+  // commentary or alert. Check both dates against the same receipt page.
+  if (day !== due && runs) {
+    issues.push(...scheduledIssues(runs, due, now, true).map(issue => `${due}: ${issue}`));
   }
 
-  // 2. Check latest pipeline run
-  try {
-    const runRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/pipeline_runs?select=status,started_at,error&order=started_at.desc&limit=3`,
-      { headers },
-    );
-    const runs = await runRes.json() as PipelineRunRow[];
-    if (!runs || runs.length === 0) {
-      issues.push('No pipeline runs recorded');
-    } else {
-      const lastRun = runs[0];
-      if (lastRun.status === 'error') {
-        issues.push(`Last pipeline run failed: ${lastRun.error || 'unknown error'}`);
-      }
-      const consecutiveErrors = runs.filter((run) => run.status === 'error').length;
-      if (consecutiveErrors >= 2) {
-        issues.push(`${consecutiveErrors} of last 3 pipeline runs failed`);
-      }
-    }
-  } catch (error: unknown) {
-    issues.push(`Pipeline run check failed: ${errorMessage(error)}`);
-  }
-
-  // 3. Check data source health
-  try {
-    const healthRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/data_source_health?select=source,status,last_checked&pipeline=eq.fwi`,
-      { headers },
-    );
-    const sources = await healthRes.json() as SourceHealthRow[];
-    const failed = sources.filter((source) => source.status === 'failed' || source.status === 'degraded');
-    if (failed.length > 0) {
-      issues.push(`${failed.length} data source(s) unhealthy: ${failed.map((source) => source.source).join(', ')}`);
-    }
-  } catch (error: unknown) {
-    issues.push(`Data source health check failed: ${errorMessage(error)}`);
-  }
-
+  const missing = sourceChecks(health ?? [], day, now)
+    .filter(row => row.status !== 'healthy').map(row => row.source);
+  if (missing.length) issues.push(`Missing, late or degraded sources (${missing.length}): ${missing.join(', ')}`);
   const healthy = issues.length === 0;
-
   return res.status(healthy ? 200 : 503).json({
-    status: healthy ? 'healthy' : 'degraded',
-    issues,
-    checked_at: new Date().toISOString(),
+    status: healthy ? 'healthy' : 'degraded', issues, due, checked_at: now.toISOString(),
+    as_of: calendarDay(latest?.date) ? latest?.date : null,
   });
 }

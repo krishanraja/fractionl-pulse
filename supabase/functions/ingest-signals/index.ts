@@ -4,20 +4,30 @@ import {
   dataForSeoGet,
   dataForSeoPost,
   depthReceipt,
-  parseGoogleJobs,
+  JOBS_REQUEST,
   parseOrganicCount,
   parseOrganicItemsCount,
   parseTrendsSeries,
   recentTermAverage,
 } from '../_shared/dataforseo.ts';
 import { anomalyDecision, isRatioOutlier } from '../_shared/outlier.ts';
-import { METHOD_V2_EFFECTIVE, REPLACED_AT_V2, RETIRED_AT_V2, officialScore, yoy } from '../_shared/fwi-method.ts';
-import { PROMOTED } from '../_shared/trials.ts';
+import { METHOD_V2_EFFECTIVE, REPLACED_AT_V2, RETIRED_AT_V2, dailySourceValue, distinctObservations, V2_SOURCES, addDays } from '../_shared/fwi-method.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
-import { guardPromoted, trendsRowFor, writePromotedHealth } from '../_shared/promoted.ts';
-import { RELEASE_DAY, fetchOfficialSupply } from '../_shared/official-supply.ts';
+import { guardPromoted, persistFree, trendsRowFor, writePromotedHealth } from '../_shared/promoted.ts';
+import { matchesMonthlyRecord, monthlyRecord } from '../_shared/monthly-record.ts';
+import { RELEASE_DAY, fetchOfficialSeries } from '../_shared/official-supply.ts';
+import { preparedJobs, jobResults } from '../_shared/job-receipt.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
-import { BACKSTOP_CALLER, mayWriteScore, missingInputs, scoredSource, type StoredRow } from '../_shared/backstop.ts';
+import { BACKSTOP_CALLER, missingInputs, scoredSource } from '../_shared/backstop.ts';
+import { signalWindow } from '../_shared/signal-window.ts';
+import { orderedRows } from '../_shared/ordered-rows.ts';
+import { liveCollectionDay } from '../_shared/collection-window.ts';
+import { MEASUREMENT_FLAGS, calendarDay, flaggedObservation, indexValue } from '../_shared/reading.ts';
+import { repairFree, repairHealth, verified, type HealthReceipt, type Status } from './repair.ts';
+import { providerError, blsRejection } from '../_shared/provider-error.ts';
+import { ACCOUNT_REFUSAL } from '../_shared/account-refusal.ts';
+import { reconcileLive, liveError, liveObservation, type LiveReceipts, type SignalResult } from './live.ts';
+import { claimCollection, finishCollection, messageOf, writeScore } from './run.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -128,7 +138,7 @@ const HELD_OUT_SOURCES = ['sec_exec_transitions'];
 // Completeness weights from the 2026-10-26 seam (FWI method v2, Ruling, Krish,
 // 2026-10-23). The nine inputs that never moved are gone; the two official
 // supply series take the retired supply share, so supply keeps 0.17. Mirrors
-// COMPLETENESS_WEIGHTS_V2 in calculate-fwi/v2.ts. Runs dated before the seam use
+// COMPLETENESS_WEIGHTS_V2 in _shared/fwi-method.ts. Runs dated before the seam use
 // SOURCE_CONFIDENCE_WEIGHTS_V1 below, so nothing published before it changes.
 // The three trial_* inputs were promoted at the same seam (Ruling, Krish,
 // 2026-10-23): collect-trials collects them at 05:40 UTC and writes their
@@ -201,24 +211,16 @@ const BLS_SERIES = [
 ];
 
 
-interface SignalResult {
-  source: string;
-  signal_type: 'demand' | 'supply' | 'momentum' | 'context' | 'candidate';
-  category: string;
-  raw_value: number;
-  normalized_value: number;
-  metadata?: Record<string, unknown>;
-  success: boolean;
-  error?: string;
-}
-
 function providerMetadata(source: string): Record<string, string> {
   return source.startsWith('serpapi_') ? { provider: 'dataforseo' } : {};
 }
 
 interface ApifyTrendPoint { hasData?: boolean[]; value?: number[] }
 interface ApifyTrendItem { interestOverTime_timelineData?: ApifyTrendPoint[] }
-interface FwiResult { overall_score?: number; error?: string; kept?: boolean }
+function measuredCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Missing or invalid result count');
+  return value;
+}
 
 function safeNumber(value: unknown, fallback: number): number {
   const num = Number(value);
@@ -268,12 +270,10 @@ async function fetchWithRetry(
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
-      const response = await fetch(url, { ...options, signal: controller.signal });
-      clearTimeout(timeout);
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
       // Success, or a non-retryable client error (any 4xx except 429): return as-is.
       if (response.ok || (response.status < 500 && response.status !== 429)) return response;
+      await response.body?.cancel();
       lastError = new Error(`HTTP ${response.status}`);
       // 429 = rate limited. Honor Retry-After when present, else exponential backoff.
       if (response.status === 429 && attempt < maxRetries) {
@@ -285,7 +285,7 @@ async function fetchWithRetry(
       }
       // 5xx: fall through to the backoff below and retry.
     } catch (error) {
-      lastError = error;
+      lastError = new Error(providerError(error));
     }
     if (attempt < maxRetries) {
       const delay = Math.pow(2, attempt) * 1000;
@@ -382,7 +382,7 @@ const weightsFor = (date: string) => (date >= METHOD_V2_EFFECTIVE ? SOURCE_CONFI
 function calculateWeightedConfidence(successfulSources: string[], date: string): number {
   const w = weightsFor(date);
   const total = Object.values(w).reduce((a, b) => a + b, 0);
-  const achieved = successfulSources.reduce((sum, src) => sum + (w[src] || 0), 0);
+  const achieved = [...new Set(successfulSources)].reduce((sum, src) => sum + (w[src] || 0), 0);
   return Math.round((achieved / total) * 100) / 100;
 }
 
@@ -403,7 +403,7 @@ async function collectAdzunaSignals(date: string): Promise<SignalResult[]> {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      const count = safeNumber(data.count, 0);
+      const count = measuredCount(data.count);
       jobCounts[role.category] = count;
       const normalized = normalizeJobCount(count);
       results.push({
@@ -413,23 +413,25 @@ async function collectAdzunaSignals(date: string): Promise<SignalResult[]> {
       });
       console.log(`[Adzuna] ${role.phrase}: ${count} jobs -> score ${normalized}`);
     } catch (error) {
-      console.error(`[Adzuna] ${role.phrase} failed:`, error.message);
+      console.error(`[Adzuna] ${role.phrase} failed:`, providerError(error));
       results.push({
         source: 'adzuna', signal_type: 'demand', category: role.category,
-        raw_value: 0, normalized_value: 15, success: false, error: error.message
+        raw_value: 0, normalized_value: 15, success: false, error: providerError(error)
       });
     }
   }
 
+  const measuredRoles = FRACTIONAL_ROLES.filter(role => Object.hasOwn(jobCounts, role.category));
+  if (!measuredRoles.length) return results;
   const totalJobs = Object.values(jobCounts).reduce((a, b) => a + b, 0);
-  const weightedSum = FRACTIONAL_ROLES.reduce((sum, role) => {
+  const weightedSum = measuredRoles.reduce((sum, role) => {
     return sum + (normalizeJobCount(jobCounts[role.category] || 0) * role.weight);
   }, 0);
-  const totalWeights = FRACTIONAL_ROLES.reduce((sum, role) => sum + role.weight, 0);
+  const totalWeights = measuredRoles.reduce((sum, role) => sum + role.weight, 0);
   results.push({
     source: 'adzuna', signal_type: 'demand', category: 'aggregate',
     raw_value: totalJobs, normalized_value: Math.round(weightedSum / totalWeights),
-    metadata: { role_count: FRACTIONAL_ROLES.length, total_jobs: totalJobs }, success: true
+    metadata: { role_count: measuredRoles.length, total_jobs: totalJobs }, success: true
   });
   return results;
 }
@@ -443,34 +445,29 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
   const results: SignalResult[] = [];
   let totalJobs = 0;
 
+  // A refused submission has no tasks to fetch, but its account failure is
+  // evidence for the first-day watch. Never retrieve results from that row.
   const { data: preparation, error: preparationError } = await supabase
     .from('pipeline_runs')
-    .select('metadata')
+    .select('metadata,status,error')
     .eq('source', 'prepare-dataforseo-jobs')
-    .eq('status', 'success')
     .contains('metadata', { target_date: date })
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   if (preparationError) {
     return [{ source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
-      raw_value: 0, normalized_value: 15, success: false, error: `Jobs preparation lookup failed: ${preparationError.message}` }];
+      raw_value: 0, normalized_value: 15, success: false, error: 'Jobs preparation lookup failed' }];
   }
-  const preparedTasks = Array.isArray(preparation?.metadata?.tasks)
-    ? preparation.metadata.tasks as Array<{ id?: string; category?: string; phrase?: string }>
-    : [];
-  // What was asked for, from the ledger that asked. A ledger written before the
-  // request was recorded used depth 10, US, English (prepare-dataforseo-jobs).
-  const request = (preparation?.metadata?.request ?? {}) as { depth?: number; location_code?: number; language_code?: string; geography?: string };
-  const requestedDepth = Number(request.depth) || 10;
-  const requestShape = {
-    location_code: request.location_code ?? 2840, language_code: request.language_code ?? 'en',
-    geography: request.geography ?? 'US', request_recorded: preparation?.metadata?.request ? 'ledger' : 'inferred_default',
-  };
-  if (preparedTasks.length === 0) {
+  const preparedTasks = preparation?.status === 'success' ? preparedJobs(preparation.metadata, false) : null;
+  if (!preparedTasks) {
     return [{ source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
-      raw_value: 0, normalized_value: 15, success: false, error: `No prepared DataForSEO Jobs tasks for ${date}` }];
+      raw_value: 0, normalized_value: 15, success: false, error: preparation?.status === 'error' ? providerError(preparation.error) : 'No verified Jobs submission' }];
   }
+  const { depth: requestedDepth, ...shape } = JOBS_REQUEST;
+  const requestShape = {
+    ...shape, request_recorded: preparation?.metadata?.request ? 'ledger' : 'inferred_default',
+  };
 
   for (const role of FRACTIONAL_ROLES) {
     try {
@@ -480,7 +477,7 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
         `/serp/google/jobs/task_get/advanced/${encodeURIComponent(prepared.id)}`,
         { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
       );
-      const jobs = parseGoogleJobs(tasks[0]);
+      const jobs = jobResults(tasks, prepared, date, false);
       const count = jobs.length;
       totalJobs += count;
       const normalized = normalizeJobCount(count);
@@ -496,11 +493,11 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
       });
       console.log(`[DataForSEO Jobs] ${role.phrase}: ${count} jobs -> score ${normalized}`);
     } catch (error) {
-      console.error(`[DataForSEO Jobs] ${role.phrase} failed:`, error.message);
+      console.error(`[DataForSEO Jobs] ${role.phrase} failed:`, providerError(error));
       results.push({
         source: 'serpapi_jobs', signal_type: 'demand', category: role.category,
         raw_value: 0, normalized_value: 15, metadata: { provider: 'dataforseo' },
-        success: false, error: error.message
+        success: false, error: providerError(error)
       });
     }
   }
@@ -549,7 +546,7 @@ async function collectSecEdgarSignal(date: string): Promise<SignalResult> {
     const response = await fetchSec(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const count = safeNumber(data.hits?.total?.value, 0);
+    const count = measuredCount(data.hits?.total?.value);
     const normalizedScore = normalizeFormD(count);
     console.log(`[SEC EDGAR] ${count} tech Form D filings (90 days) -> score ${normalizedScore}`);
     return {
@@ -560,10 +557,10 @@ async function collectSecEdgarSignal(date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[SEC EDGAR] Failed:', error.message);
+    console.error('[SEC EDGAR] Failed:', providerError(error));
     return {
       source: 'sec_edgar', signal_type: 'demand', category: 'vc_pipeline',
-      raw_value: 0, normalized_value: 30, success: false, error: error.message
+      raw_value: 0, normalized_value: 30, success: false, error: providerError(error)
     };
   }
 }
@@ -615,9 +612,9 @@ async function collectDataForSeoTrendsSignal(date: string): Promise<SignalResult
       success: true
     };
   } catch (error) {
-    console.error('[DataForSEO Trends] Failed:', error.message);
+    console.error('[DataForSEO Trends] Failed:', liveError(error));
     return { source: 'serpapi_trends', signal_type: 'momentum', category: 'search_interest',
-      raw_value: 0, normalized_value: 25, metadata: { provider: 'dataforseo' }, success: false, error: error.message };
+      raw_value: 0, normalized_value: 25, metadata: { provider: 'dataforseo' }, success: false, error: liveError(error) };
   }
 }
 
@@ -660,9 +657,9 @@ async function collectGoogleTrendsSignal(date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[Google Trends] Failed:', error.message);
+    console.error('[Google Trends] Failed:', providerError(error));
     return { source: 'google_trends', signal_type: 'momentum', category: 'search_interest',
-      raw_value: 0, normalized_value: 25, success: false, error: error.message };
+      raw_value: 0, normalized_value: 25, success: false, error: providerError(error) };
   }
 }
 
@@ -675,9 +672,10 @@ async function collectNewsApiSignal(date: string): Promise<SignalResult> {
     const query = encodeURIComponent('"fractional CMO" OR "fractional CFO" OR "fractional CTO" OR "fractional executive"');
     const url = `https://newsapi.org/v2/everything?q=${query}&from=${startDate.toISOString().slice(0, 10)}&language=en&sortBy=relevancy&pageSize=5&apiKey=${NEWS_API_KEY}`;
     const response = await fetchWithRetry(url);
-    if (!response.ok) { const e = await response.json(); throw new Error(`HTTP ${response.status}: ${e.message || ''}`); }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const count = safeNumber(data.totalResults, 0);
+    if (data.status === 'error') throw new Error('NewsAPI rejected query');
+    const count = measuredCount(data.totalResults);
     const articles = (data.articles || []).slice(0, 5);
     const topArticles = articles.map((article: { title?: string; url?: string; source?: { name?: string } }) => ({
       title: article.title || '', url: article.url || '', source: article.source?.name || ''
@@ -690,9 +688,9 @@ async function collectNewsApiSignal(date: string): Promise<SignalResult> {
         top_articles: topArticles }, success: true
     };
   } catch (error) {
-    console.error('[NewsAPI] Failed:', error.message);
+    console.error('[NewsAPI] Failed:', providerError(error));
     return { source: 'newsapi', signal_type: 'momentum', category: 'media_coverage',
-      raw_value: 0, normalized_value: 20, success: false, error: error.message };
+      raw_value: 0, normalized_value: 20, success: false, error: providerError(error) };
   }
 }
 
@@ -704,8 +702,8 @@ async function collectMediastackSignal(date: string): Promise<SignalResult> {
   }
   console.log('[Mediastack] Collecting news coverage...');
   try {
-    const url = `http://api.mediastack.com/v1/news?access_key=${MEDIASTACK_API_KEY}&keywords=fractional+executive&languages=en&countries=us,gb&limit=25&sort=published_desc`;
-    const response = await fetchWithRetry(url, {}, 2, 10000);
+    const url = `https://api.mediastack.com/v1/news?access_key=${encodeURIComponent(MEDIASTACK_API_KEY)}&keywords=fractional+executive&languages=en&countries=us,gb&limit=25&sort=published_desc`;
+    const response = await fetchWithRetry(url, { redirect: 'error' }, 2, 10000);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     const articles = data.data || [];
@@ -720,9 +718,9 @@ async function collectMediastackSignal(date: string): Promise<SignalResult> {
       metadata: { top_articles: topArticles }, success: true
     };
   } catch (error) {
-    console.error('[Mediastack] Failed:', error.message);
+    console.error('[Mediastack] Failed:', providerError(error));
     return { source: 'mediastack', signal_type: 'momentum', category: 'media_coverage',
-      raw_value: 0, normalized_value: 20, success: false, error: error.message };
+      raw_value: 0, normalized_value: 20, success: false, error: providerError(error) };
   }
 }
 
@@ -753,9 +751,9 @@ async function collectGuardianSignal(date: string): Promise<SignalResult> {
       metadata: { window_days: 90, top_articles: topArticles }, success: true
     };
   } catch (error) {
-    console.error('[Guardian] Failed:', error.message);
+    console.error('[Guardian] Failed:', providerError(error));
     return { source: 'guardian', signal_type: 'momentum', category: 'prestige_media',
-      raw_value: 0, normalized_value: 5, success: false, error: error.message };
+      raw_value: 0, normalized_value: 5, success: false, error: providerError(error) };
   }
 }
 
@@ -789,9 +787,9 @@ async function collectNYTSignal(date: string): Promise<SignalResult> {
       metadata: { window_days: 90, top_articles: topArticles }, success: true
     };
   } catch (error) {
-    console.error('[NYT] Failed:', error.message);
+    console.error('[NYT] Failed:', providerError(error));
     return { source: 'nyt', signal_type: 'momentum', category: 'prestige_media',
-      raw_value: 0, normalized_value: 5, success: false, error: error.message };
+      raw_value: 0, normalized_value: 5, success: false, error: providerError(error) };
   }
 }
 
@@ -834,9 +832,9 @@ async function collectPodchaserSignal(_date: string): Promise<SignalResult> {
       metadata: { sample_titles: sampleTitles }, success: true
     };
   } catch (error) {
-    console.error('[Podchaser] Failed:', error.message);
+    console.error('[Podchaser] Failed:', providerError(error));
     return { source: 'podchaser', signal_type: 'momentum', category: 'audio_culture',
-      raw_value: 0, normalized_value: 5, success: false, error: error.message };
+      raw_value: 0, normalized_value: 5, success: false, error: providerError(error) };
   }
 }
 
@@ -871,9 +869,9 @@ async function collectRedditSignal(_date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[Reddit] Failed:', error.message);
+    console.error('[Reddit] Failed:', providerError(error));
     return { source: 'reddit', signal_type: 'momentum', category: 'community_discourse',
-      raw_value: 0, normalized_value: 10, success: false, error: error.message };
+      raw_value: 0, normalized_value: 10, success: false, error: providerError(error) };
   }
 }
 
@@ -897,9 +895,9 @@ async function collectHNSignal(_date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[HN] Failed:', error.message);
+    console.error('[HN] Failed:', providerError(error));
     return { source: 'hn', signal_type: 'momentum', category: 'community_discourse',
-      raw_value: 0, normalized_value: 10, success: false, error: error.message };
+      raw_value: 0, normalized_value: 10, success: false, error: providerError(error) };
   }
 }
 
@@ -922,9 +920,9 @@ async function collectBraveNewsSignal(date: string): Promise<SignalResult> {
       metadata: { window: 'past_month' }, success: true
     };
   } catch (error) {
-    console.error('[Brave News] Failed:', error.message);
+    console.error('[Brave News] Failed:', providerError(error));
     return { source: 'brave_news', signal_type: 'momentum', category: 'media_coverage',
-      raw_value: 0, normalized_value: 20, success: false, error: error.message };
+      raw_value: 0, normalized_value: 20, success: false, error: providerError(error) };
   }
 }
 
@@ -951,9 +949,9 @@ async function collectBraveWebMentionsSignal(date: string): Promise<SignalResult
       metadata: { terms: BRAVE_WEB_SEARCH_TERMS, term_counts: counts, window: 'past_month' }, success: true
     };
   } catch (error) {
-    console.error('[Brave Web] Failed:', error.message);
+    console.error('[Brave Web] Failed:', providerError(error));
     return { source: 'brave_web', signal_type: 'momentum', category: 'web_discourse',
-      raw_value: 0, normalized_value: 15, success: false, error: error.message };
+      raw_value: 0, normalized_value: 15, success: false, error: providerError(error) };
   }
 }
 
@@ -986,7 +984,7 @@ async function collectPDLSupplySignals(date: string): Promise<SignalResult[]> {
         metadata: { query_title: role.title, geo: 'us' }, success: true });
     } catch (error) {
       results.push({ source: 'people_data_labs', signal_type: 'supply', category: role.category,
-        raw_value: 0, normalized_value: 10, success: false, error: error.message });
+        raw_value: 0, normalized_value: 10, success: false, error: providerError(error) });
     }
   }
   if (results.some(r => r.success)) {
@@ -998,7 +996,7 @@ async function collectPDLSupplySignals(date: string): Promise<SignalResult[]> {
   return results;
 }
 
-async function collectDataForSeoLinkedInSupply(_date: string): Promise<SignalResult[]> {
+async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveReceipts): Promise<SignalResult[]> {
   if (!DATAFORSEO_LOGIN || !DATAFORSEO_PASSWORD) {
     return [{ source: 'serpapi_linkedin', signal_type: 'supply', category: 'aggregate',
       raw_value: 0, normalized_value: 10, success: false, error: 'DataForSEO credentials are not configured' }];
@@ -1012,64 +1010,69 @@ async function collectDataForSeoLinkedInSupply(_date: string): Promise<SignalRes
   // reads ~40,000 one day and ~50 the next, and supply is a plain mean of every
   // supply row, so one ~50 reading is published as a collapse in talent supply.
   // Judge each role against its own recent level; an outlier counts as missing.
-  const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
-  const { data: priorRows } = await supabase
-    .from('signals').select('category, raw_value')
-    .eq('source', 'serpapi_linkedin').neq('category', 'aggregate').gte('date', since);
+  const since = addDays(_date, -14);
+  const priorRows = await signalWindow(supabase, {
+    from: since, through: addDays(_date, -1), sources: ['serpapi_linkedin'], rolesOnly: true,
+  }).catch(() => null);
+  if (!priorRows || priorRows.some(r => !flaggedObservation(r) && !Number.isFinite(r.raw_value))) {
+    return [{ ...failedSignal('serpapi_linkedin', 'supply', 'aggregate'), error: 'Cannot verify prior supply estimates' }];
+  }
   const priorByRole: Record<string, number[]> = {};
-  for (const r of (priorRows || [])) (priorByRole[r.category] ||= []).push(Number(r.raw_value));
+  for (const r of priorRows) if (!flaggedObservation(r)) (priorByRole[r.category] ||= []).push(Number(r.raw_value));
 
   // The four live queries run side by side, not one after another: in series
   // they can run past the 55 s collector budget (missed on many days since 2026-11-23), and a
   // timed-out collector writes no row and no error (issues #85, #89, #94, #98). Each paid POST
   // is still attempted once; results keep the role order.
-  const perRole = await Promise.all(roles.map(async (role): Promise<SignalResult> => {
-    try {
-      const tasks = await dataForSeoPost<Record<string, unknown>>(
-        '/serp/google/organic/live/advanced',
-        [{ keyword: `site:linkedin.com/in "${role}"`, location_code: 2840, language_code: 'en', depth: 10 }],
-        { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
-      );
-      const count = parseOrganicCount(tasks[0]);
-      const category = role.split(' ')[1]?.toLowerCase() || 'other';
-      // Committed 2026-10-13 but never deployed (production ran v65 of
-      // 2026-09-24 until 2026-10-23). Switched on with method v2 at the seam,
-      // so the v1 days still to be published are computed as before.
-      if (_date >= METHOD_V2_EFFECTIVE && isRatioOutlier(count, priorByRole[category] || [])) {
-        console.warn(`[DataForSEO LinkedIn] "${role}": ${count} is >10x off its 14-day level; treated as missing`);
+  const perRole = await Promise.all(roles.map(role =>
+    liveObservation(supabase, _date, 'serpapi_linkedin', role.split(' ')[1].toLowerCase(), receipts, async () => {
+      try {
+        const tasks = await dataForSeoPost<Record<string, unknown>>(
+          '/serp/google/organic/live/advanced',
+          [{ keyword: `site:linkedin.com/in "${role}"`, location_code: 2840, language_code: 'en', depth: 10 }],
+          { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
+        );
+        const count = parseOrganicCount(tasks[0]);
+        if (count === 0) throw new Error('Empty LinkedIn estimate');
+        const category = role.split(' ')[1]?.toLowerCase() || 'other';
+        // Committed 2026-10-13 but never deployed (production ran v65 of
+        // 2026-09-24 until 2026-10-23). Switched on with method v2 at the seam,
+        // so the v1 days still to be published are computed as before.
+        if (_date >= METHOD_V2_EFFECTIVE && isRatioOutlier(count, priorByRole[category] || [])) {
+          console.warn(`[DataForSEO LinkedIn] "${role}": ${count} is >10x off its 14-day level; treated as missing`);
+          return {
+            source: 'serpapi_linkedin', signal_type: 'supply', category,
+            raw_value: 0, normalized_value: 10, metadata: { provider: 'dataforseo' },
+            success: false, error: `Result count ${count} is more than 10x from its 14-day median; provider estimate unstable`,
+          };
+        }
+        console.log(`[DataForSEO LinkedIn] "${role}": ~${count} profiles`);
         return {
-          source: 'serpapi_linkedin', signal_type: 'supply', category,
+          source: 'serpapi_linkedin', signal_type: 'supply',
+          category: role.split(' ')[1]?.toLowerCase() || 'other',
+          raw_value: count, normalized_value: normalizeSupplyCount(count),
+          // The value is Google's estimated total (se_results_count), not a count of
+          // what was returned: depth 10 caps the items on the page, never the estimate.
+          metadata: {
+            provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in',
+            measure: 'provider_estimated_total', location_code: 2840, language_code: 'en', geography: 'US',
+            requested_depth: 10, items_returned: parseOrganicItemsCount(tasks[0]), truncated: false,
+          }, success: true
+        };
+      } catch (error) {
+        console.error(`[DataForSEO LinkedIn] ${role} failed:`, liveError(error));
+        return {
+          source: 'serpapi_linkedin', signal_type: 'supply',
+          category: role.split(' ')[1]?.toLowerCase() || 'other',
           raw_value: 0, normalized_value: 10, metadata: { provider: 'dataforseo' },
-          success: false, error: `Result count ${count} is more than 10x from its 14-day median; provider estimate unstable`,
+          success: false, error: liveError(error),
         };
       }
-      console.log(`[DataForSEO LinkedIn] "${role}": ~${count} profiles`);
-      return {
-        source: 'serpapi_linkedin', signal_type: 'supply',
-        category: role.split(' ')[1]?.toLowerCase() || 'other',
-        raw_value: count, normalized_value: normalizeSupplyCount(count),
-        // The value is Google's estimated total (se_results_count), not a count of
-        // what was returned: depth 10 caps the items on the page, never the estimate.
-        metadata: {
-          provider: 'dataforseo', reported_cost: Number(tasks[0].cost) || 0, query: role, search_operator: 'site:linkedin.com/in',
-          measure: 'provider_estimated_total', location_code: 2840, language_code: 'en', geography: 'US',
-          requested_depth: 10, items_returned: parseOrganicItemsCount(tasks[0]), truncated: false,
-        }, success: true
-      };
-    } catch (error) {
-      console.error(`[DataForSEO LinkedIn] ${role} failed:`, error.message);
-      return {
-        source: 'serpapi_linkedin', signal_type: 'supply',
-        category: role.split(' ')[1]?.toLowerCase() || 'other',
-        raw_value: 0, normalized_value: 10, metadata: { provider: 'dataforseo' },
-        success: false, error: error.message,
-      };
-    }
-  }));
+    })));
   results.push(...perRole);
   for (const r of perRole) if (r.success) totalResults += r.raw_value;
 
-  const successful = results.filter((result) => result.success);
+  const successful = results.filter((result) => result.success && result.raw_value > 0);
   if (successful.length > 0) {
     const scores = successful.map(r => r.normalized_value);
     results.push({ source: 'serpapi_linkedin', signal_type: 'supply', category: 'aggregate',
@@ -1116,10 +1119,10 @@ async function collectBraveTalentSupply(_date: string): Promise<SignalResult[]> 
       });
       console.log(`[Brave Talent] "${role.phrase}": ~${count} profiles`);
     } catch (error) {
-      console.error(`[Brave Talent] ${role.phrase} failed:`, error.message);
+      console.error(`[Brave Talent] ${role.phrase} failed:`, providerError(error));
       results.push({
         source: 'brave_talent', signal_type: 'supply', category: role.category,
-        raw_value: 0, normalized_value: 10, success: false, error: error.message
+        raw_value: 0, normalized_value: 10, success: false, error: providerError(error)
       });
     }
   }
@@ -1243,11 +1246,11 @@ async function collectGoFractionalSupply(_date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[GoFractional] Failed:', error.message);
+    console.error('[GoFractional] Failed:', providerError(error));
     return { source: 'gofractional', signal_type: 'supply', category: 'marketplace',
       raw_value: 0, normalized_value: 10,
       metadata: { provider: 'apify', actor: 'apify/web-scraper', max_total_charge_usd: 0.02, paid_post_retried: false },
-      success: false, error: error.message };
+      success: false, error: providerError(error) };
   }
 }
 
@@ -1292,8 +1295,7 @@ async function collectSecExecTransitions(_date: string): Promise<SignalResult> {
       const res = await fetchSec(url);
       if (!res.ok) throw new Error(`SEC full-text search HTTP ${res.status}`);
       const body = await res.json();
-      const total = Number(body?.hits?.total?.value);
-      if (!Number.isFinite(total)) throw new Error('SEC full-text search returned no hit total');
+      const total = measuredCount(body?.hits?.total?.value);
       counts[term] = total;
       await new Promise((r) => setTimeout(r, 1200));
     }
@@ -1313,15 +1315,15 @@ async function collectSecExecTransitions(_date: string): Promise<SignalResult> {
       success: true,
     };
   } catch (error) {
-    console.error('[SEC Exec Transitions] Failed:', error.message);
+    console.error('[SEC Exec Transitions] Failed:', providerError(error));
     return { source: 'sec_exec_transitions', signal_type: 'context', category: 'exec_transitions',
       raw_value: 0, normalized_value: 0, metadata: { provider: 'sec_edgar_fts', probationary: true },
-      success: false, error: error.message };
+      success: false, error: providerError(error) };
   }
 }
 
 async function collectFredContext(_date: string): Promise<SignalResult[]> {
-  if (!FRED_API_KEY) { console.log('[FRED] No key, skipping'); return []; }
+  if (!FRED_API_KEY) return [{ ...failedSignal('fred', 'context', 'icsa'), error: 'FRED unavailable' }];
   console.log('[FRED] Collecting Initial Jobless Claims context...');
   const results: SignalResult[] = [];
   const series = [{ id: 'ICSA', name: 'Initial Jobless Claims' }];
@@ -1333,7 +1335,7 @@ async function collectFredContext(_date: string): Promise<SignalResult[]> {
       const data = await response.json();
       const obs = data.observations?.[0];
       const rawValue = Number(obs?.value);
-      if (!obs?.date || !Number.isFinite(rawValue) || rawValue < 0) throw new Error(`No valid observation for ${s.id}`);
+      if (!calendarDay(obs?.date) || obs.date > _date || typeof obs.value !== 'string' || !obs.value.trim() || !Number.isFinite(rawValue) || rawValue < 0) throw new Error(`No valid observation for ${s.id}`);
       const value = rawValue;
       results.push({
         source: 'fred', signal_type: 'context', category: s.id.toLowerCase(),
@@ -1343,7 +1345,8 @@ async function collectFredContext(_date: string): Promise<SignalResult[]> {
       });
       console.log(`[FRED] ${s.name}: ${value} (${obs?.date})`);
     } catch (error) {
-      console.error(`[FRED] ${s.name} failed:`, error.message);
+      console.error(`[FRED] ${s.name} failed:`, providerError(error));
+      results.push({ ...failedSignal('fred', 'context', s.id.toLowerCase()), error: providerError(error) });
     }
   }
   return results;
@@ -1362,23 +1365,21 @@ async function collectCensusACS(_date: string): Promise<SignalResult> {
   const YEAR = '2023';
   try {
     // acs5 (5-year) is more reliable than acs1 for an unattended collector.
-    // redirect:'manual' so a bad/missing key surfaces as a 3xx error instead of being
-    // followed to an HTML 200 page that then breaks JSON parsing.
-    const url = `https://api.census.gov/data/${YEAR}/acs/acs5?get=B19053_001E,B19053_002E&for=us:1&key=${CENSUS_API_KEY}`;
-    // A bad/missing key 302s to an HTML missing_key page that itself returns 200; let the
-    // redirect follow, then the content-type / leading-'<' guard below catches it with a
-    // clear error instead of letting response.json() choke on '<'.
-    const response = await fetchWithRetry(url, {}, 2, 10000);
+    const url = `https://api.census.gov/data/${YEAR}/acs/acs5?get=B19053_001E,B19053_002E&for=us:1&key=${encodeURIComponent(CENSUS_API_KEY)}`;
+    // A missing key can redirect to an HTML page. Do not forward the query.
+    const response = await fetchWithRetry(url, { redirect: 'manual' }, 2, 10000);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const ct = response.headers.get('content-type') || '';
     const body = await response.text();
     if (!ct.includes('json') || body.trimStart().startsWith('<')) {
-      throw new Error(`Non-JSON response from Census (likely bad/missing key; content-type="${ct}", starts "${body.slice(0, 30).replace(/\s+/g, ' ')}")`);
+      throw new Error('Non-JSON response from Census');
     }
     const data = JSON.parse(body);
     const row = data[1];
-    const totalHouseholds = safeNumber(row?.[0], 0);
-    const selfEmployedHouseholds = safeNumber(row?.[1], 0);
+    if (!Array.isArray(row) || !/^\d+$/.test(row[0]) || !/^\d+$/.test(row[1])) throw new Error('Missing household counts');
+    const totalHouseholds = measuredCount(Number(row[0]));
+    const selfEmployedHouseholds = measuredCount(Number(row[1]));
+    if (!totalHouseholds || selfEmployedHouseholds > totalHouseholds) throw new Error('Invalid household counts');
     const pct = totalHouseholds > 0 ? Math.round((selfEmployedHouseholds / totalHouseholds) * 10000) / 100 : 0;
     console.log(`[Census ACS] ${selfEmployedHouseholds.toLocaleString()} / ${totalHouseholds.toLocaleString()} = ${pct}% self-employment`);
     return {
@@ -1389,9 +1390,9 @@ async function collectCensusACS(_date: string): Promise<SignalResult> {
       success: true
     };
   } catch (error) {
-    console.error('[Census ACS] Failed:', error.message);
+    console.error('[Census ACS] Failed:', providerError(error));
     return { source: 'census_acs', signal_type: 'context', category: 'self_employment',
-      raw_value: 0, normalized_value: 50, success: false, error: error.message };
+      raw_value: 0, normalized_value: 50, success: false, error: providerError(error) };
   }
 }
 
@@ -1416,7 +1417,7 @@ async function collectBLSSignals(_date: string): Promise<SignalResult[]> {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (data.status !== 'REQUEST_SUCCEEDED') {
-      throw new Error(`BLS status=${data.status}: ${(data.message || []).join('; ')}`);
+      throw new Error(blsRejection(data.message));
     }
     for (const seriesDef of BLS_SERIES) {
       const series = (data.Results?.series || []).find((item: { seriesID?: string }) => item.seriesID === seriesDef.id);
@@ -1429,7 +1430,10 @@ async function collectBLSSignals(_date: string): Promise<SignalResult[]> {
         });
         continue;
       }
-      const value = safeNumber(latest.value, 0);
+      if (typeof latest.value !== 'string' || !latest.value.trim() || !Number.isFinite(Number(latest.value)) || Number(latest.value) < 0) {
+        throw new Error('Invalid BLS series value');
+      }
+      const value = Number(latest.value);
       const ratio = value / seriesDef.baseline;
       const normalized = Math.max(5, Math.min(100, Math.round(50 * ratio)));
       results.push({
@@ -1444,10 +1448,10 @@ async function collectBLSSignals(_date: string): Promise<SignalResult[]> {
       console.log(`[BLS] ${seriesDef.name}: ${value} (${latest.periodName} ${latest.year})`);
     }
   } catch (error) {
-    console.error('[BLS] Failed:', error.message);
+    console.error('[BLS] Failed:', providerError(error));
     results.push({
       source: 'bls', signal_type: 'context', category: 'aggregate',
-      raw_value: 0, normalized_value: 50, success: false, error: error.message,
+      raw_value: 0, normalized_value: 50, success: false, error: providerError(error),
     });
   }
   return results;
@@ -1457,29 +1461,23 @@ async function collectBLSSignals(_date: string): Promise<SignalResult[]> {
 // latest monthly release known on `date`, scored against its own trailing 36
 // months (50 + 10z). Stored as 'context' before the seam so the v1 composite,
 // which averages every supply row, is untouched; 'supply' from the seam.
-async function collectOfficialSupply(date: string): Promise<SignalResult[]> {
-  const signalType = date >= METHOD_V2_EFFECTIVE ? 'supply' : 'context';
+async function collectOfficialSupply(date: string, source: keyof typeof RELEASE_DAY): Promise<SignalResult> {
+  const census = source === 'census_bfs_pbs';
+  const signal_type = date >= METHOD_V2_EFFECTIVE ? 'supply' as const : 'context' as const;
+  const category = census ? 'naics54_applications' : 'incorporated_self_employed_yoy';
+  const series = census ? 'Census BFS business applications, NAICS 54, seasonally adjusted'
+    : 'BLS CPS incorporated self-employed (LNU02048984), year-over-year %';
   try {
-    const off = await fetchOfficialSupply();
-    const out: SignalResult[] = [];
-    const c = officialScore(off.census_bfs_pbs, date, RELEASE_DAY.census_bfs_pbs);
-    out.push(c
-      ? { source: 'census_bfs_pbs', signal_type: signalType, category: 'naics54_applications', raw_value: c.value, normalized_value: c.score, success: true,
-          metadata: { series: 'Census BFS business applications, NAICS 54, seasonally adjusted', period: c.period, z_vs_trailing_36: c.z, via: off.via.census_bfs_pbs } }
-      : { source: 'census_bfs_pbs', signal_type: signalType, category: 'naics54_applications', raw_value: 0, normalized_value: 50, success: false, error: 'fewer than 13 released months or zero variance' });
-    const b = officialScore(yoy(off.bls_incorporated), date, RELEASE_DAY.bls_incorporated);
-    out.push(b
-      ? { source: 'bls_incorporated', signal_type: signalType, category: 'incorporated_self_employed_yoy', raw_value: Math.round(b.value * 100) / 100, normalized_value: b.score, success: true,
-          metadata: { series: 'BLS CPS incorporated self-employed (LNU02048984), year-over-year %', period: b.period, z_vs_trailing_36: b.z, via: off.via.bls_incorporated } }
-      : { source: 'bls_incorporated', signal_type: signalType, category: 'incorporated_self_employed_yoy', raw_value: 0, normalized_value: 50, success: false, error: 'fewer than 13 released months or zero variance' });
-    for (const r of out) console.log(`[Official supply] ${r.source}: ${r.success ? `${r.raw_value} -> ${r.normalized_value}` : r.error}`);
-    return out;
+    const { points, via } = await fetchOfficialSeries(source);
+    const current = monthlyRecord(source, points, date);
+    if (!current) throw new Error('Insufficient, stale or constant monthly series');
+    return {
+      source, signal_type, category, success: true, normalized_value: current.score,
+      raw_value: current.raw,
+      metadata: { series, period: current.period, z_vs_trailing_36: current.record.z, via, official_record: current.record },
+    };
   } catch (error) {
-    console.error('[Official supply] Failed:', error.message);
-    return ['census_bfs_pbs', 'bls_incorporated'].map((source) => ({
-      source, signal_type: signalType, category: source === 'census_bfs_pbs' ? 'naics54_applications' : 'incorporated_self_employed_yoy',
-      raw_value: 0, normalized_value: 50, success: false, error: error.message,
-    }));
+    return { source, signal_type, category, raw_value: 0, normalized_value: 50, success: false, error: providerError(error) };
   }
 }
 
@@ -1505,7 +1503,7 @@ async function collectWikipediaPageviews(date: string): Promise<SignalResult> {
         perPage[page] = totalViews;
       } catch (err) {
         perPage[page] = 0;
-        console.warn(`[Wikipedia Pageviews] ${page} failed: ${err.message}`);
+        console.warn(`[Wikipedia Pageviews] ${page} failed: ${providerError(err)}`);
       }
     });
     await Promise.all(fetches);
@@ -1526,10 +1524,10 @@ async function collectWikipediaPageviews(date: string): Promise<SignalResult> {
       success: true,
     };
   } catch (error) {
-    console.error('[Wikipedia Pageviews] Failed:', error.message);
+    console.error('[Wikipedia Pageviews] Failed:', providerError(error));
     return {
       source: 'wikipedia_pageviews', signal_type: 'momentum', category: 'wiki_interest',
-      raw_value: 0, normalized_value: 20, success: false, error: error.message,
+      raw_value: 0, normalized_value: 20, success: false, error: providerError(error),
     };
   }
 }
@@ -1555,25 +1553,25 @@ async function collectOpenAlex(_date: string): Promise<SignalResult> {
         const url = openAlexUrl(phrase, sinceStr);
         const res = await fetchWithRetry(url, { headers }, 2, 10000);
         if (!res.ok) {
-          const body = await res.json().catch(() => null) as { error?: string; message?: string } | null;
-          throw new Error(`HTTP ${res.status}${body?.error ? `: ${body.error}` : ''}`);
+          await res.body?.cancel();
+          throw new Error(`HTTP ${res.status}`);
         }
         const data = await res.json();
-        const count = safeNumber(data.meta?.count, 0);
+        const count = measuredCount(data.meta?.count);
         perPhrase[phrase] = count;
         totalWorks += count;
       } catch (err) {
-        perPhrase[phrase] = 0;
+        // A refused phrase is not a measured zero.
         // fetchWithRetry throws a bare "HTTP 429" once its retries are spent.
-        const why = (err as Error).message + (/429/.test((err as Error).message) && !OPENALEX_KEY ? ' (no OPENALEX_API_KEY set; the keyless budget is shared per IP)' : '');
+        const why = providerError(err) + (providerError(err) === 'HTTP 429' && !OPENALEX_KEY ? ' (no OPENALEX_API_KEY set; the keyless budget is shared per IP)' : '');
         firstError ||= why;
         console.warn(`[OpenAlex] ${phrase} failed: ${why}`);
       }
     });
     await Promise.all(fetches);
 
-    if (totalWorks === 0 && Object.values(perPhrase).every(v => v === 0)) {
-      throw new Error(firstError ? `Every phrase failed; first error: ${firstError}` : 'Zero works across all phrases (the filter matched nothing)');
+    if (firstError || Object.keys(perPhrase).length !== OPENALEX_PHRASES.length) {
+      throw new Error(`Incomplete OpenAlex results: ${Object.keys(perPhrase).length} of ${OPENALEX_PHRASES.length} phrases. ${firstError}`);
     }
     const normalized = Math.min(100, Math.max(10, Math.round(Math.log10(totalWorks + 1) / Math.log10(500) * 100)));
     return {
@@ -1587,10 +1585,10 @@ async function collectOpenAlex(_date: string): Promise<SignalResult> {
       success: true,
     };
   } catch (error) {
-    console.error('[OpenAlex] Failed:', error.message);
+    console.error('[OpenAlex] Failed:', providerError(error));
     return {
       source: 'openalex', signal_type: 'context', category: 'research_interest',
-      raw_value: 0, normalized_value: 25, success: false, error: error.message,
+      raw_value: 0, normalized_value: 25, success: false, error: providerError(error),
     };
   }
 }
@@ -1605,120 +1603,28 @@ serve(async (req) => {
   if (refused) return refused;
 
   const urlParams = new URL(req.url).searchParams;
-  const today = urlParams.get('date') || new Date().toISOString().slice(0, 10);
+  const today = liveCollectionDay(urlParams);
   const callerAuth = req.headers.get('Authorization') || '';
   const force = urlParams.get('force') === 'true';
-  // Who asked. Three schedulers can reach this function (Vercel daily, Vercel
-  // weekly, the pg_cron backstops) and until now none of them left a fingerprint,
-  // so a duplicate run could be counted but not attributed. Caller is taken from
-  // an explicit ?caller= or the User-Agent, never from anything privileged.
-  const caller = urlParams.get('caller') || req.headers.get('user-agent') || 'unknown';
-
-  // Collect once per calendar day. Every collector call here costs money at a
-  // provider (DataForSEO, Apify, Adzuna, Brave), and the signals upsert is keyed
-  // on (date, source, signal_type, category) — so a second run of the same day
-  // buys nothing and pays twice. It also re-runs the FWI calculation hours after
-  // the static site was rebuilt, which is how the published page ends up showing
-  // a different number from the API.
-  //
-  // This is a guard, not a lock: the pg_cron backstop still runs. It takes over
-  // when the primary run failed or never happened, and when the primary
-  // delivered but some scored inputs did not, it collects those inputs once
-  // more and leaves the rest alone (_shared/backstop.ts). It never changes a
-  // reading already published that day; it calculates one only when the day has
-  // none. ?force=true is the deliberate override for a manual re-collection.
-  const writeScore = async (earlierRunFinished: boolean): Promise<FwiResult> => {
-    const { data: stored, error: storedError } = await supabase.from('fwi_scores').select('overall_score').eq('date', today).limit(1);
-    const scored = storedError ? null : (stored || []).length > 0;
-    if (!mayWriteScore({ force, scored, earlierRunFinished })) {
-      console.log(scored
-        ? `[Pipeline] ${today} already has a published reading; it is kept, and inputs collected now count only towards later days.`
-        : `[Pipeline] The stored reading for ${today} could not be read (${storedError?.message}); nothing is recalculated.`);
-      return scored ? { kept: true, overall_score: Number(stored![0].overall_score) } : { error: 'stored reading unreadable, not recalculated' };
-    }
-    console.log('[Pipeline] Triggering FWI calculation...');
-    let result: FwiResult = { error: 'FWI calculation not attempted' };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-        const fwiResponse = await fetch(`${SUPABASE_URL}/functions/v1/calculate-fwi?date=${today}`, {
-          headers: { 'Authorization': callerAuth || `Bearer ${SUPABASE_SERVICE_KEY}` }
-        });
-        if (fwiResponse.ok) {
-          result = await fwiResponse.json() as FwiResult;
-          console.log(`[Pipeline] FWI calculation succeeded: ${result.overall_score}`);
-          break;
-        }
-        result = { error: `calculate-fwi answered ${fwiResponse.status}` };
-      } catch (fwiErr) {
-        result = { error: (fwiErr as Error).message };
-      }
-    }
-    return result;
-  };
-  let lateScore: FwiResult | null = null;
-  let repair: string[] | null = null;
-  let storedToday: string[] = [];
-  if (!force) {
-    // Two windows, because the duplicates arrive in two shapes. The schedulers
-    // that clash at 06:00 start within ~20s of each other, so the first run is
-    // still `running` when the second arrives and a success-only check would
-    // miss it; a later caller finds a completed run instead. An in-flight run is
-    // only honoured for IN_FLIGHT_MS so a crashed row cannot block the day.
-    const IN_FLIGHT_MS = 10 * 60 * 1000;
-    const { data: priorRuns } = await supabase
-      .from('pipeline_runs')
-      .select('id, started_at, status, records_inserted')
-      .eq('source', 'ingest-signals')
-      .in('status', ['success', 'running'])
-      .gte('started_at', `${today}T00:00:00Z`)
-      .lte('started_at', `${today}T23:59:59Z`)
-      .order('started_at', { ascending: false })
-      .limit(20);
-    // Read the body, not the status code: a completed run that wrote nothing is
-    // not a reason to skip. Only a run that actually persisted rows counts, or
-    // one that is still in flight and may yet persist some.
-    const prior = (priorRuns || []).find((r) => {
-      if (r.status === 'success') return (r.records_inserted ?? 0) > 0;
-      return Date.now() - new Date(r.started_at).getTime() < IN_FLIGHT_MS;
-    });
-    if (prior?.status === 'success' && caller === BACKSTOP_CALLER && today >= METHOD_V2_EFFECTIVE) {
-      const { data: rows, error } = await supabase.from('signals').select('source, metadata').eq('date', today);
-      const missing = error ? [] : missingInputs((rows || []) as StoredRow[]);
-      if (missing.length) {
-        repair = missing;
-        storedToday = (rows || []).map((r) => r.source).filter((src) => src !== 'guard_held');
-        console.log(`[Pipeline] ${today} was collected without ${missing.join(', ')}; the backstop collects only those.`);
-      } else {
-        // Everything arrived, but the calculation may have failed at 06:00.
-        lateScore = await writeScore(true);
-      }
-    }
-    if (prior && !repair) {
-      console.log(`[Pipeline] ${today} already ${prior.status === 'running' ? 'in flight since' : 'collected by'} ${prior.started_at} — skipping. Use ?force=true to re-collect.`);
-      await supabase.from('pipeline_runs').insert({
-        source: 'ingest-signals', started_at: new Date().toISOString(),
-        completed_at: new Date().toISOString(), status: 'skipped', records_inserted: 0,
-        metadata: { target_date: today, caller, reason: prior.status === 'running' ? 'collection_in_flight' : 'already_collected_today', superseded_by: prior.id, ...(lateScore ? { fwi_result: lateScore } : {}) },
-      });
-      return new Response(JSON.stringify({
-        ok: true, skipped: true,
-        reason: prior.status === 'running' ? 'collection_in_flight' : 'already_collected_today',
-        date: today, prior_run_at: prior.started_at, caller, ...(lateScore ? { fwi_result: lateScore } : {}),
-      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
+  if (!today) {
+    return Response.json({ error: 'Live collection requires today in UTC' }, { status: 400, headers: corsHeaders });
   }
+  const caller = (urlParams.get('caller') || req.headers.get('user-agent') || 'unknown').slice(0, 128);
+  const claim = await claimCollection(supabase, today, caller, force, req.headers.get('X-Pulse-Cycle') ?? undefined);
+  if ('code' in claim) return Response.json(claim.body, { status: claim.code, headers: corsHeaders });
+  const { repair, rescoreRaw } = claim;
+  let records = 0, stage = 'collection';
+  let confidence: number | null = null;
+  const live: LiveReceipts = {};
+  const details: Record<string, unknown> = { live };
+  const healthErrors: string[] = [];
+  const pending: HealthReceipt[] = [];
+  const backstop = caller === BACKSTOP_CALLER && !force;
+  // When the primary never ran, this is a full collection in the final
+  // slot. Still account for every scored input attempted by this collector.
+  const scheduled = repair ?? (backstop ? missingInputs([]).filter(source => !claim.existing.includes(source)) : []);
+  const attempted = [...new Set([...scheduled, ...claim.free, ...(rescoreRaw !== null ? ['trial_trends'] : [])])];
 
-  console.log(`[Pipeline] Starting signal collection for ${today} (caller: ${caller}${force ? ', forced' : ''})`);
-
-  const { data: runData } = await supabase
-    .from('pipeline_runs')
-    .insert({ source: 'ingest-signals', started_at: new Date().toISOString(), status: 'running',
-      metadata: { target_date: today, caller, forced: force, ...(repair ? { repair } : {}) } })
-    .select().single();
-
-  // Per-run reset of the throttle counters so a prior warm invocation's leftover
-  // slot reservation cannot stall this run's first call to each host.
   for (const k in hostNextSlot) delete hostNextSlot[k];
 
   try {
@@ -1739,7 +1645,7 @@ serve(async (req) => {
     // hn and wikipedia_pageviews stop too: replaced at the seam by the
     // corrected trial_hn_wide and trial_wikipedia, which collect-trials owns.
     const leftAtSeam: readonly string[] = [...RETIRED_AT_V2, ...REPLACED_AT_V2];
-    const wanted = (src: string) => !repair || repair.includes(src);
+    const wanted = (src: string) => (!repair || repair.includes(src)) && !claim.existing.includes(src) && !shouldSkip(src);
     const whenWanted = <T>(src: string, run: () => Promise<T>, none: T): Promise<T> =>
       wanted(src) ? run() : Promise.resolve(none);
     const unlessRetired = <T>(src: string, run: () => Promise<T>, none: T): Promise<T> =>
@@ -1766,17 +1672,20 @@ serve(async (req) => {
       blsResults,
       wikipediaPageviewsResult,
       openAlexResult,
-      officialSupplyResults
+      officialSupplyResults,
+      freeResults,
     ] = await Promise.all([
-      whenWanted('adzuna', () => t(collectAdzunaSignals(today), [] as SignalResult[], 'adzuna'), [] as SignalResult[]),
-      whenWanted('serpapi_jobs', () => t(collectDataForSeoJobsSignals(today), [] as SignalResult[], 'serpapi_jobs'), [] as SignalResult[]),
+      whenWanted('adzuna', () => t(collectAdzunaSignals(today), [failedSignal('adzuna', 'demand', 'aggregate')], 'adzuna'), [] as SignalResult[]),
+      whenWanted('serpapi_jobs', () => t(collectDataForSeoJobsSignals(today), [failedSignal('serpapi_jobs', 'demand', 'aggregate')], 'serpapi_jobs'), [] as SignalResult[]),
       whenWanted<SignalResult | null>('sec_edgar', () => t(collectSecEdgarSignal(today), failedSignal('sec_edgar', 'demand', 'vc_pipeline'), 'sec_edgar'), null),
       // Retired from the composite at the seam, but its raw value keeps being
       // collected into the trial lane: rescored against its own history it
       // moves (trial_trends in collect-trials). Same DataForSEO cost as before.
       retiredNow
-        ? whenWanted<SignalResult | null>('trial_trends', () => t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends')
-            .then((r) => ({ ...r, source: 'trial_trends_raw', signal_type: 'candidate' as const })), null)
+        ? whenWanted<SignalResult | null>('trial_trends', () => t(
+            liveObservation(supabase, today, 'trial_trends_raw', 'search_interest', live, async () => ({
+              ...await collectDataForSeoTrendsSignal(today), source: 'trial_trends_raw', signal_type: 'candidate',
+            })), failedSignal('trial_trends_raw', 'candidate', 'search_interest'), 'trial_trends'), null)
         : t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends'),
       whenWanted<SignalResult | null>('newsapi', () => t(collectNewsApiSignal(today), failedSignal('newsapi', 'momentum', 'media_coverage'), 'newsapi'), null),
       unlessRetired('mediastack', () => t(collectMediastackSignal(today), failedSignal('mediastack', 'momentum', 'media_coverage'), 'mediastack'), null),
@@ -1786,18 +1695,18 @@ serve(async (req) => {
       unlessRetired('hn', () => t(collectHNSignal(today), failedSignal('hn', 'momentum', 'community_discourse'), 'hn'), null),
       unlessRetired('brave_news', () => t(collectBraveNewsSignal(today), failedSignal('brave_news', 'momentum', 'media_coverage'), 'brave_news'), null),
       unlessRetired('brave_web', () => t(collectBraveWebMentionsSignal(today), failedSignal('brave_web', 'momentum', 'web_discourse'), 'brave_web'), null),
-      whenWanted('serpapi_linkedin', () => t(collectDataForSeoLinkedInSupply(today), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'), [] as SignalResult[]),
+      whenWanted('serpapi_linkedin', () => t(collectDataForSeoLinkedInSupply(today, live), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'), [] as SignalResult[]),
       unlessRetired('brave_talent', () => t(collectBraveTalentSupply(today), [] as SignalResult[], 'brave_talent'), [] as SignalResult[]),
       unlessRetired('gofractional', () => t(collectGoFractionalSupply(today), failedSignal('gofractional', 'supply', 'marketplace'), 'gofractional'), null),
       whenWanted<SignalResult | null>('sec_exec_transitions', () => t(collectSecExecTransitions(today), failedSignal('sec_exec_transitions', 'context', 'exec_transitions'), 'sec_exec_transitions'), null),
-      whenWanted('fred', () => t(collectFredContext(today), [] as SignalResult[], 'fred'), [] as SignalResult[]),
+      whenWanted('fred', () => t(collectFredContext(today), [failedSignal('fred', 'context', 'monthly')], 'fred'), [] as SignalResult[]),
       whenWanted<SignalResult | null>('census_acs', () => t(collectCensusACS(today), failedSignal('census_acs', 'context', 'self_employment'), 'census_acs'), null),
-      whenWanted('bls', () => t(collectBLSSignals(today), [] as SignalResult[], 'bls'), [] as SignalResult[]),
+      whenWanted('bls', () => t(collectBLSSignals(today), [failedSignal('bls', 'context', 'monthly')], 'bls'), [] as SignalResult[]),
       unlessRetired('wikipedia_pageviews', () => t(collectWikipediaPageviews(today), failedSignal('wikipedia_pageviews', 'momentum', 'wiki_interest'), 'wikipedia_pageviews'), null),
       whenWanted<SignalResult | null>('openalex', () => t(collectOpenAlex(today), failedSignal('openalex', 'context', 'research_interest'), 'openalex'), null),
-      wanted('census_bfs_pbs') || wanted('bls_incorporated')
-        ? t(collectOfficialSupply(today), [] as SignalResult[], 'official_supply')
-        : Promise.resolve([] as SignalResult[])
+      Promise.all((['census_bfs_pbs', 'bls_incorporated'] as const).filter(wanted)
+        .map(src => t(collectOfficialSupply(today, src), failedSignal(src, 'supply', 'monthly'), src))),
+      repairFree(supabase, today, claim.free),
     ]);
 
     const allSignals: SignalResult[] = [
@@ -1831,30 +1740,28 @@ serve(async (req) => {
     console.log(`[Pipeline] ${successfulSignals.length}/${allSignals.length} signals collected successfully`);
 
     // A full run needs two inputs to be worth a reading; a repair may have one to find.
-    if (successfulSignals.length < (repair ? 1 : 2)) {
-      // Still missing at 08:00 is no reason to leave a day without its reading.
-      if (repair) await writeScore(true);
-      throw new Error(`Insufficient signals: ${successfulSignals.length} sources succeeded`);
+    details.failed_sources = failedSignals.map(s => ({ source: s.source, error: s.error }));
+    stage = 'validation';
+    if (successfulSignals.some(s => flaggedObservation(s) || !Number.isFinite(s.raw_value) || !indexValue(s.normalized_value))) {
+      throw new Error('Collector returned an unmeasured or out-of-range observation');
     }
-
-    // Anomaly guard. Before the 2026-10-26 seam: the v1 guard, unchanged, so the
-    // v1 days still to be published are computed as they always were. From the
-    // seam: hold-then-confirm (Ruling, Krish, 2026-10-23; _shared/outlier.ts),
-    // judged against each source's own last eight stored readings, not the last
-    // 500 rows across all sources (about 11 days).
     let validatedSignals: SignalResult[];
     const heldRows: Array<Record<string, unknown>> = [];
-    if (today < METHOD_V2_EFFECTIVE) {
+    if (!successfulSignals.length) {
+      validatedSignals = [];
+    } else if (today < METHOD_V2_EFFECTIVE) {
       // Anomaly guard: reject signals >3 stddev from recent 8-week history
-      const { data: recentHistory } = await supabase
+      const { data: recentHistory, error: recentError } = await supabase
         .from('signals')
-        .select('source, category, normalized_value')
+        .select(`source, category, normalized_value, ${MEASUREMENT_FLAGS}`)
         .lt('date', today)
         .order('date', { ascending: false })
         .limit(500);
 
+      if (recentError || !Array.isArray(recentHistory)) throw new Error('Anomaly history unavailable');
       const historyMap: Record<string, number[]> = {};
-      for (const h of (recentHistory || [])) {
+      for (const h of recentHistory) {
+        if (flaggedObservation(h)) continue;
         const key = `${h.source}_${h.category}`;
         if (!historyMap[key]) historyMap[key] = [];
         if (historyMap[key].length < 8) historyMap[key].push(h.normalized_value);
@@ -1882,20 +1789,22 @@ serve(async (req) => {
       const since = new Date(Date.parse(today + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10);
       const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
       const history: Record<string, number[]> = {};
-      for (let o = 0; ; o += 1000) {
-        const { data } = await supabase.from('signals').select('date, source, category, signal_type, normalized_value')
-          .gte('date', since).lt('date', today).in('signal_type', ['demand', 'supply', 'momentum', 'context'])
-          .order('date', { ascending: false }).range(o, o + 999);
-        for (const h of data || []) {
-          const key = `${h.source}_${h.category}`;
-          if ((history[key] ||= []).length < 8) history[key].push(Number(h.normalized_value));
-        }
-        if (!data || data.length < 1000) break;
+      const recent = await signalWindow(supabase, {
+        from: since, through: yesterday, types: ['demand', 'supply', 'momentum', 'context'],
+      });
+      for (const h of recent) {
+        if (flaggedObservation(h)) continue;
+        if (!indexValue(h.normalized_value)) throw new Error('Invalid anomaly history');
+        const key = `${h.source}_${h.category}`;
+        if ((history[key] ||= []).length < 8) history[key].push(h.normalized_value);
       }
-      const { data: heldData } = await supabase.from('signals').select('category, normalized_value')
-        .eq('source', 'guard_held').eq('date', yesterday);
+      const heldData = await signalWindow(supabase, { from: yesterday, sources: ['guard_held'] });
       const heldYesterday: Record<string, number> = {};
-      for (const h of heldData || []) heldYesterday[String(h.category)] = Number(h.normalized_value);
+      for (const h of heldData) {
+        if (flaggedObservation(h)) continue;
+        if (!indexValue(h.normalized_value)) throw new Error('Invalid held reading');
+        heldYesterday[String(h.category)] = h.normalized_value;
+      }
 
       validatedSignals = successfulSignals.filter((signal) => {
         const key = `${signal.source}_${signal.category}`;
@@ -1931,6 +1840,9 @@ serve(async (req) => {
     // score used the vote rebuilt from the release record).
     const OFFICIAL_SUPPLY = ['census_bfs_pbs', 'bls_incorporated'];
     const cleanedSignals = validatedSignals.filter(signal => {
+      // Never score an aggregate containing observations the guard removed.
+      if (signal.category === 'aggregate' && ['adzuna', 'serpapi_jobs', 'serpapi_linkedin'].includes(signal.source) &&
+          successfulSignals.some(s => s.source === signal.source && s.category !== 'aggregate' && !validatedSignals.includes(s))) return false;
       if (signal.signal_type === 'supply' && !OFFICIAL_SUPPLY.includes(signal.source) && (signal.raw_value == null || signal.raw_value <= 0)) {
         console.log(`[Persist] dropping empty supply signal ${signal.source}/${signal.category} (raw_value=${signal.raw_value})`);
         return false;
@@ -1944,61 +1856,51 @@ serve(async (req) => {
       raw_value: signal.raw_value, metadata: signal.metadata || {}
     }));
 
-    const { error: upsertError } = await supabase
-      .from('signals')
-      .upsert([...signalRecords, ...heldRows], { onConflict: 'date,source,signal_type,category' });
-
-    if (upsertError) throw upsertError;
+    stage = 'storage';
+    // If another writer committed a matching row after the claim, let
+    // the unique key reject the batch. Do not change the original evidence.
+    const store = (rows: Record<string, unknown>[]) => force
+      ? supabase.from('signals').upsert(rows, { onConflict: 'date,source,signal_type,category' })
+      : supabase.from('signals').insert(rows);
+    const observations = [...signalRecords, ...heldRows];
+    if (observations.length) {
+      const { error } = await store(observations);
+      if (error) throw error;
+      records = observations.length;
+    }
+    const promoted = await persistFree(supabase, today, claim.free, [...freeResults.keep, ...freeResults.held], freeResults.errors);
+    records += promoted.inserted.length;
+    details.held_count = heldRows.length + promoted.inserted.filter(row => row.source === 'guard_held').length;
+    stage = 'source health';
+    if (claim.free.length) {
+      details.free_errors = freeResults.errors;
+      if (!await writePromotedHealth(supabase, claim.free, promoted.measured,
+          freeResults.errors, 'ingest-signals')) healthErrors.push(...claim.free);
+    }
 
     // trial_trends, promoted at the seam: today's Trends reading against its own
-    // trailing 28 readings, through the same guard, with its own health row.
-    if (retiredNow && wanted('trial_trends')) {
-      const rawTrends = successfulSignals.find(s => s.source === 'trial_trends_raw' && s.raw_value > 0);
-      let trendsError: string | undefined = rawTrends ? undefined : 'no Trends reading collected today';
+    // previous 28 calendar days, through the same guard, with its own health row.
+    if (retiredNow && (wanted('trial_trends') || rescoreRaw !== null)) {
+      const rawTrends = rescoreRaw ?? cleanedSignals.find(s => s.source === 'trial_trends_raw' && s.raw_value > 0)?.raw_value;
+      let trendsError: string | undefined = rawTrends ? undefined : dataForSeoTrendsResult?.error ?? 'no Trends reading collected today';
       let wrote: string[] = [];
       try {
-        const r = rawTrends ? await trendsRowFor(supabase, today, rawTrends.raw_value) : null;
+        const r = rawTrends ? await trendsRowFor(supabase, today, rawTrends) : null;
         if (rawTrends && !r) trendsError = 'too little trailing history to score';
         if (r) {
           const { keep, held } = await guardPromoted(supabase, [r], today);
-          const { error } = await supabase.from('signals').upsert([...keep, ...held], { onConflict: 'date,source,signal_type,category' });
-          if (error) trendsError = error.message; else wrote = keep.map(k => k.source);
+          const { error } = await store([...keep, ...held].map(row => ({ ...row })));
+          if (error) trendsError = 'Could not save the measured Trends value';
+          else { wrote = keep.map(k => k.source); records += keep.length + held.length; }
           if (held.length) trendsError = `held by the anomaly guard (z ${held[0].metadata.z})`;
         }
-      } catch (e) { trendsError = (e as Error).message; }
-      await writePromotedHealth(supabase, ['trial_trends'], wrote, { trial_trends: trendsError }, 'ingest-signals');
+      } catch { trendsError = 'Trends history could not be verified'; }
+      if (trendsError) details.trends_error = trendsError;
+      if (!await writePromotedHealth(supabase, ['trial_trends'], wrote, { trial_trends: trendsError }, 'ingest-signals')) {
+        healthErrors.push('trial_trends');
+      }
     }
 
-    const successfulSources = [...new Set([...successfulSignals.map(s => s.source), ...storedToday])];
-    if (retiredNow) {
-      const { data: promotedToday } = await supabase.from('signals').select('source')
-        .eq('date', today).in('source', PROMOTED);
-      for (const src of new Set((promotedToday || []).map((r: { source: string }) => r.source))) successfulSources.push(src);
-    }
-    const confidence = calculateWeightedConfidence(successfulSources, today);
-
-    if (runData?.id) {
-      await supabase.from('pipeline_runs').update({
-        completed_at: new Date().toISOString(), status: 'success',
-        records_inserted: signalRecords.length, confidence,
-        metadata: { target_date: today, caller, forced: force, ...(repair ? { repair } : {}), successful_sources: successfulSources,
-          failed_sources: failedSignals.map(s => ({ source: s.source, error: s.error })) }
-      }).eq('id', runData.id);
-    }
-
-    // Batched into two uniform-column upserts (healthy / failed) instead of ~21 sequential
-    // round-trips, so this tail work stays well under the caller timeout. The failed batch
-    // omits last_success on purpose so a source's prior last_success is preserved.
-    // Health is attributed from what was PERSISTED, not from what the collector
-    // claimed. Read the body, not the status code: a collector can report
-    // success and still have every one of its readings dropped above — as an
-    // empty supply reading (raw_value <= 0) or as an anomaly-guard outlier — in
-    // which case it wrote nothing and is not healthy. Attributing health from
-    // the success flag alone stamps last_success = now on a source that
-    // delivered no data, which is then published next to the number on the
-    // public health surface and silences the daily alert path. The weekly audit
-    // catches this only later and second-hand, as "marked healthy but has not
-    // delivered in Nd".
     const persistedSources = new Set(signalRecords.map(r => r.source));
     const now = new Date().toISOString();
     const healthyRows: Array<Record<string, unknown>> = [];
@@ -2008,7 +1910,14 @@ serve(async (req) => {
       if (srcSignals.length === 0) continue;
       const errors = srcSignals.filter(s => !s.success);
       const claimedSuccess = srcSignals.some(s => s.success);
+      const refused = errors.some(s => ACCOUNT_REFUSAL.test(s.error ?? ''));
       if (claimedSuccess && persistedSources.has(src)) {
+        const dropped = srcSignals.filter(s => s.category !== 'aggregate' && s.success && !cleanedSignals.includes(s)).length;
+        if (errors.length || dropped) {
+          healthyRows.push({ source: src, pipeline: 'fwi', last_checked: now, last_success: now, status: 'degraded',
+            error_count: errors.length + dropped, metadata: { last_error: refused ? 'Provider credentials rejected for one or more roles' : 'Some observations were unavailable or held', ...providerMetadata(src) }, updated_at: now });
+          continue;
+        }
         healthyRows.push({ source: src, pipeline: 'fwi', last_checked: now, last_success: now, status: 'healthy', error_count: 0, metadata: { last_error: null, ...providerMetadata(src) }, updated_at: now });
       } else if (claimedSuccess) {
         // Reported success, persisted nothing. `last_success` is deliberately
@@ -2018,14 +1927,22 @@ serve(async (req) => {
         console.log(`[Health] ${src} reported success but persisted 0 rows (${dropped} dropped)`);
         failedRows.push({ source: src, pipeline: 'fwi', last_checked: now, status: 'failed', error_count: dropped, metadata: { last_error: `Collector reported success but no reading survived validation: ${dropped} signal(s) dropped as empty or out-of-range`, ...providerMetadata(src) }, updated_at: now });
       } else {
-        failedRows.push({ source: src, pipeline: 'fwi', last_checked: now, status: 'failed', error_count: errors.length, metadata: { last_error: errors[0]?.error || null, ...providerMetadata(src) }, updated_at: now });
+        failedRows.push({ source: src, pipeline: 'fwi', last_checked: now, status: 'failed', error_count: errors.length, metadata: { last_error: errors.find(s => ACCOUNT_REFUSAL.test(s.error ?? ''))?.error ?? errors[0]?.error ?? null, ...providerMetadata(src) }, updated_at: now });
       }
     }
     // Keyed by (pipeline, source) from migration 024; a failed write is logged, not silent.
     for (const batch of [healthyRows, failedRows]) {
       if (!batch.length) continue;
       const { error: healthError } = await supabase.from('data_source_health').upsert(batch, { onConflict: 'pipeline,source' });
-      if (healthError) console.warn('[Health] index health write failed:', healthError.message);
+      if (healthError) {
+        for (const row of batch) {
+          const source = String(row.source);
+          healthErrors.push(source);
+          pending.push({ source, checked: now, status: row.status as HealthReceipt['status'], count: Number(row.error_count),
+            refused: ACCOUNT_REFUSAL.test(String((row.metadata as { last_error?: string })?.last_error)) });
+        }
+        details.pending_health = pending;
+      }
     }
     // From the seam the retired inputs are not collected, so their health rows
     // would sit stale forever. Removed here, every run, idempotently, rather
@@ -2034,26 +1951,107 @@ serve(async (req) => {
     if (retiredNow) {
       const { error: cleanupError } = await supabase.from('data_source_health').delete()
         .eq('pipeline', 'fwi').in('source', [...leftAtSeam]);
-      if (cleanupError) console.warn('[Health] retired-source cleanup failed:', cleanupError.message);
+      if (cleanupError) healthErrors.push('retired sources');
     }
 
-    const fwiResult = await writeScore(repair !== null);
+    // Confidence counts persisted current measurements, once per weighted
+    // source. Context can contribute to completeness but never to the index.
+    stage = 'persisted coverage';
+    const persisted = await signalWindow(supabase, { from: today });
+    for (const { source } of signalRecords.filter(r => Object.hasOwn(RELEASE_DAY, r.source))) {
+      const delivered = persisted.filter(r => r.source === source);
+      if (delivered.length !== 1 || !matchesMonthlyRecord(delivered[0], true)) {
+        throw new Error('Cannot reproduce the stored monthly observation');
+      }
+    }
+    const acceptedRows = distinctObservations(persisted);
+    const measured = dailySourceValue(acceptedRows);
+    const weighted = new Set(acceptedRows.filter(r => Object.hasOwn(weightsFor(today), r.source) &&
+      indexValue(r.normalized_value) && Number.isFinite(r.raw_value) &&
+      (!retiredNow || !Object.hasOwn(V2_SOURCES, r.source) || Object.hasOwn(measured, r.source))).map(r => String(r.source)));
+    const successfulSources = [...weighted].sort();
+    confidence = calculateWeightedConfidence(successfulSources, today);
+    details.successful_sources = successfulSources;
+    const readHealth = () => orderedRows<Status>((start, end) => supabase.from('data_source_health')
+      .select('source,status,last_checked,last_success', { count: 'exact' })
+      .eq('pipeline', 'fwi').order('source').range(start, end), row => row.source).catch(() => null);
+    let checks = await readHealth();
+    if (retiredNow && backstop && checks) {
+      stage = 'source health';
+      const restored = await repairHealth(supabase, today, weighted, checks, claim.health, new Set(attempted));
+      if (restored.length) {
+        details.health_restored = restored;
+        checks = await readHealth();
+      }
+    }
+    if (!checks) {
+      healthErrors.push('health verification');
+      checks = [];
+    }
+    const snapshot = checks;
+    const confirmed = snapshot.filter(row => weighted.has(row?.source) && verified(row, today) &&
+      snapshot.filter(other => other.source === row.source).length === 1);
+    if (retiredNow) {
+      for (const source of weighted) {
+        if (!confirmed.some(row => row.source === source) && !healthErrors.includes(source)) healthErrors.push(source);
+      }
+    }
+    const healthyCount = new Set(confirmed.filter(row => row.status === 'healthy').map(row => row.source)).size;
+    const missing = Object.keys(weightsFor(today)).filter(source => !weighted.has(source));
+    const degraded = healthyCount !== Object.keys(weightsFor(today)).length || healthErrors.length > 0;
+    details.missing = missing;
+    details.degraded = degraded;
+    details.healthy_sources = healthyCount;
+    details.health_errors = healthErrors;
+    if ((!repair && signalRecords.length < 2) || (retiredNow && !Object.keys(measured).length)) {
+      throw new Error('Insufficient validated observations to publish');
+    }
 
-    return new Response(JSON.stringify({
-      success: true, date: today,
-      signals_collected: successfulSignals.length, signals_failed: failedSignals.length,
-      sources_healthy: successfulSources.length, confidence, fwi_result: fwiResult
-    }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-
+    stage = 'calculation';
+    const fwiResult = await writeScore(supabase, today, force, repair !== null, SUPABASE_URL, callerAuth);
+    details.fwi_result = { date: today, overall_score: fwiResult.overall_score, kept: !!fwiResult.kept };
+    const unresolved = attempted.filter(source => !weighted.has(source));
+    if (unresolved.length) {
+      details.unresolved = unresolved;
+      stage = 'recovery';
+      throw new Error('Unresolved inputs: ' + unresolved.join(', '));
+    }
+    if (healthErrors.length) {
+      stage = 'source health';
+      throw new Error('Could not persist source health');
+    }
+    if (backstop) {
+      stage = 'live receipt';
+      details.reconciled_live_receipts = await reconcileLive(supabase, today);
+    }
+    if (Object.values(live).some(state => state === 'unconfirmed' || state === 'unknown')) {
+      stage = 'live receipt';
+      throw new Error('Unconfirmed live request. Reconcile the receipt before retrying.');
+    }
+    stage = 'receipt';
+    if (claim.metadata.cycle_id) {
+      // Preserve unrounded coverage and the exact committed evidence so a
+      // retry from this same parent can safely continue before commentary.
+      details.confidence = confidence;
+      details.signals_collected = signalRecords.length;
+      details.fwi_result = { ...fwiResult, official_supply_error: undefined };
+    }
+    const saved = await finishCollection(supabase, claim, records, confidence, details, null);
+    if (!saved) throw new Error('Cannot confirm completion receipt');
+    return Response.json({
+      success: true, date: today, signals_collected: signalRecords.length, signals_failed: failedSignals.length,
+      records_inserted: records, sources_healthy: healthyCount, confidence, fwi_result: fwiResult,
+      degraded, missing,
+      ...(backstop ? { repair: attempted, recovered: attempted.filter(source => weighted.has(source)) } : {}),
+    }, { headers: corsHeaders });
   } catch (error) {
-    console.error('[Pipeline] Failed:', error.message);
-    if (runData?.id) {
-      await supabase.from('pipeline_runs').update({
-        completed_at: new Date().toISOString(), status: 'error', error: error.message
-      }).eq('id', runData.id);
-    }
-    return new Response(JSON.stringify({ error: error.message, timestamp: new Date().toISOString() }), {
-      status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    const reason = messageOf(error);
+    console.error(`[Pipeline] ${stage} failed:`, reason);
+    const saved = await finishCollection(supabase, claim, records, confidence,
+      { ...details, failed_stage: stage }, reason).catch(() => false);
+    return Response.json({
+      success: false, date: today, error: reason, stage, receipt_saved: saved,
+      retry_suppressed: true, records_inserted: records, ...(details.unresolved ? { unresolved: details.unresolved } : {}), timestamp: new Date().toISOString(),
+    }, { status: 502, headers: corsHeaders });
   }
 });

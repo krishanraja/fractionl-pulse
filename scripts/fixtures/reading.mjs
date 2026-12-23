@@ -2,7 +2,7 @@
 // Never write these observations to a data store.
 import {
   addDays, band, compositeFromVotes, coverageFor, METHOD_V2_EFFECTIVE, METHOD_V2_ID, V2_SOURCES,
-} from '../../lib/reading/fwi-method.ts';
+} from '../../supabase/functions/_shared/fwi-method.ts';
 
 export function reading(date = '2026-12-22', options = {}) {
   const { shift = 0, constant, withoutSupply = false, offset = -9.5, carry = 'trial_trends' } = options;

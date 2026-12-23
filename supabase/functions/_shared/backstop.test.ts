@@ -32,7 +32,7 @@ test('the backstop never changes a reading that is already public', () => {
 
 test('a day with no reading still gets one, at 06:00 or at 08:00', () => {
   assert.equal(mayWriteScore({ force: false, scored: false, earlierRunFinished: false }), true);
-  assert.equal(mayWriteScore({ force: false, scored: null, earlierRunFinished: false }), true);
+  assert.equal(mayWriteScore({ force: false, scored: null, earlierRunFinished: false }), false);
   assert.equal(mayWriteScore({ force: false, scored: false, earlierRunFinished: true }), true);
 });
 

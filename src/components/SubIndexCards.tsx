@@ -120,12 +120,12 @@ const SubIndexCards = ({ data, compact = false }: SubIndexCardsProps) => {
             {/* Score + delta row */}
             <div className="flex items-end justify-between mb-1">
               <div className="score-medium text-foreground">
-                {index.score == null ? <span className="text-muted-foreground/60">—</span> : displayScore(index.score)}
+                {index.score == null ? <span className="text-muted-foreground/60">N/A</span> : displayScore(index.score)}
               </div>
               {index.score == null ? (
-                <div className="text-[11px] font-medium text-muted-foreground/70">No reliable reading</div>
+                <div className="text-xs font-medium text-muted-foreground/70">No reliable reading</div>
               ) : !hasDelta ? (
-                <div className="text-[11px] font-medium text-muted-foreground/60">new</div>
+                <div className="text-xs font-medium text-muted-foreground/60">new</div>
               ) : (
                 <div className={`flex items-center gap-1 text-sm font-bold tabular-nums ${
                   isPositive ? 'stat-up' : 'stat-down'

@@ -50,6 +50,10 @@
          separates ventures. Key is a publishable client key (safe in page markup). -->
     <script>
       (function () {
+        // These surfaces can hold single-use links, questions and a one-time
+        // key. Record page views only. Never load on an account callback.
+        if (location.pathname.replace(/\/$/, '') === '/login' ||
+            /(?:^|[?&#])(?:code|token|access_token|refresh_token|error_description)=/i.test(location.search + location.hash)) return;
         var loaded = false;
         function loadPostHog() {
           if (loaded) return;
@@ -63,6 +67,8 @@
           window.posthog.init('phc_uNKPzXzC9QCgkZo2VcTmpwVTNuKtZpghXdeuA5ciBBaz', {
             api_host: 'https://us.i.posthog.com',
             person_profiles: 'identified_only',
+            autocapture: false,
+            disable_session_recording: true,
             capture_pageview: true,
             capture_pageleave: true
           });
@@ -80,7 +86,34 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <template id="pulse-start">
+        <h1>Pulse hasn’t opened</h1>
+        <p role="alert">The page is taking longer than expected. Check your connection or try reloading.</p>
+        <div>
+          <button type="button">Reload Pulse</button>
+          <a href="/methodology">Read the methodology</a>
+        </div>
+      </template>
+    </div>
+    <script>
+      // A blocked entry script cannot reach the React error boundary.
+      // The first render replaces the inert fallback. Never replace an
+      // active page, replay a request, or reload an account link on a timer.
+      (function () {
+        function showIfPending() {
+          var fallback = document.getElementById('pulse-start');
+          if (!fallback) return;
+          var content = document.createElement('main');
+          content.className = 'pulse-unavailable';
+          content.appendChild(fallback.content.cloneNode(true));
+          content.querySelector('button').addEventListener('click', function () { location.reload(); });
+          fallback.replaceWith(content);
+        }
+        window.addEventListener('load', function () { window.setTimeout(showIfPending, 400); }, { once: true });
+        window.setTimeout(showIfPending, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

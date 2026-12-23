@@ -4,7 +4,9 @@
 # the log. The daily publication check records the day, but it is one GitHub
 # schedule, and GitHub runs schedules late or not at all: 1 and 9 December 2026
 # are missing although both readings were published. These later runs record the
-# day only if it is still missing, and otherwise do nothing.
+# day only if it is missing. They also repair a missing streak notice and
+# the issue report. A confirmed report needs only an issue and pin check.
+# This workflow cannot start a paid investigation.
 #
 # A past day is never filled in. Six of the ten points read pages as they are
 # now, so a line written later would describe a day nobody looked at.
@@ -19,6 +21,7 @@ on:
     - cron: '47 22 * * *'
 
 permissions:
+  issues: write     # recover missing streak notices and incomplete reports
   contents: write   # commits the day's line to docs/citability-log.jsonl
 
 concurrency:
@@ -28,6 +31,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,16 +40,59 @@ jobs:
         with:
           node-version: '22'
       - name: Record the day if it is still missing
+        id: record
         run: |
           set -o pipefail
-          node scripts/citability.mjs --due || { [ $? -eq 3 ] && exit 0; exit 1; }
-          node scripts/citability.mjs --record | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=0
+          node scripts/citability.mjs --due --json > due.json || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "date=$(node -p "require('./due.json').date")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$rc" = 0 ] || exit 1
+          node scripts/citability.mjs --record --json > cite.json
+          echo "date=$(node -p "require('./cite.json').date")" >> "$GITHUB_OUTPUT"
+          node -p "JSON.stringify(require('./cite.json').recorded)" >> "$GITHUB_STEP_SUMMARY"
           git config user.name 'pulse-citability'
           git config user.email 'pulse-citability@users.noreply.github.com'
           git add docs/citability-log.jsonl
+          git diff --cached --quiet && exit 0
           git commit -m "citability: $(tail -n 1 docs/citability-log.jsonl | node -pe "const l=JSON.parse(require('fs').readFileSync(0,'utf8')); l.date+' scored '+l.score+'/10'") (backstop)"
           for i in 1 2 3 4; do
             git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
             sleep $((i * 5))
           done
           echo '::error::could not push the citability record'; exit 1
+
+      - name: Recover missing streak notices from the committed record
+        if: steps.record.outcome == 'success'
+        uses: actions/github-script@v7
+        env:
+          SCORE_DATE: ${{ steps.record.outputs.date }}
+        with:
+          script: |
+            const { fromRecord } = require('./scripts/citability-notices.cjs');
+            await fromRecord({ github, context, core }, process.env.SCORE_DATE);
+
+      - name: Repair a missing daily report without changing the first score
+        id: report
+        if: always() && steps.record.outcome == 'success'
+        uses: actions/github-script@v7
+        env:
+          SCORE_DATE: ${{ steps.record.outputs.date }}
+          RECORD_OUTCOME: ${{ steps.record.outcome }}
+          RECEIPT_PATH: input-receipt.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const { run } = require('./scripts/publication-issues.cjs');
+            await run({ github, context, core }, true);
+
+      - name: Keep the input receipt from a repair
+        if: always() && steps.report.outputs.receipt == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-watch-receipt
+          path: input-receipt.json
+          if-no-files-found: error
+          retention-days: 90

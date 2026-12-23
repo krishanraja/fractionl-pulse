@@ -1,7 +1,7 @@
 ---
 title: Fractional Working Index changelog
 slug: changelog
-description: Every change to what the Fractional Working Index means, with its effective date and measured impact. Published readings are not restated.
+description: Every change to what the Fractional Working Index means, with its effective date and measured impact. The June restatements predate the October rule on preserving readings.
 dateModified: 2026-12-23
 ---
 Every change to what the Fractional Working Index measures or how it is computed is listed here with its effective date and, where it was measured, its impact. The rule since 23 October 2026: **a change takes effect from a dated seam and never restates a published reading.** Two entries from June 2026, below, predate that rule and did change published history; they are disclosed rather than hidden. Method: [how the index is made](/methodology). Corrections: [hello@krishraja.com](mailto:hello@krishraja.com).
@@ -31,7 +31,7 @@ Every change to what the Fractional Working Index measures or how it is computed
 - **One vote per source**, instead of one vote per stored row.
 - **A missing source holds its last vote for up to 7 days**; the LinkedIn profile count votes its 14-day median.
 - **Whole numbers with a band** replace one decimal place.
-- **Chain-linked:** a fixed amount, measured once at the first v2 run over the 28 published days before the seam, is added to every v2 reading so the series is continuous. Measured in a preview on 23 October 2026 over 26 September to 23 October, with the ten inputs above: **-9.0 points**; on that day the published 48 would have read **49 (45 to 53)** under v2. {{seam_link}}
+- **Chain-linked:** a fixed amount, measured once at the first v2 run over the 28 published days before the seam, is added to every v2 reading so the series is continuous. Measured in a preview on 23 October 2026 over 26 September to 23 October, with the ten inputs above: **-9.0 points**; on that day the published 48 would have read **49 (45 to 53)** under v2. **Fixed at the first v2 run: -9.5 points**, measured over the 28 published days from 2026-09-28 to 2026-10-25. The public [current reading](https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current) records this adjustment under `meta.method`.
 - **Day-to-day movement:** the standard deviation of the daily change over the 28 preview days falls from 3.6 to 2.1 points, because a source failing for a day no longer moves the pillar.
 - The LinkedIn ratio guard written on 13 October 2026 switches on with v2; it had not been deployed before.
 - **The anomaly guard holds, then confirms**, instead of rejecting outright. Under v1 a rejected reading was never stored, so a real level change kept being compared with the old level: NewsAPI's genuine fall on 13 October 2026 was rejected for nine days, until 21 October.

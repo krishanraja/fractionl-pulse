@@ -40,8 +40,9 @@ const Privacy = () => (
       </li>
       <li>
         <strong>Ask the Index.</strong> Your question is sent to OpenAI to write the answer, with the current public
-        index reading. We do not store the question. To rate limit requests we keep a one-way hash of your network
-        address for a short time window, not the address itself.
+        index reading and any relevant role comparison. Keep names and confidential information out of your question.
+        Pulse does not store the question. To limit requests per hour, we store a one-way hash of your network
+        address. The counter clears old entries when the next request arrives after 48 hours.
       </li>
       <li>
         <strong>Email.</strong> If you write to us, we keep the correspondence.

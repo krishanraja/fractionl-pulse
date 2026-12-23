@@ -9,6 +9,9 @@
 //      28 published days before it; every surface shows a whole number + band.
 // Days before METHOD_V2_EFFECTIVE are never recomputed with this method.
 
+import { validJobCount } from './job-search.ts';
+import { calendarDay, flaggedObservation, indexValue } from './reading.ts';
+
 export const METHOD_V2_EFFECTIVE = '2026-10-26';
 export const METHOD_V2_ID = 'fwi-v2-2026-10-26';
 
@@ -42,6 +45,25 @@ export const V2_SOURCES: Record<string, Pillar> = {
   trial_trends: 'culture',         // Google Trends rescored on its own history
 };
 
+// Completeness weights from the seam. The nine retired inputs leave; the two
+// official supply series take the retired supply sources' share, so supply
+// keeps 0.17 of the denominator. Context inputs still count, as in v1. The
+// promoted trial inputs take the weights of what they replaced, and Trends its
+// v1 weight back (Ruling, Krish, 2026-10-23).
+export const COMPLETENESS_WEIGHTS_V2: Record<string, number> = {
+  adzuna: 0.12, serpapi_jobs: 0.07, sec_edgar: 0.09,
+  serpapi_linkedin: 0.06, census_bfs_pbs: 0.06, bls_incorporated: 0.05,
+  newsapi: 0.04, trial_hn_wide: 0.01, trial_wikipedia: 0.06, trial_trends: 0.05,
+  bls: 0.04, fred: 0.01, census_acs: 0.01, openalex: 0.02,
+};
+
+export function coverageFor(arrived: string[]): number {
+  const weights = COMPLETENESS_WEIGHTS_V2;
+  const total = Object.values(weights).reduce((s, w) => s + w, 0);
+  const got = [...new Set(arrived)].reduce((s, src) => s + (Object.prototype.hasOwnProperty.call(weights, src) ? weights[src] : 0), 0);
+  return Math.round((got / total) * 100) / 100;
+}
+
 // Inputs that leave the composite at the seam because a corrected version
 // replaces them (not retired as uninformative; see RETIRED_AT_V2).
 export const REPLACED_AT_V2 = ['hn', 'wikipedia_pageviews'] as const;
@@ -56,6 +78,7 @@ export interface SignalRow {
   source: string;
   category: string;
   signal_type?: string;
+  metadata?: Record<string, unknown> | null;
   raw_value: number | null;
   normalized_value: number | null;
 }
@@ -77,13 +100,39 @@ export const addDays = (iso: string, n: number) =>
 // not apply to a series whose raw value is a change and can be negative.
 export const EMPTY_MEANS_MISSING = ['serpapi_linkedin'];
 
+// A source gets one observation per UTC date and category. An exact
+// duplicate adds no weight. Conflicting copies cannot be ordered safely.
+export function distinctObservations(rows: SignalRow[]): SignalRow[] {
+  const seen = new Map<string, SignalRow | null>();
+  const unreliableTotals = new Set<string>();
+  for (const row of rows) {
+    if (!row || flaggedObservation(row) || typeof row.source !== 'string' ||
+        typeof row.category !== 'string' || !row.category.trim()) continue;
+    const key = JSON.stringify([row.date, row.source, row.category]);
+    const prior = seen.get(key);
+    if (row.source === 'serpapi_jobs' && row.date >= METHOD_V2_EFFECTIVE &&
+        !validJobCount(row.category, row.raw_value)) {
+      // This day's aggregate may contain the same invalid count. It
+      // cannot rescue an otherwise unsupported day. Keep sound peers.
+      unreliableTotals.add(row.date);
+      seen.set(key, null);
+    } else if (prior === undefined) seen.set(key, row);
+    else if (!prior || prior.raw_value !== row.raw_value || prior.normalized_value !== row.normalized_value) {
+      seen.set(key, null);
+    }
+  }
+  return [...seen.values()].filter((row): row is SignalRow => row !== null &&
+    !(row.source === 'serpapi_jobs' && row.category === 'aggregate' && unreliableTotals.has(row.date)));
+}
+
 export function dailySourceValue(rows: SignalRow[]): Record<string, number> {
   const by: Record<string, { roles: number[]; agg: number[] }> = {};
-  for (const r of rows) {
-    if (!(r.source in V2_SOURCES)) continue;
-    if (EMPTY_MEANS_MISSING.includes(r.source) && (r.raw_value == null || r.raw_value <= 0)) continue;
-    const v = Number(r.normalized_value);
-    if (!Number.isFinite(v)) continue;
+  for (const r of distinctObservations(rows)) {
+    if (!Object.prototype.hasOwnProperty.call(V2_SOURCES, r.source)) continue;
+    if (!Number.isFinite(r.raw_value)) continue;
+    if (EMPTY_MEANS_MISSING.includes(r.source) && (r.raw_value == null || !Number.isFinite(r.raw_value) || r.raw_value <= 0)) continue;
+    const v = r.normalized_value;
+    if (v == null || !Number.isFinite(v) || v < 0 || v > 100) continue;
     const b = (by[r.source] ||= { roles: [], agg: [] });
     (r.category === 'aggregate' ? b.agg : b.roles).push(v);
   }
@@ -97,10 +146,27 @@ export function dailySourceValue(rows: SignalRow[]): Record<string, number> {
 
 export interface SourceVote { source: string; pillar: Pillar; value: number; asOf: string; carried: boolean }
 
+// Internal score metadata carries snake_case dates, the public contract
+// uses asOf. Both must respect the same inclusion and hold windows.
+export function validVotes(votes: unknown, day: string, format: 'api' | 'stored'): boolean {
+  if (!calendarDay(day) || !Array.isArray(votes) || !votes.length) return false;
+  const seen = new Set<string>();
+  for (const vote of votes) {
+    if (!vote || flaggedObservation(vote) || typeof vote.source !== 'string' || !Object.prototype.hasOwnProperty.call(V2_SOURCES, vote.source) ||
+        seen.has(vote.source) || V2_SOURCES[vote.source] !== vote.pillar || !indexValue(vote.value) ||
+        !Number.isInteger(vote.value * 10)) return false;
+    const asOf = format === 'api' ? vote.asOf : vote.as_of;
+    if (!calendarDay(asOf) || asOf > day || vote.carried !== (asOf !== day) ||
+        asOf <= addDays(day, -(MEDIAN_VOTE_SOURCES[vote.source] ?? CARRY_FORWARD_DAYS))) return false;
+    seen.add(vote.source);
+  }
+  return true;
+}
+
 // Votes for `date`, from rows covering at least the 14 days before it.
 export function votesFor(date: string, rows: SignalRow[]): SourceVote[] {
   const byDay: Record<string, SignalRow[]> = {};
-  for (const r of rows) if (r.date <= date) (byDay[r.date.slice(0, 10)] ||= []).push(r);
+  for (const r of rows) if (calendarDay(r.date) && r.date <= date) (byDay[r.date] ||= []).push(r);
   const daily: Record<string, Record<string, number>> = {};
   for (const [d, rs] of Object.entries(byDay)) daily[d] = dailySourceValue(rs);
   const votes: SourceVote[] = [];
@@ -121,6 +187,21 @@ export function votesFor(date: string, rows: SignalRow[]): SourceVote[] {
     }
   }
   return votes;
+}
+
+// The published as-of date is a per-source cutoff. Ignore any later
+// repairs, but require the actual cited date and value. Keep the median
+// window anchored to the reading day, even if the latest profile is older.
+export function unsupportedVotes(day: string, votes: SourceVote[], rows: SignalRow[]): string[] {
+  if (!validVotes(votes, day, 'api')) return ['unverifiable'];
+  const last = new Map(votes.map(v => [v.source, v.asOf]));
+  const eligible = rows.filter(row => row && row.date <= (last.get(row.source) ?? ''));
+  const observed = new Map(votesFor(day, eligible).map(v => [v.source, v]));
+  return votes.flatMap(v => {
+    const measured = observed.get(v.source);
+    return measured && measured.asOf === v.asOf && Math.round(measured.value * 10) / 10 === v.value
+      ? [] : [v.source];
+  });
 }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -168,7 +249,7 @@ function mulberry32(seed: number) {
 // are resampled with replacement. It says how much the reading depends on which
 // sources voted; it is not a confidence interval on the market.
 export function band(votes: SourceVote[], offset: number, date: string, draws = BOOTSTRAP_DRAWS): { low: number; high: number } {
-  const rand = mulberry32(Number(date.replaceAll('-', '')));
+  const rand = mulberry32(Number(date.replace(/-/g, '')));
   const byPillar: Record<Pillar, SourceVote[]> = { demand: [], supply: [], culture: [] };
   for (const v of votes) byPillar[v.pillar].push(v);
   const out: number[] = [];
@@ -181,14 +262,18 @@ export function band(votes: SourceVote[], offset: number, date: string, draws = 
   return { low: Math.round(out[Math.floor(0.25 * draws)]), high: Math.round(out[Math.floor(0.75 * draws)]) };
 }
 
-// Monthly official series -> 0-100 score as known on `date`: the latest period
-// released by then, as a z-score against its own trailing 36 periods,
-// 50 + 10z, clamped. `releaseDay` is the day of the following month from which
-// a period is treated as published (conservative versus the agencies'
-// calendars, so a value is never used before it existed).
-export function officialScore(
-  series: Array<{ period: string; value: number }>, date: string, releaseDay: number,
-): { score: number; period: string; value: number; z: number } | null {
+// Same three-calendar-month limit as the citability release check.
+export function currentRelease(period: string, day: string): boolean {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || !calendarDay(day)) return false;
+  const [y, m] = period.split('-').map(Number);
+  const [year, month] = day.split('-').map(Number);
+  const lag = (year - y) * 12 + month - m;
+  return lag >= 1 && lag <= 3;
+}
+
+// Use the periods eligible on this date in the supplied release. Historical
+// files can change, even after a period became eligible.
+export function officialMonths(series: Array<{ period: string; value: number }>, date: string, releaseDay: number) {
   const known = series
     .filter((p) => {
       const [y, m] = p.period.split('-').map(Number);
@@ -196,9 +281,19 @@ export function officialScore(
       return rel <= date && Number.isFinite(p.value);
     })
     .sort((a, b) => a.period.localeCompare(b.period));
-  if (known.length < 13) return null;
+  if (known.length < 13 || !currentRelease(known.at(-1)!.period, date) ||
+      new Set(known.map(p => p.period)).size !== known.length) return [];
+  return known.slice(-37);
+}
+
+// Score the latest month against up to 36 earlier observations.
+export function officialScore(
+  series: Array<{ period: string; value: number }>, date: string, releaseDay: number,
+): { score: number; period: string; value: number; z: number } | null {
+  const known = officialMonths(series, date, releaseDay);
+  if (!known.length) return null;
   const latest = known.at(-1)!;
-  const trail = known.slice(-37, -1).map((p) => p.value);
+  const trail = known.slice(0, -1).map((p) => p.value);
   const m = mean(trail);
   const sd = Math.sqrt(mean(trail.map((x) => (x - m) ** 2)));
   if (!sd) return null;

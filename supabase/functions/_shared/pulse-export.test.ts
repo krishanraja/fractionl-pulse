@@ -59,7 +59,7 @@ test('cursor parsing refuses junk and caps the page', () => {
 const cov = (o: Partial<Parameters<typeof coverageFor>[0]>) => coverageFor({
   source: 'adzuna', today: '2026-12-08', firstObserved: '2026-11-08', lastObserved: '2026-12-08', lastRevisionId: 90,
   lastRecordedAt: '2026-12-08T06:02:00Z', health: { status: 'healthy', last_checked: '2026-12-08T06:02:00Z', last_success: '2026-12-08T06:02:00Z' },
-  checkpoint: 90, pendingRevisions: 0, refusedInLastReceipt: false, ...o,
+  checkpoint: 90, pendingRevisions: 0, refusedInLastReceipt: false, covered: true, ...o,
 });
 
 test('coverage tells the five failure states apart', () => {
@@ -101,4 +101,43 @@ test('malformed values are not numeric zero, source coverage is retained and uns
   assert.equal(row.provenance.provider_total,350);
   assert.equal(row.provenance.source_url,'https://example.test/index');
   assert.ok('error' in parseCursor('9007199254740993','50'));
+});
+
+test('limits and cursors must be literal decimal integers', () => {
+  for(const bad of [' 1','1e4','0x10','1.0','+1','001','-0',' ','9007199254740992']){
+    assert.ok('error' in parseCursor(bad,null),bad);
+    assert.ok('error' in parseCursor(null,bad),bad);
+  }
+});
+test('an estimate update withdraws the earlier value without exporting a replacement by default', async () => {
+  const { projectRevision } = await import('./pulse-export.ts');
+  for(const metadata of [{synthetic:true},{simulated:true},{estimated:'true'},{data_quality:{supply:'simulated_estimate'}}]){
+    const first=rev({metadata});
+    assert.equal(projectRevision(first,new Set()),null);
+    const update=rev({op:'update',metadata});
+    assert.equal(selected(update,new Set()),false);
+    const withdrawn=projectRevision(update,new Set());
+    assert.equal(withdrawn?.op,'delete');
+    assert.equal(withdrawn?.measured,false);
+    assert.equal(withdrawn?.value.normalized,null);
+    assert.equal(withdrawn?.value.raw,null);
+    const diagnostic=projectRevision(update,new Set(['synthetic']));
+    assert.equal(diagnostic?.op,'update');
+    assert.equal(diagnostic?.measured,false);
+  }
+});
+test('a delete retains identity without exposing withdrawn values or diagnostics',()=>{
+  const row=toExportRow(rev({op:'delete',metadata:{query:'old-research',provider:'private-provider'}}));
+  assert.equal(row.measured,false);
+  assert.equal(row.value.raw,null);
+  assert.equal(row.value.normalized,null);
+  assert.equal(row.category,'aggregate');
+  assert.doesNotMatch(JSON.stringify(row),/old-research|private-provider/);
+});
+test('provenance accepts typed scalar fields only',()=>{
+  const row=toExportRow(rev({metadata:{provider:{debug:'private'},task_id:['private'], at_cap:'private',
+    measure:'valid',requested_depth:{data:'private'},geography:['private'],provider_total:12}}));
+  assert.doesNotMatch(JSON.stringify(row),/private/);
+  assert.equal(row.provenance.provider_total,12);
+  assert.equal(row.provenance.measure,'valid');
 });

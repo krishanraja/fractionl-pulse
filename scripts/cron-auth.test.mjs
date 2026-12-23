@@ -1,27 +1,46 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { cronAllowed } from '../api/_cron-auth.ts';
 
-const at = (h) => new Date(`2026-12-22T${String(h).padStart(2, '0')}:00:18Z`);
 const cron = { 'x-vercel-cron': '1' };
+const authorized = { authorization:'Bearer fixture-secret' };
 
-test('with a secret set, only the secret opens the route', () => {
-  assert.equal(cronAllowed({ authorization: 'Bearer s3' }, 's3', 6, at(6)), true);
-  assert.equal(cronAllowed(cron, 's3', 6, at(6)), false, 'the header alone was enough before');
-  assert.equal(cronAllowed({ authorization: 'Bearer nope', ...cron }, 's3', 6, at(6)), false);
+test('a configured single bearer opens the scheduled and manual alias', () => {
+  assert.equal(cronAllowed(authorized, 'fixture-secret'), true);
+  assert.equal(cronAllowed({ authorization:'bearer fixture-secret' }, 'fixture-secret'), true);
+  for (const header of ['Bearer ', 'Bearer other', 'fixture-secret', 'Bearerfixture-secret',
+    'Bearer fixture-secret, other', ['Bearer fixture-secret']]) {
+    assert.equal(cronAllowed({ ...cron, authorization:header },'fixture-secret'),false);
+  }
+  assert.equal(cronAllowed(cron,'fixture-secret'),false);
 });
 
-test('with no secret, the header works in the scheduled hour only, and an empty bearer never does', () => {
-  assert.equal(cronAllowed(cron, '', 6, at(6)), true);
-  assert.equal(cronAllowed(cron, undefined, 6, at(0)), false, 'a call after midnight would make the 06:00 run skip');
-  assert.equal(cronAllowed({ authorization: 'Bearer ' }, '', 6, at(6)), false);
-  assert.equal(cronAllowed(cron, '', null, at(6)), false, 'a route with no schedule needs the secret');
+test('a scheduler header never substitutes for a missing secret', () => {
+  for (const value of ['', ' ', undefined]) {
+    assert.equal(cronAllowed(cron,value),false);
+    assert.equal(cronAllowed({...authorized,...cron},value),false);
+  }
 });
 
-test('the hour in the route is the hour in vercel.json', () => {
-  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  const [, hour] = JSON.parse(read('vercel.json')).crons.find((c) => c.path === '/api/cron/daily-ingest').schedule.split(' ');
-  assert.match(read('api/cron/daily-ingest.ts'), new RegExp(`cronAllowed\\(req\\.headers, CRON_SECRET, ${hour}\\)`));
-  assert.match(read('api/cron/weekly-ingest.ts'), /cronAllowed\(req\.headers, CRON_SECRET, null\)/);
+test('absent cron configuration is observable without any service call, including at 06:00 UTC', async t => {
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-22T06:00:00Z')});
+  Object.assign(process.env, {
+    SUPABASE_URL:'https://synthetic.invalid', SUPABASE_SERVICE_ROLE_KEY:'fixture-service', CRON_SECRET:' ',
+  });
+  const fetchStub=t.mock.method(globalThis,'fetch',()=>{throw new Error('Unexpected request');});
+  const hook=registerHooks({
+    resolve(spec, context, next) { return next(spec.startsWith('.') ? spec.replace(/\.js$/,'.ts') : spec,context); },
+  });
+  const {default:daily}=await import('../api/cron/daily-ingest.ts');
+  const {default:weekly}=await import('../api/cron/weekly-ingest.ts');
+  const {default:health}=await import('../api/health.ts');
+  hook.deregister();
+  const reply={status:code=>({json:body=>({code,body})})};
+  for (const handler of [daily,weekly]) assert.equal((await handler({headers:cron},reply)).code,401);
+  const result=await health({},reply);
+  assert.equal(result.code,503);
+  assert.deepEqual(result.body.missing,['CRON_SECRET']);
+  assert.doesNotMatch(JSON.stringify(result.body),/fixture-service/);
+  assert.equal(fetchStub.mock.callCount(),0);
 });

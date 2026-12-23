@@ -1,5 +1,4 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = {
@@ -7,12 +6,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const APIFY_API_KEY = Deno.env.get('APIFY_API_KEY') || '';
 const NEWS_API_KEY = Deno.env.get('NEWS_API_KEY') || '';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
 interface BackfillValue {
   raw_value: number;
@@ -31,13 +27,12 @@ interface WeekResult {
   week: string;
   signals_count: number;
   sources: string[];
-  error?: string;
+  estimates: string[];
 }
 
 interface TrendPoint { hasData?: boolean[]; value?: number[] }
 interface TrendItem { interestOverTime_timelineData?: TrendPoint[] }
 
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 const GOOGLE_TRENDS_TERMS = [
   'fractional CMO',
@@ -133,8 +128,8 @@ async function backfillSecEdgar(weekEnd: string): Promise<{
         end_date: weekEnd,
       },
     };
-  } catch (error: unknown) {
-    console.error(`[SEC EDGAR backfill] ${weekEnd} failed:`, errorMessage(error));
+  } catch {
+    console.error(`[SEC EDGAR backfill] ${weekEnd} failed`);
     return null;
   }
 }
@@ -207,8 +202,8 @@ async function backfillGoogleTrends(weekStart: string, weekEnd: string): Promise
         date_range: `${weekStart} to ${weekEnd}`,
       },
     };
-  } catch (error: unknown) {
-    console.error(`[Google Trends backfill] ${weekEnd} failed:`, errorMessage(error));
+  } catch {
+    console.error(`[Google Trends backfill] ${weekEnd} failed`);
     return null;
   }
 }
@@ -241,8 +236,8 @@ async function backfillNewsApi(weekStart: string, weekEnd: string): Promise<{
         search_phrases: ['fractional CMO', 'fractional CFO', 'fractional CTO', 'fractional executive'],
       },
     };
-  } catch (error: unknown) {
-    console.error(`[NewsAPI backfill] ${weekEnd} failed:`, errorMessage(error));
+  } catch {
+    console.error(`[NewsAPI backfill] ${weekEnd} failed`);
     return null;
   }
 }
@@ -302,28 +297,21 @@ serve(async (req) => {
   const refused = refuseUnlessService(req, SUPABASE_SERVICE_KEY, corsHeaders);
   if (refused) return refused;
 
-  const callerAuth = req.headers.get('Authorization') || '';
-  const urlParams = new URL(req.url).searchParams;
-  const weeksBack = Math.min(52, Math.max(1, parseInt(urlParams.get('weeks') || '26', 10)));
-  const skipTrends = urlParams.get('skip_trends') === 'true'; // Trends is slow, allow skipping
-  const dryRun = urlParams.get('dry_run') === 'true';
-
-  console.log(`[Backfill] Starting ${weeksBack}-week historical backfill (dry_run=${dryRun}, skip_trends=${skipTrends})`);
-
+  // These weekly summaries always include interpolated values. They must not
+  // compete with measured daily rows or initiate a new publication.
+  const params = new URL(req.url).searchParams;
+  if (params.getAll('dry_run').length !== 1 || params.get('dry_run') !== 'true') {
+    return Response.json({ error: 'Historical estimates require dry_run=true. No observations were written.' },
+      { status: 409, headers: corsHeaders });
+  }
+  const requested = params.get('weeks') ?? '26';
+  if (params.getAll('weeks').length > 1 || !/^[1-9]\d?$/.test(requested) || Number(requested) > 52) {
+    return Response.json({ error: 'Use 1 to 52 weeks' }, { status: 400, headers: corsHeaders });
+  }
+  const weeksBack = Number(requested);
+  const skipTrends = params.get('skip_trends') === 'true';
   const weeks = weekDates(weeksBack);
   const results: WeekResult[] = [];
-
-  // Track pipeline run
-  const { data: runData } = await supabase
-    .from('pipeline_runs')
-    .insert({
-      source: 'backfill-historical',
-      started_at: new Date().toISOString(),
-      status: 'running',
-      metadata: { weeks_back: weeksBack, dry_run: dryRun, skip_trends: skipTrends },
-    })
-    .select()
-    .single();
 
   try {
     for (let i = 0; i < weeks.length; i++) {
@@ -401,74 +389,18 @@ serve(async (req) => {
         });
       }
 
-      const weekResult = { week: weekEnd, signals_count: signals.length, sources: signals.map(s => s.source) };
-      results.push(weekResult);
-
-      if (!dryRun && signals.length > 0) {
-        // Upsert to avoid conflicts with existing data
-        const { error } = await supabase
-          .from('signals')
-          .upsert(signals, { onConflict: 'date,source,signal_type,category' });
-
-        if (error) {
-          console.error(`[Backfill] Upsert failed for ${weekEnd}:`, error.message);
-          weekResult.error = error.message;
-        }
-
-        // Trigger FWI calculation for this date
-        const fwiAuthHeader = callerAuth || `Bearer ${SUPABASE_SERVICE_KEY}`;
-        const fwiResponse = await fetch(
-          `${SUPABASE_URL}/functions/v1/calculate-fwi?date=${weekEnd}`,
-          { headers: { 'Authorization': fwiAuthHeader } }
-        );
-        if (!fwiResponse.ok) {
-          console.error(`[Backfill] FWI calc failed for ${weekEnd}`);
-        }
-      }
-
-      console.log(`[Backfill] Week ${weekEnd}: ${signals.length} signals written`);
+      results.push({
+        week: weekEnd, signals_count: signals.length, sources: signals.map(s => s.source),
+        estimates: signals.filter(s => s.metadata.estimated === true).map(s => s.source),
+      });
     }
-
-    // Update pipeline run
-    if (runData?.id) {
-      await supabase.from('pipeline_runs').update({
-        completed_at: new Date().toISOString(),
-        status: 'success',
-        records_inserted: results.reduce((sum, r) => sum + r.signals_count, 0),
-        metadata: {
-          weeks_back: weeksBack,
-          dry_run: dryRun,
-          skip_trends: skipTrends,
-          weeks_processed: results.length,
-        },
-      }).eq('id', runData.id);
-    }
-
-    return new Response(JSON.stringify({
-      success: true,
-      dry_run: dryRun,
+    return Response.json({
+      success: true, dry_run: true, written: 0,
       weeks_processed: results.length,
       total_signals: results.reduce((sum, r) => sum + r.signals_count, 0),
       results,
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-
-  } catch (error: unknown) {
-    const message = errorMessage(error);
-    console.error('[Backfill] Fatal error:', message);
-
-    if (runData?.id) {
-      await supabase.from('pipeline_runs').update({
-        completed_at: new Date().toISOString(),
-        status: 'error',
-        error: message,
-      }).eq('id', runData.id);
-    }
-
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    }, { headers: corsHeaders });
+  } catch {
+    return Response.json({ error: 'Historical preview failed' }, { status: 500, headers: corsHeaders });
   }
 });

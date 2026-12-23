@@ -1,3 +1,5 @@
+import type { Basis } from '../../supabase/functions/_shared/interpretation.ts';
+
 // Core types for the Fractional Working Index application
 
 export interface FWIContext {
@@ -9,7 +11,17 @@ export interface FWIContext {
 
 export interface FWIData {
   asOf: string;
+  pinned?: boolean;
+  archiveSupply?: 'measured' | 'unmeasured' | 'simulated_estimate';
+  basis?: Basis | null;
   weights: { demand: number; supply: number; culture: number };
+  weightKnown?: boolean;
+  receipt?: {
+    possible: number;
+    count: number;
+    link: number;
+    votes: { source: string; date: string; carried: boolean }[];
+  } | null;
   monthly: MonthlyData;
   today: TodayData;
   movers: Mover[];
@@ -27,7 +39,7 @@ export interface MonthlyData {
   demand: number[];
   /** null = talent availability was not reliably measured that day (gap, not a crash). */
   supply: (number | null)[];
-  culture: number[];
+  culture: (number | null)[];
 }
 
 export interface TodayData {
@@ -36,14 +48,13 @@ export interface TodayData {
    *  the interquartile range under resampling of each pillar's source votes.
    *  null for earlier readings, which were published without one. */
   range?: { low: number; high: number } | null;
-  delta30d: number;
-  /** delta30d is null when there is no meaningful reading ~30 days ago to compare
-   *  against, so the UI shows "new" instead of a from-zero artifact (e.g. +54.6
-   *  against a near-zero backfill point, or +0.0 against an unmeasured pillar). */
+  /** A missing exact comparison is never a zero change. */
+  delta30d: number | null;
+  comparedWith?: { date: string; overall: number } | null;
   demand: { score: number; delta30d: number | null };
   /** score is null when supply has no reliable reading. */
   supply: { score: number | null; delta30d: number | null };
-  culture: { score: number; delta30d: number | null };
+  culture: { score: number | null; delta30d: number | null };
 }
 
 export interface Mover {
@@ -51,16 +62,6 @@ export interface Mover {
   type: 'demand' | 'supply' | 'culture';
   change_pct: number;
   note: string;
-}
-
-export interface AIInsight {
-  id: string;
-  type: 'summary' | 'prediction' | 'alert' | 'opportunity' | 'trend' | 'recommendation';
-  title: string;
-  body: string;
-  confidence: number;
-  generatedAt: string;
-  relatedSignals: string[];
 }
 
 export interface DataSourceStatus {
@@ -82,6 +83,9 @@ export function calcComposite(
   data: TodayData, 
   weights: { demand: number; supply: number; culture: number }
 ): number {
+  // Earlier archives sometimes have only one measured component. Never
+  // recalculate a historical figure with a missing input treated as zero.
+  if (data.culture.score === null) return data.overall;
   // When supply has no reliable reading, redistribute its weight across the
   // measured components so the composite reflects only real data (never a 0/50 stand-in).
   const hasSupply = data.supply.score != null;

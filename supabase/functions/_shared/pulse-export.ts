@@ -14,6 +14,8 @@
 //        per source: window, last accepted reading, lags, the consumer's last
 //        receipt, and one state (see CoverageState).
 
+import { validVotes, METHOD_V2_ID } from './fwi-method.ts';
+import { flaggedObservation, fraction, validBand } from './reading.ts';
 import { entryFor, membership } from './source-registry.ts';
 
 export const SCHEMA_VERSION = 1;
@@ -53,21 +55,19 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+function excluded(row: { metadata?: RevisionRow['metadata'] }) {
+  const quality = row.metadata?.data_quality as Record<string,unknown> | null;
+  return flaggedObservation(row) || quality?.supply === 'simulated_estimate' || quality?.supply_simulation_tag != null;
+}
+
 /**
  * Is this revision a measurement rather than a hold, a context reading or a
  * trial? A composite input is measured whatever its stored signal_type: the
  * promoted trials (trial_hn_wide, trial_wikipedia, trial_trends) are written as
  * 'candidate' by collect-trials and still vote in the index.
  */
-function isSynthetic(metadata?: RevisionRow['metadata']): boolean {
-  return ['simulated', 'estimated', 'synthetic'].some(key => {
-    const value = metadata?.[key];
-    return value != null && value !== false && value !== 0 && value !== '0' && value !== 'false';
-  });
-}
-
 export function isMeasured(r: Pick<RevisionRow, 'entity' | 'source' | 'signal_type'> & {metadata?: RevisionRow['metadata']}): boolean {
-  if (isSynthetic(r.metadata)) return false;
+  if (excluded(r)) return false;
   if (r.entity === 'fwi_score') return true;
   if (r.source === 'guard_held') return false;
   if (membership(r.source) === 'composite') return true;
@@ -82,7 +82,7 @@ export function parseInclude(raw: string | null): Set<string> {
 /** Whether a revision goes out, given what the caller asked to include. */
 export function selected(r: RevisionRow, include: Set<string>): boolean {
   if (r.op === 'delete') return true;
-  if (isSynthetic(r.metadata)) return include.has('synthetic');
+  if (excluded(r)) return include.has('synthetic');
   if (isMeasured(r)) return true;
   if (r.source === 'guard_held') return include.has('candidate');
   if (r.source.startsWith('trial_')) return include.has('trial');
@@ -98,20 +98,49 @@ export function seriesKey(r: Pick<RevisionRow, 'entity' | 'source' | 'signal_typ
 
 export function toExportRow(r: RevisionRow): ExportRow {
   const entry = r.entity === 'fwi_score' ? undefined : entryFor('fwi', r.source);
-  const md = (r.metadata || {}) as Record<string, unknown>;
+  const removed = r.op === 'delete';
+  const md = removed ? {} : (r.metadata || {});
   const provenance: Record<string, unknown> = { table: r.entity === 'signal' ? 'signals' : 'fwi_scores' };
-  for (const k of ['provider', 'task_id', 'query', 'requested_depth', 'returned_count', 'at_cap', 'truncated', 'measure', 'guard', 'backfilled', 'carried', 'provider_total', 'observed_period', 'released_at', 'source_url', 'estimated', 'simulated', 'synthetic']) {
-    if (k in md) provenance[k] = md[k];
+  for (const k of ['provider', 'task_id', 'query', 'measure', 'observed_period', 'released_at', 'source_url']) {
+    if (typeof md[k] === 'string' && md[k].length <= 512) provenance[k] = md[k];
   }
-  const geography = typeof md.geography === 'string' ? md.geography : 'US';
+  for (const k of ['requested_depth', 'returned_count', 'provider_total']) {
+    if (typeof md[k] === 'number' && Number.isFinite(md[k]) && md[k] >= 0) provenance[k] = md[k];
+  }
+  for (const k of ['at_cap', 'truncated', 'guard', 'backfilled', 'carried']) {
+    if (typeof md[k] === 'boolean') provenance[k] = md[k];
+  }
+  for (const k of ['estimated', 'simulated', 'synthetic']) {
+    if (md[k] == null) continue;
+    // The receiver recognises absent or boolean false as a real observation.
+    if (!flaggedObservation({ [k]: md[k] })) provenance[k] = false;
+    else provenance[k] = md[k] === 'true' ? 'true' : true;
+  }
+  if (excluded(r) && !removed && !flaggedObservation(provenance)) provenance.simulated = true;
+  if (r.entity === 'fwi_score') {
+    // Only dated score evidence travels. Internal notes, provider responses
+    // or extra keys in a vote must never enter a downstream receipt.
+    if (fraction(md.confidence)) provenance.coverage = md.confidence;
+    const method = md.method as { id?: string } | null;
+    if (method?.id === METHOD_V2_ID) provenance.method_id = method.id;
+    if (validBand(num(r.normalized_value), md.band)) {
+      provenance.band = { low: md.band.low, high: md.band.high };
+    }
+    if (Array.isArray(md.votes) && validVotes(md.votes, r.observed_on, 'stored')) {
+      provenance.votes = md.votes.map(({ source, value, pillar, as_of, carried }) =>
+        ({ source, value, pillar, as_of, carried }));
+    }
+  }
+  const geo = r.metadata?.geography;
+  const geography = typeof geo === 'string' && geo.length <= 60 ? geo : 'US';
   return {
     revision_id: Number(r.revision_id), row_id: r.row_id, op: r.op, entity: r.entity,
     observed_on: r.observed_on, recorded_at: r.recorded_at,
     source: r.source, signal_type: r.signal_type, category: r.category,
-    measured: isMeasured(r), membership: r.entity === 'fwi_score' ? 'composite' : membership(r.source),
+    measured: !removed && isMeasured(r), membership: r.entity === 'fwi_score' ? 'composite' : membership(r.source),
     value: {
-      raw: num(r.raw_value), raw_unit: r.entity === 'fwi_score' ? null : (entry?.metric.unit ?? null),
-      normalized: num(r.normalized_value), normalized_unit: 'index_0_100',
+      raw: removed ? null : num(r.raw_value), raw_unit: r.entity === 'fwi_score' ? null : (entry?.metric.unit ?? null),
+      normalized: removed ? null : num(r.normalized_value), normalized_unit: 'index_0_100',
     },
     method: r.entity === 'fwi_score' ? 'pulse-fwi' : (entry?.metric.method ?? `pulse-${slug(r.source)}`),
     geography,
@@ -120,11 +149,21 @@ export function toExportRow(r: RevisionRow): ExportRow {
   };
 }
 
+// The default stream has no synthetic values. Silently filtering an update
+// would leave a previously measured version alive in a downstream store.
+// Send its identity as a withdrawal. A newly excluded insert has no history.
+export function projectRevision(r: RevisionRow, include: Set<string>): ExportRow | null {
+  if (selected(r, include)) return toExportRow(r);
+  if (r.op === 'update' && excluded(r)) return toExportRow({ ...r, op: 'delete' });
+  return null;
+}
+
 export function parseCursor(after: string | null, limit: string | null): { after: number; limit: number } | { error: string } {
-  const a = after === null || after === '' ? 0 : Number(after);
+  const decimal = (s: string) => /^(?:0|[1-9][0-9]*)$/.test(s) ? Number(s) : NaN;
+  const a = after === null || after === '' ? 0 : decimal(after);
   if (!Number.isSafeInteger(a) || a < 0) return { error: 'after must be a non-negative integer revision_id' };
-  const l = limit === null || limit === '' ? 500 : Number(limit);
-  if (!Number.isInteger(l) || l < 1) return { error: `limit must be an integer from 1 to ${MAX_LIMIT}` };
+  const l = limit === null || limit === '' ? 500 : decimal(limit);
+  if (!Number.isSafeInteger(l) || l < 1) return { error: `limit must be an integer from 1 to ${MAX_LIMIT}` };
   return { after: a, limit: Math.min(l, MAX_LIMIT) };
 }
 
@@ -136,7 +175,7 @@ export type CoverageState =
   | 'not_collected'  // the collector ran and got nothing; the last reading is older than the last check
   | 'too_stale'      // the newest reading is older than the source's cadence allows
   | 'not_exported'   // Pulse holds revisions past the consumer's checkpoint
-  | 'rejected';      // the store refused at least one of this source's revisions in the last receipt
+  | 'rejected';      // a relevant refusal or withdrawal is still in the window
 
 export interface CoverageInput {
   source: string;
@@ -149,12 +188,15 @@ export interface CoverageInput {
   checkpoint: number | null;        // consumer's through_revision_id, null = no consumer named
   pendingRevisions: number | null;  // this source's revisions past the checkpoint
   refusedInLastReceipt: boolean;
+  covered?: boolean;                 // a matching checked receipt for every current identity
+  withdrawals?: number;
 }
 
 export interface CoverageRow {
   source: string; membership: string; cadence: string | null; stale_after_days: number | null;
   window: { first: string | null; last: string | null };
   last_accepted_on: string | null; last_recorded_at: string | null;
+  withdrawals: number;
   lag_days: number | null;              // today - newest observed_on
   export_lag_revisions: number | null;  // revisions not yet past the checkpoint (0 when delivered)
   health: CoverageInput['health'];
@@ -168,31 +210,39 @@ export function coverageFor(i: CoverageInput): CoverageRow {
   const entry = i.source === 'fwi' ? { cadence: 'daily', staleAfterDays: 2 } : entryFor('fwi', i.source);
   const staleAfter = entry?.staleAfterDays ?? 2;
   const lag = i.lastObserved ? days(i.today, i.lastObserved) : null;
-  const pending = i.checkpoint === null ? null : (i.pendingRevisions ?? 0);
+  const pending = i.checkpoint === null ? null : i.pendingRevisions;
   const base = {
     source: i.source, membership: i.source === 'fwi' ? 'composite' : membership(i.source),
     cadence: entry?.cadence ?? null, stale_after_days: entry?.staleAfterDays ?? null,
     window: { first: i.firstObserved, last: i.lastObserved },
-    last_accepted_on: i.lastObserved, last_recorded_at: i.lastRecordedAt,
+    last_accepted_on: null, last_recorded_at: i.lastRecordedAt, withdrawals: i.withdrawals ?? 0,
     lag_days: lag, export_lag_revisions: pending, health: i.health,
   };
-  if (!i.lastObserved) return { ...base, state: 'no_evidence', reason: 'no reading in the window' };
+  if (i.withdrawals) return { ...base, state: 'rejected', reason: 'Withdrawal in this window. Reconcile the retired value with the receiving store.' };
+  if (!i.lastObserved || !i.firstObserved) return { ...base, state: 'no_evidence', reason: 'no reading in the window' };
   if (lag !== null && lag > staleAfter) {
     return { ...base, state: 'too_stale', reason: `newest reading ${i.lastObserved} is ${lag} days old; ${entry?.cadence ?? 'this'} source allows ${staleAfter}` };
+  }
+  if (lag == null || !Number.isFinite(lag) || lag < 0 || i.firstObserved > i.lastObserved) {
+    return { ...base, state: 'no_evidence', reason: 'Invalid observation window' };
   }
   if (i.health?.status === 'failed' && i.health.last_checked && i.health.last_checked.slice(0, 10) > i.lastObserved) {
     return { ...base, state: 'not_collected', reason: `collector failed at ${i.health.last_checked}; last reading ${i.lastObserved} is carried` };
   }
-  if (i.refusedInLastReceipt) return { ...base, state: 'rejected', reason: 'the store refused this source in the last delivery' };
+  if (i.checkpoint === null) return { ...base, state: 'not_exported', reason: 'No consumer named. Delivery is unconfirmed.' };
+  if (i.refusedInLastReceipt) return { ...base, state: 'rejected', reason: 'A receipt reports a refusal for this source in the window' };
   // A reading written before the revision log existed (migration 026) has no
   // revision, so no consumer can have received it: it is not exported until
   // its next write records one. Calling it delivered would claim a delivery
   // that never happened.
-  if (i.checkpoint !== null && i.lastRevisionId === null) {
+  if (i.lastRevisionId === null) {
     return { ...base, state: 'not_exported', reason: `the reading of ${i.lastObserved} predates the revision log; it is exported with its next revision` };
   }
-  if (i.checkpoint !== null && i.lastRevisionId !== null && i.lastRevisionId > i.checkpoint) {
+  if (i.lastRevisionId > i.checkpoint) {
     return { ...base, state: 'not_exported', reason: `revision ${i.lastRevisionId} is past the checkpoint ${i.checkpoint}` };
   }
-  return { ...base, state: 'delivered', reason: i.checkpoint === null ? 'current in Pulse (no consumer named)' : 'delivered through the checkpoint' };
+  if (pending !== 0 || !i.covered) {
+    return { ...base, state: 'not_exported', reason: 'A checked receipt for every current measurement is unavailable' };
+  }
+  return { ...base, last_accepted_on: i.lastObserved, state: 'delivered', reason: 'Current observations covered by the consumer receipt' };
 }

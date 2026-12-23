@@ -2,7 +2,7 @@
 // Run with `npm run test:watch`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCOUNT_REFUSAL, alertBody, barBody, findAtBar, findInputAlerts } from './input-watch-lib.mjs';
+import { ACCOUNT_REFUSAL, alertBody, barBody, findAtBar, findInputAlerts, publicHealth } from './input-watch-lib.mjs';
 
 const TODAY = '2026-11-13';
 const healthy = (source) => ({ source, status: 'healthy', last_success: `${TODAY}T06:01:04Z`, last_checked: `${TODAY}T06:01:04Z`, metadata: { last_error: null } });
@@ -78,3 +78,58 @@ test('inputs that miss single days are listed once they have no miss left (2026-
   assert.match(body, /a \\\| b/);
   assert.deepEqual(findAtBar({ inputs: { adzuna: inputs.adzuna } }), []);
 });
+
+test('27 deliveries remain eligible while the warning asks for vigilance', () => {
+  const atBar=findAtBar({inputs:{newsapi:{delivered:27, missed:['2026-12-01','2026-12-02','2026-12-03']}}});
+  const body=barBody({today:'2026-12-22',atBar});
+  assert.equal(atBar.length,1);
+  assert.equal(atBar[0].below,false);
+  assert.match(body,/0 below.*1 exactly at/);
+  assert.match(body,/27 passes the delivery test/);
+  assert.doesNotMatch(body,/cannot start or hold/);
+});
+
+test('older provider responses do not travel with the issue or receipt', () => {
+  for (const [detail, expected, account] of [
+    ['HTTP 401 received from example.invalid/NOT_FOR_DISPLAY', 'HTTP 401', true],
+    ['HTTP 429 seen, NOT_FOR_DISPLAY', 'HTTP 429', false],
+    ['HTTP 503 received, NOT_FOR_DISPLAY', 'HTTP 503', false],
+    ['Unknown connection reason NOT_FOR_DISPLAY', 'Provider connection failed', false],
+    ['held by the anomaly guard (z 14.8)', 'held by the anomaly guard (z 14.8)', false],
+    ['DataForSEO task failed (40210): NOT_FOR_DISPLAY', 'DataForSEO request failed (40210)', true],
+  ]) {
+    const source = 'serpapi_jobs';
+    const row = publicHealth({ ...failed(source, detail), metadata: { provider: 'NOT_FOR_DISPLAY', last_error: detail } });
+    assert.equal(row.metadata.last_error, expected);
+    const a = findInputAlerts({ today: TODAY, inputs: { [source]: { missed: [TODAY] } }, health: [row] });
+    assert.equal(a[0]?.rule === 'account', account);
+    const atBar = findAtBar({ inputs: { [source]: { delivered: 27 } } });
+    const report = barBody({ today: TODAY, atBar, health: [row] });
+    assert.doesNotMatch(JSON.stringify([row, a, report]), /NOT_FOR_DISPLAY/);
+  }
+});
+
+// DataForSEO Appendix, Errors, checked 22 Dec 2026. These are response
+// codes inside the JSON envelope, independent of the transport status.
+for (const [code, account, reason] of [
+  [40100, true, 'not authorised'], [40101, false, 'internal search engine error'],
+  [40102, false, 'no results'], [40103, false, 'execution failed'],
+  [40104, true, 'verification required'], [40105, false, 'deleted task'],
+  [40106, false, 'partial results'], [40107, false, 'timeout'],
+  [40200, true, 'payment required'], [40201, true, 'access paused'],
+  [40202, false, 'rate limit'], [40203, true, 'cost limit'],
+  [40204, true, 'subscription required'], [40205, false, 'hourly duplicate limit'],
+  [40206, false, 'daily duplicate limit'], [40207, true, 'address restriction'],
+  [40208, true, 'account blocked'], [40209, false, 'concurrent query limit'],
+  [40210, true, 'insufficient funds'],
+]) {
+  test(`DataForSEO ${code} • ${reason}`, () => {
+    const source = 'serpapi_linkedin';
+    const health = [publicHealth(failed(source, `DataForSEO request failed (${code}): untrusted diagnostic`))];
+    for (const missed of [[TODAY], ['2026-11-12', TODAY]]) {
+      const alerts = findInputAlerts({ today: TODAY, inputs: { [source]: { missed } }, health });
+      assert.deepEqual(alerts.map(a => a.rule), account ? ['account'] : missed.length === 2 ? ['missed'] : []);
+    }
+    assert.doesNotMatch(JSON.stringify(health), /untrusted/);
+  });
+}

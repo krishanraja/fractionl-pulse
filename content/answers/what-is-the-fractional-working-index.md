@@ -2,9 +2,9 @@
 title: What is the Fractional Working Index?
 slug: what-is-the-fractional-working-index
 description: The Fractional Working Index (FWI) explained: what it measures, its three pillars and weights, its five bands, how often it updates and its limits.
-answer: The Fractional Working Index (FWI) is a free 0 to 100 composite of fractional leadership market health, published by Fractionl as Pulse. It weights demand 50%, supply 20% and culture 30%, is recalculated after each daily ingest, and from 26 October 2026 publishes each reading as a whole number with its band.
+answer: The Fractional Working Index (FWI) is a free daily measure of fractional leadership market conditions from Pulse by Fractionl. It combines demand, supply and culture on a scale of 0 to 100. Their usual weights are 50%, 20% and 30%. Since 26 October 2026 each reading includes a band.
 datePublished: 2026-10-21
-dateModified: 2026-10-23
+dateModified: 2026-12-22
 related: how-reliable-is-the-fractional-working-index, how-to-cite-the-fractional-working-index
 keywords: Fractional Working Index, FWI, fractional leadership index, fractional executive market
 ---
@@ -38,7 +38,9 @@ If a pillar has no usable data for a reading, its weight is redistributed across
 
 ## How often it changes
 
-The score is recalculated after each successful daily ingest. It is interpreted through a weekly brief and seven-day role windows, so the honest description is "recalculated daily, read weekly". The response field `meta.nextUpdate` is a legacy next-Sunday marker; use `meta.asOf` for the date of a reading.
+A new reading is due each day at 09:00 UTC. The first published score for that date stands. An input that arrives later can inform a future reading. Pulse also publishes a weekly brief and compares role demand in seven-day windows.
+
+Use `meta.asOf` for the date of the score. `meta.nextUpdate` is a schedule hint. Some versions report a weekly marker and newer ones give the next daily cutoff. Check the reading itself before citing it.
 
 ## Where to read it
 

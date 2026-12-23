@@ -18,9 +18,11 @@ test('only requests for a date take the temporary redirect before filesystem res
     source:'/',has:[{type:'query',key:'week'}],destination:'/reading',permanent:false,
   }]);
   assert.equal(config.rewrites.find(r=>r.source==='/reading').destination,'/api/reading');
+  const header=config.headers.find(r=>r.source==='/dated-entry.js');
+  assert.match(header.headers[0].value,/must-revalidate/);
 });
 
-test('one dated anonymous read, standalone HTML, no raw fields', async () => {
+test('one dated anonymous read, deferred app enhancement, no raw fields', async () => {
   const row=reading(date);
   row.metadata.diagnostics='A private diagnostic';
   const calls=[];
@@ -43,7 +45,7 @@ test('one dated anonymous read, standalone HTML, no raw fields', async () => {
   assert.match(body,/<title>Fractional Working Index on 2026-12-22 · 49 \(44 to 54\), Stable/);
   assert.match(body,/Google Trends via DataForSEO used the observation from 2026-12-20/);
   assert.match(body,/Data coverage 93%\. https:\/\/pulse\.fractionl\.ai\/\?week=2026-12-22/);
-  assert.doesNotMatch(body,/src="\/dated-entry\.js"/);
+  assert.match(body,/src="\/dated-entry\.js"/);
   assert.doesNotMatch(body,/A private diagnostic|synthetic-public|trial_trends|public\.invalid/);
   assert.match(result.headers.get('content-type'),/^text\/html/);
   assert.equal(result.headers.get('cache-control'),'no-store');

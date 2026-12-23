@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -21,34 +21,33 @@ import {
 import { Link } from 'react-router-dom';
 import fractionlIcon from '@/assets/fractionl-icon.png';
 import fractionlLogo from '@/assets/fractionl-logo.png';
+import { useMediaQuery } from '@/hooks/use-mobile';
 import { useRoleBreakdown } from '@/hooks/useRoleBreakdown';
 import { FRACTIONAL_ROLES } from '@/hooks/useUserRole';
 import { displayScore, formatDelta } from '@/lib/format';
+import { readingCopy } from '@/lib/readingCopy';
+import { label } from '../../supabase/functions/_shared/calculation.ts';
 import type { FWIData } from '@/lib/types';
+import { WeeklyRoleTable } from '@/components/WeeklyRoleTable';
+import { weeklyChange } from '@/lib/weeklyRole';
+import { RecentReadings } from '@/components/RecentReadings';
+import { PILLAR_WEIGHTS } from '../../supabase/functions/_shared/fwi-method.ts';
 import SiteFooter from '@/components/layout/SiteFooter';
 
-type Band = {
-  label: string;
-  lower: string;
-  className: string;
-};
-
-const bandFor = (score: number): Band => {
-  if (score >= 75) return { label: 'Surging', lower: 'surging', className: 'is-surging' };
-  if (score >= 60) return { label: 'Growing', lower: 'growing', className: 'is-growing' };
-  if (score >= 45) return { label: 'Stable', lower: 'stable', className: 'is-stable' };
-  if (score >= 30) return { label: 'Cooling', lower: 'cooling', className: 'is-cooling' };
-  return { label: 'Contracting', lower: 'contracting', className: 'is-contracting' };
-};
-
 interface PulseInstrumentProps {
-  data: FWIData;
+  data: FWIData | null;
+  refreshing: boolean;
+  refreshFailed: boolean;
   isLoading: boolean;
   unavailable: boolean;
   stale: boolean;
+  target: string | null;
+  onLatest: () => void;
   activeTab: string;
   onTabChange: (tab: string) => void;
   role: string | null;
+  roleFromLink: boolean;
+  roleNotice: string;
   onRoleChange: (role: string) => void;
   onAsk: (prompt?: string) => void;
   onShowMethodology: () => void;
@@ -61,12 +60,18 @@ interface PulseInstrumentProps {
 
 const PulseInstrument = ({
   data,
+  refreshing,
+  refreshFailed,
   isLoading,
   unavailable,
   stale,
+  target,
+  onLatest,
   activeTab,
   onTabChange,
   role,
+  roleFromLink,
+  roleNotice,
   onRoleChange,
   onAsk,
   onShowMethodology,
@@ -79,155 +84,231 @@ const PulseInstrument = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [askPrompt, setAskPrompt] = useState('Should I raise my rates?');
   const [expandedCard, setExpandedCard] = useState<'changed' | 'means' | 'do' | null>(null);
-  const { roles, isLoading: rolesLoading } = useRoleBreakdown();
+  const roleWindow = useRoleBreakdown(data?.asOf ?? null);
+  const { roles, isLoading: rolesLoading } = roleWindow;
 
-  const score = displayScore(data.today.overall);
-  const band = isLoading
-    ? { label: 'Loading', lower: 'loading', className: 'is-loading' }
-    : bandFor(score);
-  const delta = data.today.delta30d;
-  const deltaIsFlat = Math.abs(delta) < 0.05;
-  const deltaIsPositive = delta > 0;
-  const latestConfidence = data.monthly.confidence[data.monthly.confidence.length - 1] ?? 0;
-  const coverage = Math.max(0, Math.min(100, Math.round(latestConfidence * 100)));
-  const activeRole = role ?? roles[0]?.label ?? 'Fractional CMO';
-  // Never substitute another role's reading when the selected role is missing.
-  // A fallback here previously labelled the first available role (often CFO) as
-  // the viewer's chosen role, creating a materially misleading market read.
+  const mainRef = useRef<HTMLElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLElement>(null);
+  const compact = useMediaQuery('(max-width: 1023.98px)');
+  useEffect(() => {
+    if (!menuOpen) return;
+    if (!compact) { setMenuOpen(false); return; }
+    menu.current?.querySelector('button')?.focus();
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target) &&
+          !menuTrigger.current?.contains(event.target)) setMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenuOpen(false);
+      menuTrigger.current?.focus();
+    };
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [menuOpen, compact]);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const recoverFocus = useRef(false);
+  useEffect(() => {
+    if (unavailable || isLoading || !recoverFocus.current) return;
+    recoverFocus.current = false;
+    if (document.activeElement === document.body) mainRef.current?.focus();
+  }, [isLoading, unavailable]);
+
+  const score = data?.today.overall ?? null;
+  const level = score === null ? 'Loading' : label(score);
+  const band = { label: level, lower: level.toLowerCase(), className: `is-${level.toLowerCase()}` };
+  const copy = data ? readingCopy(data) : null;
+  const delta = data?.today.delta30d ?? null;
+  const previous = data?.today.comparedWith;
+  const deltaIsFlat = delta === 0;
+  const deltaIsPositive = delta !== null && delta > 0;
+  const movement = delta === null ? 'No 30-day comparison' : `${deltaIsPositive ? '+' : ''}${formatDelta(delta)} / 30 days`;
+  const coverage = data ? Math.round(data.monthly.confidence[data.monthly.confidence.length - 1] * 100) : null;
+  const weights = data?.weights ?? PILLAR_WEIGHTS;
+  const receipt = data?.receipt;
+  const pinned = target !== null;
+  const estimated = data?.archiveSupply === 'simulated_estimate';
+  const legacy = data && !receipt;
+  const componentScore = (value: number) => legacy ? value.toFixed(1) : displayScore(value);
+  const canAdvise = data?.basis && !stale && !refreshFailed;
+  const activeRole = role ?? 'Fractional CFO';
   const selectedRole = roles.find((item) => item.label === activeRole) ?? null;
   const roleDemand = selectedRole ? displayScore(selectedRole.score) : null;
-  const roleVsMarket = selectedRole ? selectedRole.score - data.today.demand.score : null;
+  const roleVsPeers = selectedRole?.vsRoleAverage;
+  const roleDays = selectedRole?.observedDays;
+  const evidence = selectedRole
+    ? `${roleDays} of 7 days · ${selectedRole.sources.length} ${selectedRole.sources.length === 1 ? 'source' : 'sources'} · ${selectedRole.observations} ${selectedRole.observations === 1 ? 'observation' : 'observations'}`
+    : null;
 
-  const timeline = useMemo(() => {
-    const values = data.monthly.overall.slice(-7);
-    const dates = data.monthly.dates.slice(-7);
-    if (values.length === 0) return { points: '', values: [] as number[], dates: [] as string[] };
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = Math.max(1, max - min);
-    const points = values.map((value, index) => {
-      const x = values.length === 1 ? 50 : (index / (values.length - 1)) * 100;
-      const y = 75 - ((value - min) / range) * 50;
-      return `${x},${y}`;
-    }).join(' ');
-    return { points, values, dates };
-  }, [data.monthly.dates, data.monthly.overall]);
+  const marketSentence = pinned
+    ? `On ${target} the level was ${band.lower}.${estimated ? ' The index includes simulated supply.' : ''}`
+    : stale || refreshFailed
+    ? `The ${data?.asOf} reading was ${band.lower}. Check for an update before using it.`
+    : copy?.band ?? '';
+  const roleSentence = rolesLoading ? 'Checking role demand…'
+    : roleWindow.failed ? 'The role comparison could not be loaded.'
+    : !selectedRole ? `No verified role demand reading for ${activeRole} in this window.`
+    : roleWindow.measured < 2 || roleVsPeers == null || roleWindow.average == null || roleDays === 1
+    ? `There is too little evidence to compare ${activeRole} with other roles.`
+    : `Over seven days, ${selectedRole.label} demand scored ${roleDemand} against an average of ${displayScore(roleWindow.average)} across ${roleWindow.measured} roles.`;
+  const comparison = selectedRole && weeklyChange(selectedRole);
+  const roleChange = isLoading || rolesLoading ? 'Retrieving'
+    : !comparison ? 'Unavailable'
+    : comparison.value === null ? comparison.text : `${comparison.text} vs prior week`;
 
-  const marketSentence = deltaIsFlat
-    ? `The market is ${band.lower} and holding its level.`
-    : `The market is ${band.lower}, ${deltaIsPositive ? 'with upward movement over 30 days.' : 'with downward movement over 30 days.'}`;
-
-  const roleSentence = selectedRole && roleVsMarket != null
-    ? `${selectedRole.label} demand is ${Math.abs(roleVsMarket) < 0.5 ? 'in line with' : roleVsMarket > 0 ? 'above' : 'below'} overall hiring demand.`
-    : `No current role-specific demand reading is available for ${activeRole}.`;
-
-  const decisionCue = band.label === 'Contracting' || band.label === 'Cooling'
-    ? 'Protect pipeline and validate demand before changing price or capacity.'
+  const decisionCue = !canAdvise
+    ? pinned ? 'Use the latest reading to consider a decision today.' : 'Wait for a current reading before changing a hiring or pricing plan.'
+    : coverage !== null && coverage < 75
+    ? 'Coverage is limited. Check the missing inputs and compare with your own enquiries.'
+    : band.label === 'Contracting' || band.label === 'Cooling'
+    ? 'Check whether qualified enquiries have fallen in your own pipeline before changing capacity.'
     : band.label === 'Surging' || band.label === 'Growing'
-    ? 'Pressure-test selective rate or capacity moves against your own pipeline.'
-    : 'Hold the broad market assumption steady and use your role read to decide.';
+    ? 'Check your proposal acceptance rate before changing price or capacity.'
+    : 'Compare your recent enquiries and accepted proposals. This index cannot tell you what to charge.';
 
   const submitAsk = (event: FormEvent) => {
     event.preventDefault();
+    if (!canAdvise || !askPrompt.trim()) return;
     onAsk(askPrompt);
   };
 
-  const selectTab = (tab: string) => {
-    onTabChange(tab);
-    setMenuOpen(false);
+  // The router can commit after the key event. Focusing the outgoing
+  // region reads the old score, even when the next screen is My role.
+  const pendingFocus = useRef<{ view: string; day: string | null; from: Element | null } | null>(null);
+  const focusView = () => {
+    mainRef.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
   };
+  useLayoutEffect(() => {
+    const request = pendingFocus.current;
+    pendingFocus.current = null;
+    if (!request || overlayOpen || request.view !== activeTab || request.day !== target) return;
+    // A closed menu can return focus to the body. Leave a newer user
+    // choice alone if they already moved to a different control.
+    if (document.activeElement === request.from || document.activeElement === document.body) focusView();
+  }, [activeTab, target, overlayOpen]);
+
+  const selectTab = (tab: string) => {
+    // Close from the trigger so a late collapse announcement cannot pull
+    // focus back from the destination in Firefox with Orca.
+    if (menuOpen) menuTrigger.current?.focus({ preventScroll: true });
+    setMenuOpen(false);
+    if (tab === activeTab) {
+      focusView();
+      return;
+    }
+    pendingFocus.current = { view: tab, day: target, from: document.activeElement };
+    onTabChange(tab);
+  };
+
+  const roleKind = roleFromLink ? 'Role from link' : role ? 'Selected role' : 'Example role';
+  const viewName = unavailable && activeTab !== 'data' ? 'Index reading unavailable'
+    : activeTab === 'role' ? `${roleKind}, ${activeRole}`
+    : activeTab === 'signals' ? 'Signal register'
+    : activeTab === 'insights' ? 'Interpretation'
+    : activeTab === 'data' ? 'Source status'
+    : 'Fractional Working Index';
 
   const navItems = [
     { id: 'dashboard', label: 'Index', icon: Activity },
+    { id: 'role', label: 'My role', icon: UserRound },
     { id: 'signals', label: 'Signals', icon: LayoutGrid },
-    { id: 'insights', label: 'Interpret', accessibleLabel: 'Interpretation', icon: BrainCircuit },
-    { id: 'data', label: 'Sources', accessibleLabel: 'Sources and methods', icon: Database },
+    { id: 'insights', label: 'Interpret', accessibleLabel: 'Interpret the index', icon: BrainCircuit },
+    { id: 'data', label: 'Sources', icon: Database },
   ];
-
-  const renderTrend = (mobile = false) => (
-    <div className={mobile ? 'pulse-mobile-trend' : 'pulse-timeline'} aria-label="Recent index readings">
-      {!mobile && (
-        <div className="pulse-section-kicker-row">
-          <span>Recent index timeline</span>
-          <span>Latest {score}</span>
-        </div>
-      )}
-      <svg viewBox="0 0 100 92" preserveAspectRatio="none" role="img" aria-label={`The latest index reading is ${score}`}>
-        <line x1="0" y1="75" x2="100" y2="75" className="pulse-chart-baseline" />
-        <polyline points={timeline.points} className="pulse-chart-line" />
-        {timeline.values.map((value, index) => {
-          const x = timeline.values.length === 1 ? 50 : (index / (timeline.values.length - 1)) * 100;
-          const min = Math.min(...timeline.values);
-          const max = Math.max(...timeline.values);
-          const y = 75 - ((value - min) / Math.max(1, max - min)) * 50;
-          const isLast = index === timeline.values.length - 1;
-          return <circle key={`${timeline.dates[index]}-${index}`} cx={x} cy={y} r={isLast ? 2.7 : 1.7} className={isLast ? 'pulse-chart-point is-current' : 'pulse-chart-point'} />;
-        })}
-      </svg>
-      {!mobile && (
-        <div className="pulse-timeline-labels" aria-hidden="true">
-          {timeline.dates.map((date, index) => (
-            <span key={`${date}-${index}`}>
-              {new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 
   const renderRoleLens = (mobile = false) => (
     <section className={mobile ? 'pulse-mobile-role-card' : 'pulse-role-lens'} aria-labelledby={mobile ? 'mobile-role-heading' : 'role-lens-heading'}>
       <div className="pulse-role-heading-row">
         <div>
-          <span className="pulse-section-kicker">Your role</span>
-          <h2 id={mobile ? 'mobile-role-heading' : 'role-lens-heading'}>{activeRole}</h2>
+          <span className="pulse-section-kicker" aria-live="polite">
+            {roleKind}
+          </span>
+          {mobile ? <h1 id="mobile-role-heading">{activeRole}</h1> : <h2 id="role-lens-heading">{activeRole}</h2>}
         </div>
         <label className="pulse-role-select-label">
           <span className="sr-only">Choose role</span>
-          <select value={activeRole} onChange={(event) => onRoleChange(event.target.value)}>
+          <select value={role ?? ''} onChange={(event) => onRoleChange(event.target.value)}>
+            <option value="" disabled>Choose role</option>
             {FRACTIONAL_ROLES.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
       </div>
+      {roleFromLink && role && (
+        <button type="button" className="pulse-note-link" onClick={event => {
+          event.currentTarget.closest('section')?.querySelector('select')?.focus();
+          onRoleChange(role);
+        }}>Use as my role</button>
+      )}
+      {roleNotice && <p role="status" className="pulse-role-note">{roleNotice}</p>}
       <div className="pulse-role-metrics">
         <div>
           <span>Demand for this role</span>
           <strong>{isLoading || rolesLoading ? '--' : roleDemand ?? '--'}</strong>
-          <small>{isLoading ? 'Retrieving' : selectedRole?.wowChange == null ? 'Current read' : `${selectedRole.wowChange > 0 ? '+' : ''}${formatDelta(selectedRole.wowChange)} WoW`}</small>
+          <small>{roleChange}</small>
         </div>
         <div>
           <span>Overall hiring demand</span>
-          <strong>{isLoading ? '--' : displayScore(data.today.demand.score)}</strong>
-          <small>{isLoading ? 'Retrieving' : data.today.demand.delta30d == null ? 'New series' : `${data.today.demand.delta30d > 0 ? '+' : ''}${formatDelta(data.today.demand.delta30d)} / 30d`}</small>
+          <strong>{isLoading ? '--' : componentScore(data.today.demand.score)}</strong>
+          <small>{isLoading ? 'Retrieving' : data.today.demand.delta30d == null ? 'No 30-day comparison' : `${data.today.demand.delta30d > 0 ? '+' : ''}${formatDelta(data.today.demand.delta30d)} / 30d`}</small>
         </div>
         <div>
           <span>Executive availability</span>
-          <strong>{isLoading || data.today.supply.score == null ? '--' : displayScore(data.today.supply.score)}</strong>
-          <small>{isLoading ? 'Retrieving' : data.today.supply.score == null ? 'Not measured' : 'Market-wide'}</small>
+          <strong>{isLoading || data.today.supply.score == null ? '--' : componentScore(data.today.supply.score)}</strong>
+          <small>{isLoading ? 'Retrieving' : data.today.supply.score == null ? 'Not measured' : estimated ? 'Simulated estimate' : 'Market-wide'}</small>
         </div>
         <div>
           <span>Market interest</span>
-          <strong>{isLoading ? '--' : displayScore(data.today.culture.score)}</strong>
-          <small>{isLoading ? 'Retrieving' : 'Market-wide'}</small>
+          <strong>{isLoading || data.today.culture.score == null ? '--' : componentScore(data.today.culture.score)}</strong>
+          <small>{isLoading ? 'Retrieving' : data.today.culture.score == null ? 'Not measured' : 'Market-wide'}</small>
         </div>
       </div>
-      <p className="pulse-role-note">{isLoading ? 'Loading the current role and market comparison.' : roleSentence}</p>
+      <p className="pulse-role-note" role="status">{isLoading ? 'Loading the role and market comparison.' : roleSentence}</p>
+      {roleWindow.failed && (
+        <button type="button" className="pulse-role-retry" onClick={event => {
+          if (roleWindow.isFetching) return;
+          event.currentTarget.closest('section')?.querySelector('select')?.focus();
+          roleWindow.retry();
+        }} aria-disabled={roleWindow.isFetching}>
+          {roleWindow.isFetching ? 'Checking roles…' : 'Retry role comparison'}
+        </button>
+      )}
+      {roleWindow.from && (
+        <p className="pulse-role-evidence">
+          US postings · {roleWindow.from} to {roleWindow.asOf}{evidence && ` · ${evidence}`}
+        </p>
+      )}
     </section>
   );
+
+  // A single keyed chart survives the change of layout. In particular, a
+  // selected manual citation must survive rotating a phone or zooming in.
+  const recentReadings = isLoading
+    ? <div className={`${compact ? 'pulse-mobile-trend' : 'pulse-timeline'} pulse-loading-copy`} role="status">
+        <span>Checking seven days of readings…</span>
+      </div>
+    : data && <RecentReadings key="week" data={data} mobile={compact} />;
 
   const renderDesktopIndex = () => (
     <div className="pulse-desktop-index">
       <section className="pulse-index-intro">
-        <p className="pulse-overline">Public market instrument</p>
+        <p className="pulse-overline">US fractional leadership</p>
         <h1>Fractional<br />Working Index</h1>
-        <p className="pulse-index-deck">One public read on the fractional executive market, with the evidence and limits kept in view.</p>
+        <p className="pulse-index-deck">A daily measure of hiring activity, executive availability and market interest.</p>
       </section>
 
-      <section className="pulse-score-band" aria-label={isLoading ? 'Loading the current Fractional Working Index reading' : `Fractional Working Index ${score}, ${band.label}`}>
+      <section className="pulse-score-band" aria-label={isLoading ? 'Loading the Fractional Working Index reading' : `Fractional Working Index ${score}, ${band.label}`}>
         <div className="pulse-score-figure">
           <div className="pulse-score-number">{isLoading ? '--' : score}</div>
-          {!isLoading && data.today.range && (
+          {data?.today.range && (
             <a className="pulse-score-range" href="/methodology#what-a-reading-is" aria-label={`Band ${data.today.range.low} to ${data.today.range.high}: how much the reading depends on which sources voted`}>
               Band {data.today.range.low} to {data.today.range.high}
             </a>
@@ -236,7 +317,9 @@ const PulseInstrument = ({
         <div className="pulse-score-state">
           <div className={`pulse-band-label ${band.className}`}><span />{band.label}</div>
           {isLoading ? (
-            <div className="pulse-delta is-flat" role="status" aria-live="polite"><RefreshCw /><strong>Retrieving</strong><span>latest evidence</span></div>
+            <div className="pulse-delta is-flat" role="status" aria-live="polite"><RefreshCw /><strong>Retrieving</strong><span>evidence</span></div>
+          ) : delta === null ? (
+            <div className="pulse-delta is-flat">No 30-day comparison</div>
           ) : (
             <div className={`pulse-delta ${deltaIsFlat ? 'is-flat' : deltaIsPositive ? 'is-up' : 'is-down'}`}>
               {deltaIsFlat ? <Minus /> : deltaIsPositive ? <ArrowUpRight /> : <ArrowDownRight />}
@@ -248,29 +331,27 @@ const PulseInstrument = ({
         <div className="pulse-score-meta">
           <strong>{isLoading ? '--' : `${coverage}%`}</strong>
           <span>{isLoading ? 'checking data coverage' : 'data coverage'}</span>
-          <small>{isLoading ? 'Checking live sources' : `As of ${new Date(`${data.asOf}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`}</small>
-          <button type="button" onClick={onRefresh} aria-label="Refresh index"><RefreshCw /></button>
+          <small>{isLoading ? 'Checking sources' : `As of ${data.asOf}`}</small>
+          <button type="button" onClick={onRefresh} aria-label="Refresh index" aria-disabled={isLoading || refreshing}><RefreshCw /></button>
         </div>
       </section>
 
-      {isLoading
-        ? <div className="pulse-timeline pulse-loading-copy" role="status" aria-live="polite">Retrieving the latest verified reading…</div>
-        : renderTrend()}
+      {recentReadings}
       {renderRoleLens()}
 
       <section className="pulse-calibration" aria-labelledby="calibration-heading">
         <div className="pulse-section-kicker-row">
-          <span id="calibration-heading">Index calibration</span>
+          <span id="calibration-heading">{data?.weightKnown ? 'Weights for this reading' : 'Standard weights'}</span>
           <button type="button" onClick={onShowMethodology}>View methodology <ArrowRight /></button>
         </div>
         <div className="pulse-calibration-grid">
           {[
-            ['Hiring activity', data.weights.demand, 'Demand'],
-            ['Executive availability', data.weights.supply, 'Availability'],
-            ['Market interest', data.weights.culture, 'Interest'],
+            ['Hiring activity', weights.demand, 'Demand'],
+            ['Executive availability', weights.supply, 'Availability'],
+            ['Market interest', weights.culture, 'Interest'],
           ].map(([label, weight, short]) => (
             <div key={String(label)}>
-              <div><span>{String(label)}</span><strong>{Math.round(Number(weight) * 100)}%</strong></div>
+              <div><span>{String(label)}</span><strong>{Number((Number(weight) * 100).toFixed(1))}%</strong></div>
               <span className="pulse-weight-track"><span style={{ width: `${Number(weight) * 100}%` }} /></span>
               <small>{String(short)} pillar</small>
             </div>
@@ -284,45 +365,47 @@ const PulseInstrument = ({
     {
       id: 'changed' as const,
       title: 'What changed',
-      body: isLoading ? 'Retrieving the latest verified movement.' : deltaIsFlat ? 'The overall index held its level over 30 days.' : `The overall index moved ${formatDelta(Math.abs(delta))} points ${deltaIsPositive ? 'higher' : 'lower'} over 30 days.`,
-      detail: isLoading ? 'This interpretation will appear when the current evidence has loaded.' : data.context?.overallContext ?? marketSentence,
+      body: isLoading ? 'Checking the dates of both readings.' : copy?.pair,
+      detail: copy?.detail,
       icon: Activity,
     },
     {
       id: 'means' as const,
       title: 'What it means',
-      body: isLoading ? 'Checking the market level against your role.' : `${marketSentence} ${roleSentence}`,
-      detail: 'The level and the movement are separate facts. Pulse shows both so a stable level is not mistaken for a forecast.',
+      body: isLoading ? 'Checking the market level against your role.' : canAdvise ? `${marketSentence} ${roleSentence}` : marketSentence,
+      detail: legacy ? 'Pulse published this reading under the earlier method, without a band.' :
+        `The band shows how much the reading depends on which sources voted.${copy?.carry ? ` ${copy.carry}` : ''}`,
       icon: BrainCircuit,
     },
     {
       id: 'do' as const,
       title: 'What to consider',
       body: isLoading ? 'A decision cue will appear after the evidence is verified.' : decisionCue,
-      detail: 'This is a decision cue, not financial advice. Open Ask the Index with your exact role, geography and decision for a bounded interpretation.',
+      detail: 'Postings cover advertised US roles. Referrals, agreed rates and signed contracts are outside this measure.',
       icon: ArrowUpRight,
     },
   ];
 
   const renderMobileIndex = () => (
     <div className="pulse-mobile-index">
-      <section className="pulse-mobile-score" aria-label={isLoading ? 'Loading the current Fractional Working Index reading' : `Fractional Working Index ${score}, ${band.label}`}>
-        <span>Fractional Working Index</span>
+      <section className="pulse-mobile-score" aria-label={isLoading ? 'Loading the Fractional Working Index reading' : `Fractional Working Index ${score}, ${band.label}`}>
+        <h1>Fractional Working Index</h1>
+        <span className="pulse-mobile-scope">US fractional leadership</span>
         <strong>{isLoading ? '--' : score}</strong>
-        {!isLoading && data.today.range && (
+        {data?.today.range && (
           <a className="pulse-score-range" href="/methodology#what-a-reading-is">Band {data.today.range.low} to {data.today.range.high}</a>
         )}
         <div className={`pulse-mobile-band ${band.className}`}>{band.label}<i /></div>
-        <p>{isLoading ? 'Retrieving latest evidence' : `${deltaIsPositive && !deltaIsFlat ? '+' : ''}${formatDelta(delta)} / 30 days`}</p>
-        <div className="pulse-mobile-coverage"><span>{isLoading ? 'Checking data coverage' : `${coverage}% data coverage`}</span><span>{isLoading ? 'Live sources' : data.asOf}</span></div>
+        <p>{isLoading ? 'Comparing dates' : movement}</p>
+        <div className="pulse-mobile-coverage"><span>{isLoading ? 'Data coverage' : `${coverage}% data coverage`}</span><span>{isLoading ? 'Verifying date' : data.asOf}</span></div>
       </section>
-      {isLoading ? <div className="pulse-mobile-trend pulse-loading-copy" role="status" aria-live="polite">Loading current timeline…</div> : renderTrend(true)}
+      {recentReadings}
       <section className="pulse-mobile-decisions" aria-label="Index interpretation">
         {taskCards.map((card) => {
           const Icon = card.icon;
           const expanded = expandedCard === card.id;
           return (
-            <button key={card.id} type="button" onClick={() => setExpandedCard(expanded ? null : card.id)} aria-expanded={expanded}>
+            <button key={card.id} type="button" disabled={isLoading} onClick={() => setExpandedCard(expanded ? null : card.id)} aria-expanded={expanded}>
               <span className="pulse-mobile-card-icon"><Icon /></span>
               <span className="pulse-mobile-card-copy"><strong>{card.title}</strong><span>{card.body}</span>{expanded && <small>{card.detail}</small>}</span>
               <ArrowRight className={expanded ? 'is-rotated' : ''} />
@@ -339,73 +422,82 @@ const PulseInstrument = ({
   const renderAskPanel = () => (
     <aside className="pulse-ask-panel" aria-labelledby="ask-panel-heading">
       <div className="pulse-ask-heading">
-        <span id="ask-panel-heading">Ask the Index</span>
-        <button type="button" onClick={() => setAskPrompt('')} aria-label="Clear Ask the Index question"><Minus /></button>
+        <span id="ask-panel-heading">{pinned ? 'Dated reading' : 'Ask the Index'}</span>
+        {!pinned && <button type="button" onClick={() => setAskPrompt('')} aria-label="Clear Ask the Index question"><Minus /></button>}
       </div>
-      <form onSubmit={submitAsk} className="pulse-ask-form">
+      {!pinned && <form onSubmit={submitAsk} className="pulse-ask-form">
         <label htmlFor="pulse-ask-question">Your decision</label>
         <div>
-          <input id="pulse-ask-question" value={askPrompt} onChange={(event) => setAskPrompt(event.target.value)} maxLength={280} placeholder="What are you deciding?" />
-          <button type="submit" aria-label="Ask the Index" disabled={!askPrompt.trim()}><Send /></button>
+          <input id="pulse-ask-question" autoComplete="off" className="ph-no-capture" value={askPrompt} disabled={!canAdvise} onChange={(event) => setAskPrompt(event.target.value)} maxLength={280} placeholder="What are you deciding?" />
+          <button type="submit" aria-label="Ask the Index" disabled={!canAdvise || !askPrompt.trim()}><Send /></button>
         </div>
-      </form>
+      </form>}
 
-      <div className="pulse-ask-stack">
+      <div className="pulse-ask-stack" aria-busy={isLoading}>
         <section>
-          <div className="pulse-ask-card-title"><span><Activity /></span><strong>Measured facts</strong></div>
+          <div className="pulse-ask-card-title"><span><Activity /></span><strong>{estimated ? 'Published figures' : 'Measured facts'}</strong></div>
           {isLoading ? (
-            <p role="status" aria-live="polite">Retrieving the latest measured facts.</p>
+            <p role="status" aria-live="polite">Retrieving the reading.</p>
           ) : (
             <ul>
-              <li>FWI is {score}, classified {band.lower}.</li>
-              <li>Hiring activity is {displayScore(data.today.demand.score)}.</li>
-              <li>Current data coverage is {coverage}%.</li>
+              <li>FWI {score} on {data.asOf}{data.today.range && ` (band ${data.today.range.low} to ${data.today.range.high})`}.</li>
+              {estimated && <li>Supply is a simulated estimate.</li>}
+              <li>Hiring activity was {componentScore(data.today.demand.score)}.</li>
+              <li>{legacy ? 'Reported' : 'Weighted'} data coverage was {coverage}%.</li>
+              {previous && <li>30 days earlier, {previous.overall} on {previous.date}.</li>}
+              {copy?.carry && <li>{copy.carry}</li>}
             </ul>
           )}
-          <div className="pulse-receipts"><span>20 inputs</span><span>6 roles</span><span>US primary</span></div>
+          {receipt && <div className="pulse-receipts">
+            <span>{receipt.count} of {receipt.possible} voting inputs</span>
+          </div>}
         </section>
         <section>
           <div className="pulse-ask-card-title"><span><BrainCircuit /></span><strong>What the data suggests</strong></div>
-          <p>{isLoading ? 'Interpretation will appear after the current evidence is verified.' : `${marketSentence} ${roleSentence}`}</p>
-          <div className="pulse-receipts"><span>Index level</span><span>30-day movement</span></div>
+          <p>{isLoading ? 'Interpretation will appear after the current evidence is verified.' : canAdvise ? `${marketSentence} ${roleSentence}` : marketSentence}</p>
         </section>
         <section className="is-decision">
           <div className="pulse-ask-card-title"><span><ArrowUpRight /></span><strong>What to consider</strong></div>
           <p>{isLoading ? 'A decision cue will appear after the current evidence is verified.' : decisionCue}</p>
-          <button type="button" onClick={() => onAsk(askPrompt)}>Ask about my situation <ArrowRight /></button>
+          {canAdvise && <button type="button" onClick={() => onAsk(askPrompt)}>Ask about my situation <ArrowRight /></button>}
         </section>
       </div>
 
       <button className="pulse-provenance-link" type="button" onClick={onShowMethodology}>
-        <FileText /> Sources and methods <span>20 tracked inputs</span><ArrowRight />
+        <FileText /> Sources and methods <span>{receipt ? `${receipt.possible} voting inputs` : 'How it works'}</span><ArrowRight />
       </button>
     </aside>
   );
 
-  const mobileRoleView = (
-    <div className="pulse-mobile-role-view">
+  const mobileRoleView = !unavailable && (
+    <div className="pulse-mobile-role-view pulse-desktop-secondary">
       {renderRoleLens(true)}
-      <p>We can measure hiring demand for this role. We do not yet have reliable role-by-role data for executive availability or market interest, so those two scores reflect the overall market.</p>
+      {roleWindow.comparison && <WeeklyRoleTable data={roleWindow.comparison} active={activeRole} />}
+      <p>Each source gets equal weight in the seven-day role score. Adzuna and Google Jobs can list the same US posting. The other figures describe the wider market on the reading date.</p>
     </div>
   );
 
   return (
     <div className="pulse-stage">
+      <a className="pulse-skip" href="#pulse-main">Skip to main content</a>
       <div className="pulse-product-frame">
         <header className="pulse-product-header">
-          <img className="pulse-mobile-brand-icon" src={fractionlIcon} alt="" />
+          {compact && <img className="pulse-mobile-brand-icon" src={fractionlIcon} alt="" />}
           <div className="pulse-brand-lockup">
-            <img src={fractionlLogo} alt="Fractionl" />
+            {!compact && <img src={fractionlLogo} alt="Fractionl" />}
             <span aria-hidden="true" />
             <strong>Pulse</strong>
           </div>
-          <p>Public market instrument for the<br />fractional executive economy</p>
-          <button type="button" className="pulse-mobile-menu-button" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen} aria-controls="pulse-mobile-menu" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}>
+          <nav className="pulse-header-links" aria-label="Resources">
+            <a href="/answers/how-to-cite-the-fractional-working-index">Citation guide</a>
+            <Link to="/pricing#partner">Partner access <ArrowUpRight aria-hidden="true" /></Link>
+          </nav>
+          <button type="button" ref={menuTrigger} className="pulse-mobile-menu-button" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen} aria-controls={menuOpen ? 'pulse-mobile-menu' : undefined} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}>
             {menuOpen ? <X /> : <Menu />}
           </button>
         </header>
 
-        <aside className="pulse-desktop-rail" aria-label="Primary navigation">
+        {!compact && <aside className="pulse-desktop-rail" aria-label="Primary navigation">
           <div className="pulse-rail-mark"><img src={fractionlIcon} alt="" /></div>
           <nav>
             {navItems.map((item) => {
@@ -418,51 +510,74 @@ const PulseInstrument = ({
             })}
           </nav>
           {isSignedIn ? (
-            <button type="button" onClick={onSignOut} aria-label="Sign out"><LogOut /><span>Exit</span></button>
+            <button type="button" onClick={onSignOut} aria-label="Sign out"><LogOut /><span>Sign out</span></button>
           ) : (
             <Link className="pulse-rail-auth-link" to="/login" aria-label="Sign in"><LogIn /><span>Sign in</span></Link>
           )}
-        </aside>
+        </aside>}
 
         {menuOpen && (
-          <nav id="pulse-mobile-menu" className="pulse-mobile-menu" aria-label="More navigation">
+          <nav ref={menu} id="pulse-mobile-menu" className="pulse-mobile-menu" aria-label="More navigation">
             <button type="button" onClick={() => selectTab('signals')}><LayoutGrid /> Signals</button>
             <button type="button" onClick={() => selectTab('insights')}><BrainCircuit /> Interpretation</button>
-            <button type="button" onClick={() => selectTab('data')}><Database /> Sources and methods</button>
-            <Link to="/pricing"><FileText /> Partner access</Link>
+            <button type="button" onClick={() => selectTab('data')}><Database /> Source status</button>
+            <a href="/answers/how-to-cite-the-fractional-working-index"><FileText /> Citation guide</a>
+            <Link to="/pricing#partner"><ArrowUpRight /> Partner access</Link>
             {isSignedIn
               ? <button type="button" onClick={() => { onSignOut(); setMenuOpen(false); }}><LogOut /> Sign out</button>
               : <Link to="/login"><LogIn /> Sign in</Link>}
           </nav>
         )}
 
-        <main className="pulse-product-main">
-          {stale && !unavailable && (
-            <p role="status" className="px-4 py-3 text-sm">
-              Last available reading from {data.asOf}. Check the sources before citing this result.
+        {/* Each destination gets a fresh landmark. Assistive clients may
+            otherwise keep its previous score description after navigation. */}
+        <main key={activeTab} id="pulse-main" ref={mainRef} tabIndex={-1} className="pulse-product-main" aria-label={viewName}
+          aria-describedby={!unavailable && data && activeTab === 'dashboard' ? 'pulse-read-status' : undefined}>
+          <span id="pulse-read-status" role="status" className="sr-only">{refreshing ? 'Refreshing index…' : !isLoading && data ? `${score}, ${band.label}, as of ${data.asOf}` : ''}</span>
+          {pinned && (
+            <div className="pulse-read-warning pulse-pinned">
+              <span role="status">{!target
+                ? 'Invalid reading date. Use one date in YYYY-MM-DD format, up to today.'
+                : `Reading for ${target}.${legacy ? ' Earlier method, published without a band.' : ''}${estimated ? ' Restated with simulated supply.' : ''}`}
+              </span>
+              <button type="button" onClick={() => {
+                pendingFocus.current = { view: activeTab, day: null, from: document.activeElement };
+                onLatest();
+              }}>View latest</button>
+            </div>
+          )}
+          {refreshFailed && (
+            <p role="status" className="pulse-read-warning">
+              Refresh failed. Showing the last verified reading from {data?.asOf}.
+              <button type="button" onClick={onRefresh} aria-disabled={refreshing}>Retry</button>
+            </p>
+          )}
+          {!pinned && stale && !unavailable && (
+            <p role="status" className="pulse-read-warning">
+              Last available reading from {data.asOf}. The daily update is overdue. Cite only as historical.
+              {!refreshFailed && <button type="button" onClick={onRefresh} aria-disabled={refreshing}>Check again</button>}
             </p>
           )}
           {unavailable && ['dashboard', 'role', 'signals', 'insights'].includes(activeTab) ? (
-            <section className="pulse-responsive-secondary pulse-desktop-secondary pulse-mobile-secondary">
+            <section className="pulse-responsive-secondary pulse-desktop-secondary pulse-mobile-secondary pulse-reading-recovery">
               <div className="pulse-secondary-heading" role="status">
                 <span>Fractional Working Index</span>
                 <h1>Index reading unavailable</h1>
-                <p>We could not verify a reading. Try again or review the data sources.</p>
+                <p>{pinned ? 'We could not verify the requested reading. No other date has been substituted.'
+                  : 'We could not verify a reading. Try again or review the data sources.'}</p>
               </div>
-              <button type="button" className="pulse-method-entry" onClick={onRefresh}>
-                <strong>Try again</strong><RefreshCw aria-hidden="true" />
-              </button>
+              {target !== '' && <button type="button" className="pulse-method-entry" ref={retryRef} aria-disabled={refreshing}
+                onClick={() => { recoverFocus.current = document.activeElement === retryRef.current; onRefresh(); }}>
+                <strong>{refreshing ? 'Checking again…' : 'Try again'}</strong><RefreshCw aria-hidden="true" />
+              </button>}
               <button type="button" className="pulse-method-entry" onClick={() => selectTab('data')}>
                 <strong>Review data sources</strong><ArrowRight aria-hidden="true" />
               </button>
             </section>
           ) : activeTab === 'dashboard' ? (
-            <>
-              <div className="pulse-desktop-only">{renderDesktopIndex()}</div>
-              <div className="pulse-mobile-only">{renderMobileIndex()}</div>
-            </>
+            compact ? renderMobileIndex() : renderDesktopIndex()
           ) : activeTab === 'role' ? (
-            <div className="pulse-mobile-only">{mobileRoleView}</div>
+            mobileRoleView
           ) : (
             <div className="pulse-responsive-secondary pulse-desktop-secondary pulse-mobile-secondary">
               {secondaryContent}
@@ -470,15 +585,15 @@ const PulseInstrument = ({
           )}
         </main>
 
-        {!unavailable && <div className="pulse-desktop-only">{renderAskPanel()}</div>}
+        {!compact && !unavailable && <div className="pulse-desktop-only">{renderAskPanel()}</div>}
 
         <SiteFooter variant="instrument" />
 
-        {!overlayOpen && (
+        {compact && !overlayOpen && !menuOpen && (
           <nav className="pulse-mobile-bottom-nav" aria-label="Mobile primary navigation">
-            <button type="button" onClick={() => selectTab('dashboard')} className={activeTab === 'dashboard' ? 'is-active' : ''}><Activity /><span>Index</span></button>
-            <button type="button" onClick={() => selectTab('role')} className={activeTab === 'role' ? 'is-active' : ''}><UserRound /><span>My role</span></button>
-            <button type="button" onClick={() => onAsk(askPrompt)}><MessageSquareText /><span>Ask</span></button>
+            <button type="button" aria-current={activeTab === 'dashboard' ? 'page' : undefined} onClick={() => selectTab('dashboard')} className={activeTab === 'dashboard' ? 'is-active' : ''}><Activity /><span>Index</span></button>
+            <button type="button" aria-current={activeTab === 'role' ? 'page' : undefined} onClick={() => selectTab('role')} className={activeTab === 'role' ? 'is-active' : ''}><UserRound /><span>My role</span></button>
+            <button type="button" disabled={!canAdvise} title={!canAdvise ? "Ask needs a current reading" : undefined} onClick={() => onAsk(askPrompt)}><MessageSquareText /><span>Ask</span></button>
           </nav>
         )}
       </div>

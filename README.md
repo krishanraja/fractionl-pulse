@@ -107,9 +107,10 @@ Base URL: `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1`
 | `GET /fwi-api/history?months=N` | Historical score observations, with `N` clamped to 1 through 12 |
 | `GET /fwi-roles` | Demand readings for the six covered roles |
 | `GET /export-brief` | Weekly brief as Markdown or JSON |
+| `GET /fwi-feed` | Up to 26 recent readings as RSS or JSON |
 | `POST /fwi-api/trigger` | Service-role-only ingestion trigger, not public |
 
-Optional API keys support operational rate controls. They are not a paid generic-data tier.
+The [OpenAPI 3.1 description](public/openapi.json) covers five public reads. See [agent integration](docs/AGENT_INTEGRATION.md) for the rollout boundary, citation rules and worked example. The optional key tracks operating limits.
 
 Hosted MCP server:
 
@@ -223,18 +224,34 @@ Run `npm run benchmark:verify` with Node 22.24 or 24, then `npm run benchmark:lo
 
 ## Verification
 
+Use Node 22.15 or newer. From a clean checkout, run the checks below. The build reads two public endpoints for static rendering and can finish with number-free pages if either is unavailable. The rehearsal uses only the built files, local handlers, simulated providers and an in-memory database.
+
 ```bash
-npx tsc --noEmit
-npm run build
+npm ci --no-audit --no-fund
+npx tsc --noEmit -p tsconfig.app.json
+npx tsc --noEmit -p tsconfig.node.json
+npx tsc --noEmit -p tsconfig.api.json
+npx tsc --noEmit -p tsconfig.e2e.json
 npm run lint
+npm test
+npm run answers:check
 npm run docs:audit
+npm run build
+npm run smoke:local
+```
+
+Run `npm run test:journeys` with the Chromium version installed for Playwright or point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at Chrome. See [reader checks](docs/DESIGN_SYSTEM.md) and the [operations runbook](docs/PULSE_OPERATIONS.md) for the remaining device and release checks.
+
+These separate diagnostics read public services. Investigate degraded results. Keep recording and recovery separate from diagnosis.
+
+```bash
 npm run audit
 npm run audit:json
 npm run citability
-npm run smoke:release -- --skip-site
+node scripts/publication-check.mjs --json
 ```
 
-The audit is read-only. It checks schedule adherence, source health, completeness, and provenance against the committed baseline. A degraded audit is an incident to investigate, not a result to hide. `smoke:release` exercises the public APIs, MCP compatibility, security boundaries, Ask the Index stream, discovery files, and live site routes; set `PULSE_URL` to verify a preview before production.
+**Reserve `npm run smoke:release` for an explicitly authorised live release.** It sends requests to real functions, including a metered Ask question when the current reading verifies. `--skip-site` skips the site pages only. `PULSE_URL` changes the site target and browser origin, while the functions stay live. A completed check cannot establish mailbox delivery.
 
 ## Documentation map
 

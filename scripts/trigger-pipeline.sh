@@ -8,13 +8,13 @@ usage() {
 Usage: $(basename "$0") <command> [options]
 
 Commands:
-  ingest                    Trigger current-week data collection
-  backfill <weeks>          Backfill N weeks of historical data (1-52, default 26)
+  ingest                    Trigger today’s UTC data collection
+  backfill <weeks>          Preview N weeks of legacy estimates (1-52, default 26)
 
 Options:
   --skip-trends             Skip Google Trends (much faster, recommended for large backfills)
-  --dry-run                 Log what would be written without inserting data
-  --date YYYY-MM-DD         Override target date (ingest only)
+  --dry-run                 Required for backfill. Provider requests can still incur fees.
+  --date YYYY-MM-DD         Assert today’s date in UTC (ingest only)
   --help                    Show this help message
 
 Environment:
@@ -23,7 +23,7 @@ Environment:
 Examples:
   export SUPABASE_SERVICE_ROLE_KEY='your-key-here'
   $(basename "$0") ingest
-  $(basename "$0") backfill 35 --skip-trends
+  $(basename "$0") backfill 35 --skip-trends --dry-run
   $(basename "$0") backfill 4 --dry-run
 EOF
   exit 0
@@ -85,7 +85,14 @@ case "${COMMAND}" in
     DATE_PARAM=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
-        --date) DATE_PARAM="?date=$2"; shift 2 ;;
+        --date)
+          if [[ -n "$DATE_PARAM" || "${2:-}" != "$(date -u +%Y-%m-%d)" ]]; then
+            echo "Supply today’s UTC date once or omit --date."
+            exit 1
+          fi
+          DATE_PARAM="?date=$2"
+          shift 2
+          ;;
         --help) usage ;;
         *) echo "Unknown option: $1"; exit 1 ;;
       esac
@@ -95,8 +102,11 @@ case "${COMMAND}" in
     ;;
 
   backfill)
-    WEEKS="${1:-26}"
-    shift || true
+    WEEKS="26"
+    if [[ $# -gt 0 && "$1" != --* ]]; then
+      WEEKS="$1"
+      shift
+    fi
     SKIP_TRENDS="false"
     DRY_RUN="false"
 
@@ -109,7 +119,11 @@ case "${COMMAND}" in
       esac
     done
 
-    echo "=== Triggering ${WEEKS}-week historical backfill ==="
+    if [[ "$DRY_RUN" != true || ! "$WEEKS" =~ ^([1-9]|[1-4][0-9]|5[0-2])$ ]]; then
+      echo "Legacy estimates are preview only. Use 1-52 weeks with --dry-run. Provider fees can still apply."
+      exit 1
+    fi
+    echo "=== Previewing ${WEEKS} weeks of historical estimates ==="
     echo "  skip_trends=${SKIP_TRENDS}  dry_run=${DRY_RUN}"
     echo ""
     call_endpoint "${BASE_URL}/functions/v1/backfill-historical?weeks=${WEEKS}&skip_trends=${SKIP_TRENDS}&dry_run=${DRY_RUN}" POST

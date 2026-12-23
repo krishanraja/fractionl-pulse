@@ -14,11 +14,14 @@ export async function fetchWithRetry(url: string, init: RequestInit = {}, tries 
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)));
   for (let i = 1; ; i++) {
     try {
-      const r = await fetchImpl(url, init);
+      init.signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(10000);
+      const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+      const r = await fetchImpl(url, { ...init, signal });
       if (!retryable(r.status) || i >= tries) return r;
       await r.body?.cancel();
     } catch (e) {
-      if (i >= tries) throw e;
+      if (init.signal?.aborted || i >= tries) throw e;
     }
     await wait(2500 * i);
   }

@@ -11,7 +11,7 @@ const RoleBreakdown = () => {
   if (roles.length === 0) {
     return (
       <div className="text-xs text-muted-foreground/60 text-center py-3">
-        Role-level data will appear after the first pipeline run.
+        No verified demand reading for this seven-day window.
       </div>
     );
   }
@@ -43,7 +43,7 @@ const RoleBreakdown = () => {
                 {role.label}
               </span>
               <span className="text-xs text-muted-foreground/70 shrink-0">
-                {role.rawValue} listings
+                {role.observations} observations
               </span>
             </div>
 

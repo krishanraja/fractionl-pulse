@@ -1,3 +1,5 @@
+import { DATAFORSEO_AUTH_CODES } from './account-refusal.ts';
+
 export const DATAFORSEO_API_BASE = 'https://api.dataforseo.com/v3';
 
 export interface DataForSeoTask<T = unknown> {
@@ -16,14 +18,25 @@ export interface DataForSeoEnvelope<T = unknown> {
   tasks?: Array<DataForSeoTask<T>>;
 }
 
+// IDs are retained for reconciliation. Response prose, URLs and request
+// bodies never belong in the receipt, even when a batch was rejected.
+export function taskIdentifier(id: unknown): id is string {
+  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(id);
+}
+
+const checkedCode = (code: unknown) =>
+  typeof code === 'number' && Number.isInteger(code) && code >= 10000 && code <= 99999 ? code : undefined;
+
 export class DataForSeoError extends Error {
   readonly statusCode?: number;
   readonly httpStatus?: number;
+  readonly rejectedWithoutTasks: boolean;
 
-  constructor(message: string, options: { statusCode?: number; httpStatus?: number } = {}) {
+  constructor(message: string, options: { statusCode?: number; httpStatus?: number; rejectedWithoutTasks?: boolean } = {}) {
     super(message);
     this.name = 'DataForSeoError';
-    this.statusCode = options.statusCode;
+    this.statusCode = checkedCode(options.statusCode);
+    this.rejectedWithoutTasks = options.rejectedWithoutTasks === true;
     this.httpStatus = options.httpStatus;
   }
 }
@@ -42,7 +55,7 @@ export function validateDataForSeoEnvelope<T>(
   }
   if (envelope.status_code !== 20000) {
     throw new DataForSeoError(
-      `DataForSEO request failed (${envelope.status_code ?? 'missing'}): ${envelope.status_message || 'unknown error'}`,
+      `DataForSEO request failed (${checkedCode(envelope.status_code) ?? 'missing'})`,
       { statusCode: envelope.status_code },
     );
   }
@@ -53,26 +66,38 @@ export function validateDataForSeoEnvelope<T>(
   for (const task of tasks) {
     if (!acceptedTaskCodes.includes(task.status_code ?? -1)) {
       throw new DataForSeoError(
-        `DataForSEO task failed (${task.status_code ?? 'missing'}): ${task.status_message || 'unknown error'}`,
+        `DataForSEO task failed (${checkedCode(task.status_code) ?? 'missing'})`,
         { statusCode: task.status_code },
       );
     }
   }
+  if (envelope.tasks_error !== undefined && envelope.tasks_error !== 0) {
+    throw new DataForSeoError('DataForSEO reported an incomplete batch');
+  }
   return tasks;
 }
 
-async function parseResponse<T>(response: Response): Promise<DataForSeoEnvelope<T>> {
+async function parseResponse<T>(response: Response, onTaskIds?: (ids: string[]) => void): Promise<DataForSeoEnvelope<T>> {
   let body: DataForSeoEnvelope<T>;
   try {
     body = await response.json() as DataForSeoEnvelope<T>;
   } catch {
     throw new DataForSeoError(`DataForSEO returned non-JSON HTTP ${response.status}`, { httpStatus: response.status });
   }
+  // Even a rejected batch can contain accepted, chargeable tasks. Surface
+  // only non-secret task IDs to the submission ledger before status checks.
+  if (onTaskIds && Array.isArray(body?.tasks)) {
+    onTaskIds(body.tasks.flatMap(task => taskIdentifier(task?.id) ? [task.id] : []));
+  }
   if (!response.ok) {
-    throw new DataForSeoError(
-      `DataForSEO HTTP ${response.status}: ${body.status_message || 'request failed'}`,
-      { statusCode: body.status_code, httpStatus: response.status },
-    );
+    // Only the HTTP response and an explicit, empty task list can confirm
+    // zero submissions. A message containing "401" is never a receipt.
+    const code = checkedCode(body?.status_code);
+    const rejectedWithoutTasks = response.status === 401 && Array.isArray(body?.tasks) && body.tasks.length === 0 &&
+      (body.status_code === undefined || (code != null && DATAFORSEO_AUTH_CODES.includes(code)));
+    throw new DataForSeoError(`DataForSEO HTTP ${response.status}`, {
+      statusCode: code, httpStatus: response.status, rejectedWithoutTasks,
+    });
   }
   return body;
 }
@@ -81,20 +106,20 @@ export async function dataForSeoPost<T>(
   path: string,
   tasks: Array<Record<string, unknown>>,
   credentials: { login: string; password: string },
-  options: { acceptedTaskCodes?: number[]; fetchImpl?: typeof fetch } = {},
+  options: { acceptedTaskCodes?: number[]; fetchImpl?: typeof fetch; onTaskIds?: (ids: string[]) => void } = {},
 ): Promise<Array<DataForSeoTask<T>>> {
   const fetchImpl = options.fetchImpl || fetch;
   // Paid POSTs are intentionally attempted once. An ambiguous response must be
   // reconciled using the caller's idempotency ledger before any resubmission.
   const response = await fetchImpl(`${DATAFORSEO_API_BASE}${path}`, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25000),
     headers: {
       Authorization: dataForSeoAuthHeader(credentials.login, credentials.password),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(tasks),
   });
-  return validateDataForSeoEnvelope(await parseResponse<T>(response), options.acceptedTaskCodes || [20000]);
+  return validateDataForSeoEnvelope(await parseResponse<T>(response, options.onTaskIds), options.acceptedTaskCodes || [20000]);
 }
 
 export async function dataForSeoGet<T>(
@@ -105,6 +130,7 @@ export async function dataForSeoGet<T>(
   const fetchImpl = options.fetchImpl || fetch;
   const response = await fetchImpl(`${DATAFORSEO_API_BASE}${path}`, {
     headers: { Authorization: dataForSeoAuthHeader(credentials.login, credentials.password) },
+    redirect: 'error', signal: AbortSignal.timeout(15000),
   });
   return validateDataForSeoEnvelope(await parseResponse<T>(response));
 }
@@ -114,9 +140,10 @@ export function requireTaskResult<T>(task: DataForSeoTask<T>): T[] {
   return task.result;
 }
 
-function numericValue(value: unknown): number {
+function numericValue(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
 // Absent is null, never 0. Google Trends returns null for a term in a period it
@@ -158,7 +185,7 @@ export function recentTermAverage(
   const measured: number[] = [];
   for (let i = timeline.length - 1; i >= 0 && measured.length < window; i--) {
     const value = timeline[i]?.[termIndex];
-    if (typeof value === 'number') measured.push(value);
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100) measured.push(value);
   }
   if (measured.length === 0) return null;
   return measured.reduce((a, b) => a + b, 0) / measured.length;
@@ -181,7 +208,8 @@ export function parseRelatedQueries(task: DataForSeoTask<Record<string, unknown>
         const rows = Array.isArray(container[group]) ? container[group] as Array<Record<string, unknown>> : [];
         for (const row of rows) {
           const query = [row.query, row.keyword, row.topic_title].find((value) => typeof value === 'string') as string | undefined;
-          if (query) output.push({ query, value: numericValue(row.value) });
+          const value = numericValue(row.value);
+          if (query && value !== null) output.push({ query, value });
         }
       }
     }
@@ -191,7 +219,12 @@ export function parseRelatedQueries(task: DataForSeoTask<Record<string, unknown>
 
 export function parseOrganicCount(task: DataForSeoTask<Record<string, unknown>>): number {
   const result = requireTaskResult(task);
-  return result.reduce((total, entry) => total + numericValue(entry.se_results_count), 0);
+  if (!result.length) throw new DataForSeoError('Missing organic result');
+  return result.reduce((total, entry) => {
+    const count = numericValue(entry.se_results_count);
+    if (count === null || !Number.isSafeInteger(count)) throw new DataForSeoError('Invalid organic result count');
+    return total + count;
+  }, 0);
 }
 
 export function parsePeopleAlsoAsk(task: DataForSeoTask<Record<string, unknown>>): Array<{ question: string; url?: string }> {
@@ -216,17 +249,18 @@ export function parsePeopleAlsoAsk(task: DataForSeoTask<Record<string, unknown>>
 
 export function parseGoogleJobs(task: DataForSeoTask<Record<string, unknown>>): Array<Record<string, unknown>> {
   const result = requireTaskResult(task);
-  return result.flatMap((entry) => Array.isArray(entry.items) ? entry.items as Array<Record<string, unknown>> : []);
+  if (!result.length || result.some(entry => {
+    const items = entry?.items, count = entry?.items_count;
+    if (items == null) return count !== 0;
+    return !Array.isArray(items) || items.some(item => !item || typeof item !== 'object' || Array.isArray(item)) ||
+      (count !== undefined && count !== items.length);
+  })) {
+    throw new DataForSeoError('Google Jobs response has no measured item count');
+  }
+  return result.flatMap(entry => Array.isArray(entry.items) ? entry.items as Array<Record<string, unknown>> : []);
 }
 
-/**
- * The production Google Jobs request, in one place so the preparer and ingest
- * record the same thing. Ingest reads the depth back from the preparation
- * ledger, never from here, so a ledger written before this constant existed
- * falls back to the depth that was in force then (10).
- */
-export const JOBS_REQUEST = { depth: 10, location_code: 2840, language_code: 'en', geography: 'US' } as const;
-export const TRIAL_DEPTH = 100;
+export { JOBS_REQUEST, TRIAL_DEPTH } from './job-search.ts';
 
 /**
  * What a depth-limited search asked for and what came back. A count equal to

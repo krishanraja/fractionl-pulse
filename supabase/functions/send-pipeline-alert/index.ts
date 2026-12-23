@@ -30,6 +30,8 @@ const FALLBACK_TO = (Deno.env.get('ALERT_FALLBACK_TO') || 'hello@krishraja.com')
   .map((s) => s.trim())
   .filter(Boolean);
 
+const escapeMarkup = (text: unknown) => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type' } });
@@ -55,7 +57,7 @@ serve(async (req) => {
     const isCritical = severity === 'critical';
     const detailRows = Object.entries(details || {})
       .map(([k, v]) =>
-        `<tr><td style="padding:6px 12px;color:#6b7280;font-size:13px;border-bottom:1px solid #f3f4f6;">${k}</td><td style="padding:6px 12px;font-size:13px;border-bottom:1px solid #f3f4f6;">${v ?? 'N/A'}</td></tr>`
+        `<tr><td style="padding:6px 12px;color:#6b7280;font-size:13px;border-bottom:1px solid #f3f4f6;">${escapeMarkup(k)}</td><td style="padding:6px 12px;font-size:13px;border-bottom:1px solid #f3f4f6;">${escapeMarkup(v ?? 'N/A')}</td></tr>`
       )
       .join('');
 
@@ -65,7 +67,7 @@ serve(async (req) => {
           <h2 style="margin:0;font-size:16px;">${isCritical ? 'Pipeline Failed' : 'Pipeline Warning'}: Pulse by Fractionl</h2>
         </div>
         <div style="border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px;">
-          <p style="margin:0 0 16px;color:#374151;font-size:14px;">${subject}</p>
+          <p style="margin:0 0 16px;color:#374151;font-size:14px;">${escapeMarkup(subject)}</p>
           <table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:6px;">
             <tbody>${detailRows}</tbody>
           </table>
@@ -77,7 +79,7 @@ serve(async (req) => {
 
     const send = (from: string, to: string[]) =>
       fetch('https://api.resend.com/emails', {
-        method: 'POST',
+        method: 'POST', signal: AbortSignal.timeout(6000),
         headers: {
           'Authorization': `Bearer ${RESEND_API_KEY}`,
           'Content-Type': 'application/json',
@@ -116,6 +118,7 @@ serve(async (req) => {
     }
 
     const result = await res.json();
+    if (typeof result?.id !== 'string' || !result.id.trim()) throw new Error('Missing alert acceptance receipt');
     return new Response(JSON.stringify({ ok: true, id: result.id, from: usedFrom }), {
       headers: { 'Content-Type': 'application/json' },
     });

@@ -1,18 +1,11 @@
-# Weekly read-only audit of the Pulse data pipeline.
-#
-# This is a backstop against the audit silently not happening — the failure mode
-# the pipeline is most prone to, since a scheduler that stops produces no signal
-# at all. It needs no secrets: scripts/pipeline-audit.mjs reads only public data
-# and writes nothing.
-#
-# It does not replace the judgement half of docs/WEEKLY_PIPELINE_AUDIT.md.
-# Nothing here decides whether a failing source is worth keeping.
+# Existing weekly public reads. Only the reporting step needs issue access.
+# The audit and trial check both run before a previous finding may be closed.
 name: Weekly pipeline audit
 
 on:
   schedule:
-    # Mondays 07:00 UTC — an hour after the 06:00 daily ingest, so the audit
-    # sees the day it is auditing.
+    # Mondays at 07:00 UTC. Inspect an early publication if verified.
+    # Otherwise use the day due at the last 09:00 UTC cutoff.
     - cron: '0 7 * * 1'
   workflow_dispatch:
 
@@ -20,122 +13,59 @@ permissions:
   contents: read
   issues: write
 
+concurrency:
+  group: weekly-pipeline-audit
+  cancel-in-progress: false
+
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      # No `npm ci` — the audit is dependency-free on purpose, so a broken
-      # lockfile can never be the reason the pipeline goes unwatched.
-      - name: Run audit
+      # Dependency-free. Do not let a broken lockfile disable monitoring.
+      - name: Check source receipts, public readings and candidate trials
         id: audit
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set +e
-          node scripts/pipeline-audit.mjs --receipt audit-receipt.json > audit.txt 2>&1
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
-          cat audit.txt
-          {
-            echo 'report<<AUDIT_EOF'
-            cat audit.txt
-            echo 'AUDIT_EOF'
-          } >> "$GITHUB_OUTPUT"
+          node scripts/weekly-report.mjs > report.txt
+          cat report.txt >> "$GITHUB_STEP_SUMMARY"
 
-      # The machine-readable receipt (scripts/receipt-lib.mjs): one state per
-      # index input, kept with the run so a reader need not parse the report.
-      - name: Keep the audit receipt
+      - name: Keep the dated evidence
+        id: receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pipeline-audit-receipt
-          path: audit-receipt.json
-          if-no-files-found: warn
+          path: |
+            audit-receipt.json
+            trial-receipt.json
+            weekly-report.json
+          if-no-files-found: error
           retention-days: 90
 
-      # The trial lane's gate, every week, so candidate inputs reach Krish with
-      # their evidence without anyone scheduling a review (2026-10-23).
-      - name: Trial lane gate
-        id: trial
-        run: |
-          set +e
-          node scripts/trial-evaluate.mjs > trial.txt 2>&1
-          cat trial.txt
-          {
-            echo 'report<<TRIAL_EOF'
-            cat trial.txt
-            echo 'TRIAL_EOF'
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Summary
-        run: |
-          {
-            echo '```'
-            cat audit.txt
-            echo '```'
-            echo '### Trial lane'
-            echo '```'
-            cat trial.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Open an issue when degraded
-        if: steps.audit.outputs.exit_code != '0'
+      - name: Reconcile the weekly issue
+        if: always() && !cancelled()
         uses: actions/github-script@v7
         env:
-          REPORT: ${{ steps.audit.outputs.report }}
-          TRIAL: ${{ steps.trial.outputs.report }}
-          CODE: ${{ steps.audit.outputs.exit_code }}
+          CHECKED: ${{ steps.audit.outcome }}
+          SAVED: ${{ steps.receipts.outcome }}
         with:
           script: |
-            const code = process.env.CODE;
-            const verdict = code === '2' ? '🔴 RED' : code === '1' ? '🟡 AMBER' : '⚠️ audit could not run';
-            const today = new Date().toISOString().slice(0, 10);
-            const { owner, repo } = context.repo;
-            const { weeksSection, replacedBy } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-issue-lib.mjs`);
-            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: 'pipeline-audit', state: 'open', per_page: 100 });
-            const made = await github.rest.issues.create({
-              owner,
-              repo,
-              title: `${verdict} — weekly pipeline audit ${today}`,
-              labels: ['pipeline-audit'],
-              body: [
-                `Automated run of \`scripts/pipeline-audit.mjs\`. Exit code \`${code}\`.`,
-                '',
-                'Findings are facts; the decisions in §2 of `docs/WEEKLY_PIPELINE_AUDIT.md`',
-                'still need a person. Nothing here has been fixed.',
-                '',
-                '```',
-                process.env.REPORT,
-                '```',
-                '',
-                '### Trial lane (candidate inputs; a READY trial needs a ruling)',
-                '```',
-                process.env.TRIAL,
-                '```',
-                '',
-                weeksSection(process.env.REPORT, replacedBy(Infinity, open)[0]?.body),
-              ].join('\n'),
-            });
-            // One audit issue is open at a time: the new one carries what is
-            // still failing, so the older ones hold nothing that is not here.
-            for (const old of replacedBy(made.data.number, open)) {
-              await github.rest.issues.createComment({ owner, repo, issue_number: old.number, body: `Replaced by #${made.data.number}, which lists what is still failing and for how many weeks.` });
-              await github.rest.issues.update({ owner, repo, issue_number: old.number, state: 'closed', state_reason: 'not_planned' });
-            }
-
-      - name: Close the audit issue when nothing is wrong
-        if: steps.audit.outputs.exit_code == '0'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const { replacedBy } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-issue-lib.mjs`);
-            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, labels: 'pipeline-audit', state: 'open', per_page: 100 });
-            for (const old of replacedBy(Infinity, open)) {
-              await github.rest.issues.createComment({ owner, repo, issue_number: old.number, body: `This week's audit found nothing wrong: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}` });
-              await github.rest.issues.update({ owner, repo, issue_number: old.number, state: 'closed', state_reason: 'completed' });
+            const fs = require('node:fs');
+            const { weeklyNotice } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/weekly-notice.mjs`);
+            const verified = process.env.CHECKED === 'success' && process.env.SAVED === 'success';
+            const result = verified ? JSON.parse(fs.readFileSync('weekly-report.json','utf8')) : {
+              date: new Date().toISOString().slice(0,10), status: 'INCOMPLETE',
+              text: 'Krish should review this run. The checks or stored evidence could not be verified. Earlier findings remain open.',
+            };
+            const receipt = await weeklyNotice(github, context, result);
+            core.info(JSON.stringify(receipt));
+            if (['INCOMPLETE', 'RED'].includes(receipt.status)) {
+              core.setFailed('Review the weekly evidence and open incident before closeout.');
             }

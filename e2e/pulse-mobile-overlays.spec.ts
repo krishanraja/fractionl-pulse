@@ -1,100 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const ACCEPTANCE_WIDTHS = [320, 375, 390, 768, 1024, 1280, 1440, 1920];
+import { installFixtures } from './fixtures';
 
-const scores = [
-  ['2026-08-11', 55, 68, 43, 54, 0.83],
-  ['2026-08-04', 53, 65, 42, 52, 0.82],
-  ['2026-07-28', 52, 64, 41, 51, 0.80],
-  ['2026-07-21', 50, 62, 40, 49, 0.79],
-  ['2026-07-14', 48, 60, 39, 47, 0.78],
-  ['2026-07-07', 45, 57, 38, 44, 0.76],
-  ['2026-06-30', 44, 55, 37, 43, 0.74],
-].map(([date, overall, demand, supply, momentum, confidence]) => ({
-  date,
-  overall_score: overall,
-  demand_score: demand,
-  supply_score: supply,
-  momentum_score: momentum,
-  confidence,
-  weights: { demand: 0.5, supply: 0.2, culture: 0.3 },
-  metadata: {},
-}));
+const ACCEPTANCE_WIDTHS = [320, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
 
-const roles = [
-  ['cfo', 91],
-  ['cmo', 76],
-  ['cto', 70],
-  ['coo', 64],
-  ['cro', 61],
-  ['ceo', 56],
-].map(([category, normalized]) => ({ category, raw_value: normalized, normalized_value: normalized }));
-
-const movers = [
-  { skill: 'Fractional CFO', type: 'demand', change_pct: 18, note: 'Hiring demand is above the current role average.' },
-  { skill: 'Podcast Mentions', type: 'culture', change_pct: -12, note: 'Discussion softened from the previous reading.' },
-];
-
-async function installFixtures(page: Page) {
-  await page.route('**/rest/v1/**', async (route) => {
-    const url = decodeURIComponent(route.request().url());
-    if (url.includes('/fwi_scores?')) {
-      await route.fulfill({ json: scores });
-      return;
-    }
-    if (url.includes('/movers?')) {
-      await route.fulfill({ json: movers });
-      return;
-    }
-    if (url.includes('/data_source_health?')) {
-      await route.fulfill({
-        json: [
-          { source: 'adzuna', status: 'healthy', last_checked: '2026-08-11T12:00:00Z', metadata: {} },
-          { source: 'serpapi_trends', status: 'degraded', last_checked: '2026-08-10T12:00:00Z', metadata: {} },
-        ],
-      });
-      return;
-    }
-    if (url.includes('/cached_insights?')) {
-      await route.fulfill({
-        json: [{
-          insights_json: [{
-            type: 'summary',
-            title: 'The market is stable',
-            body: 'Measured demand is holding while role-level conditions remain uneven.',
-            confidence: 0.82,
-            relatedSignals: ['Hiring demand', 'Market interest'],
-          }],
-          generated_at: '2026-08-11T12:00:00Z',
-          valid_until: '2026-08-18T12:00:00Z',
-        }],
-      });
-      return;
-    }
-    if (url.includes('/signals?') && url.includes('select=date')) {
-      await route.fulfill({ json: [{ date: '2026-08-11' }, { date: '2026-08-04' }] });
-      return;
-    }
-    if (url.includes('/signals?') && url.includes('date=eq.2026-08-11')) {
-      await route.fulfill({ json: roles });
-      return;
-    }
-    if (url.includes('/signals?') && url.includes('date=eq.2026-08-04')) {
-      await route.fulfill({
-        json: roles.map((role) => ({ category: role.category, normalized_value: Number(role.normalized_value) - 1 })),
-      });
-      return;
-    }
-    await route.fulfill({ json: [] });
-  });
-
-  await page.route('**/functions/v1/fwi-verdict', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/event-stream',
-      body: 'data: "Your role is running above the overall hiring market."\n\ndata: " Use your own pipeline before changing rates."\n\ndata: [DONE]\n\n',
+// The reviewed reference renderer is Linux Chromium. Keep the same
+// interaction assertions on every engine, and attach the other images
+// for inspection without treating different system fonts as equivalent.
+async function inspect(page: Page, name: string, fullPage = false) {
+  const job = test.info();
+  if (job.project.use.browserName === 'chromium' && process.platform === 'linux') {
+    await expect(page).toHaveScreenshot(name, { fullPage });
+  } else {
+    await job.attach(name, {
+      contentType: 'image/png',
+      body: await page.screenshot({ fullPage, animations: 'disabled' }),
     });
-  });
+  }
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -128,9 +50,14 @@ for (const width of ACCEPTANCE_WIDTHS) {
     await page.goto('/');
     const indexSurface = page.locator(width < 1024 ? '.pulse-mobile-index' : '.pulse-desktop-index');
     await expect(width < 1024 ? indexSurface.locator('.pulse-mobile-score') : indexSurface.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(indexSurface.locator(width < 1024 ? '.pulse-mobile-score > strong' : '.pulse-score-number')).toHaveText('55');
+    await expect(indexSurface.locator(width < 1024 ? '.pulse-mobile-score > strong' : '.pulse-score-number')).toHaveText('49');
+    await expect(indexSurface.getByText('Band 44 to 54')).toBeVisible();
+    await expect(indexSurface.locator(width < 1024 ? '.pulse-mobile-coverage' : '.pulse-score-meta')).toContainText('93%');
     await expectNoHorizontalOverflow(page);
-    await expect(page).toHaveScreenshot(`pulse-index-${width}.png`, { fullPage: true });
+    await expect(indexSurface.getByText('US fractional leadership', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Over seven days, Fractional CFO demand scored/).filter({visible:true}).first()).toBeVisible();
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+    await inspect(page, `pulse-index-${width}.png`, width >= 1024);
   });
 }
 
@@ -143,6 +70,7 @@ test.describe('mobile Pulse overlays', () => {
   });
 
   test('Sources and methods is branded, scrollable, and never covered by navigation', async ({ page }) => {
+    await expect(page.getByText('Band 44 to 54').filter({visible:true})).toBeVisible();
     const trigger = page.getByRole('button', { name: 'Sources and methods' }).first();
     await trigger.click();
 
@@ -166,7 +94,7 @@ test.describe('mobile Pulse overlays', () => {
     const visibleHeight = await page.evaluate(() => window.visualViewport?.height ?? window.innerHeight);
     expect(footerBox).not.toBeNull();
     expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(visibleHeight + 1);
-    await expect(page).toHaveScreenshot('pulse-method-mobile.png');
+    await inspect(page, 'pulse-method-mobile.png');
 
     await page.getByRole('button', { name: 'Close sources and methods' }).click();
     await expect(page.locator('.pulse-mobile-bottom-nav')).toBeVisible();
@@ -174,6 +102,7 @@ test.describe('mobile Pulse overlays', () => {
   });
 
   test('Ask the Index follows the visible viewport and exposes the streamed answer', async ({ page }) => {
+    await expect(page.getByText('Band 44 to 54').filter({visible:true})).toBeVisible();
     await page.locator('.pulse-mobile-bottom-nav').getByRole('button', { name: 'Ask' }).click();
     const surface = page.locator('.pulse-ask-surface');
     const input = page.getByLabel('What are you deciding?');
@@ -197,9 +126,11 @@ test.describe('mobile Pulse overlays', () => {
     await input.fill('Should I raise my rates?');
     await input.press('Enter');
     await expect(input).not.toBeFocused();
-    await expect(page.getByText('Your role is running above the overall hiring market.')).toBeVisible();
-    await expect(page.getByText('Use your own pipeline before changing rates.')).toBeVisible();
-    await expect(page).toHaveScreenshot('pulse-ask-keyboard-mobile.png');
+    const answer = page.getByRole('region', { name: 'Answer' });
+    await expect(answer.getByText(/On 2026-12-22 the US-focused FWI was 49/)).toBeVisible();
+    await expect(answer.getByText('Your pipeline may differ from the US picture.')).toBeVisible();
+    await expect(page.getByText('Check pending proposals before changing your terms.')).toBeVisible();
+    await inspect(page, 'pulse-ask-keyboard-mobile.png');
 
     await page.keyboard.press('Escape');
     await expect(page.locator('.pulse-mobile-bottom-nav')).toBeVisible();
@@ -215,13 +146,13 @@ test.describe('Pulse navigation and design-system integrity', () => {
 
     await page.locator('.pulse-mobile-menu-button').click();
     const menu = page.locator('#pulse-mobile-menu');
-    await expect(menu.getByRole('button', { name: /sources/i })).toHaveCount(1);
-    await expect(menu.getByRole('button', { name: 'Sources and methods' })).toBeVisible();
-    await menu.getByRole('button', { name: 'Sources and methods' }).click();
+    await expect(menu.getByRole('button', { name: /source/i })).toHaveCount(1);
+    await expect(menu.getByRole('button', { name: 'Source status' })).toBeVisible();
+    await menu.getByRole('button', { name: 'Source status' }).click();
 
     await expect(page.getByRole('heading', { name: 'Where the data comes from' })).toBeVisible();
     await expect(page.locator('.pulse-source-register')).toBeVisible();
-    await expect(page.locator('.pulse-source-row')).toHaveCount(2);
+    await expect(page.locator('.pulse-source-row')).toHaveCount(14);
     await expect(page.locator('.pulse-mobile-secondary').locator('.rounded-lg, .glass-card, .data-badge, .text-muted-foreground')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await expectNoDuplicateIds(page);
@@ -246,7 +177,7 @@ test.describe('Pulse navigation and design-system integrity', () => {
     await expectNoDuplicateIds(page);
 
     await page.goto('/?view=insights');
-    await expect(page.locator('.pulse-insight-card')).toHaveCount(1);
+    await expect(page.locator('.pulse-insight-card')).toHaveCount(4);
     await expect(page.locator('.pulse-mobile-secondary').locator('.rounded-lg, .glass-card, .data-badge, .text-muted-foreground')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await expectNoDuplicateIds(page);
@@ -260,6 +191,6 @@ test.describe('Pulse navigation and design-system integrity', () => {
     const rail = page.locator('.pulse-desktop-rail');
     await expect(rail.getByRole('button', { name: /sources/i })).toHaveCount(1);
     await expect(rail.getByRole('button', { name: 'Methods', exact: true })).toHaveCount(0);
-    await expect(rail.getByRole('button', { name: 'Sources and methods', exact: true })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Sources', exact: true })).toBeVisible();
   });
 });

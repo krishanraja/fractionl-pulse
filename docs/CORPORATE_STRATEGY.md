@@ -2,6 +2,8 @@
 
 **Status:** Canonical commercial strategy as of 11 August 2026
 
+**Evidence review, 22 December 2026.** This review leaves the 31 October gate, decision rules and proposed prices unchanged. The checks below concern public alternatives and advertised terms. They establish no Pulse payments or partner agreements.
+
 **Owner:** Fractionl
 
 **Product:** Pulse, home of the Fractional Working Index (FWI)
@@ -101,9 +103,7 @@ Private-equity portfolio talent and operating teams managing recurring interim o
 
 ## 4. User and buyer insight
 
-The user's assumption is supported: fractional executives benefit from the market read, but the benchmark itself is unlikely to earn a recurring individual subscription.
-
-The evidence is behavioural. Go Fractional publishes detailed demand and compensation benchmarks free. Where individuals do pay, the offer is closer to revenue creation: FindaFractional charges for qualified introductions and a success fee. The commercial distinction is simple:
+An executive can already read free demand and compensation reports from Go Fractional. FindaFractional lists an individual fee for access to introductions. These offers address different needs. We have no evidence here of how many people pay, or whether anyone would buy the public index.
 
 - **Information that helps an executive think:** free audience and distribution
 - **Qualified opportunity that can create revenue:** possible individual willingness to pay, but outside Pulse's job
@@ -180,9 +180,10 @@ The public REST API and MCP tools remain free under fair-use controls. Higher se
 
 ### Pricing evidence and limits
 
-- Staffing Industry Metrics lists benchmarking membership at £1,800 or US$1,800 per year. This proves an existing staffing intelligence budget, not willingness to pay Pulse's proposed price.
-- TechServe Alliance lists annual dues from US$1,495 to US$14,495 by revenue tier, with market insights among member benefits. This supports the broad range for an organisational information product.
-- Bolster lists executive-talent services from a US$2,500 on-demand fee plus markup to US$30,000 and higher search fees. This proves repeated executive hiring carries material economics, not that benchmark software alone commands those prices.
+- [Staffing Industry Metrics](https://www.staffingindustrymetrics.com/packages.html) advertises annual membership for one location from £1,800 in the UK or US$1,800 in the US. The proposed £6,000 is 3.33 times the UK starting price. Check whether the buyer has a budget and whether the additional comparison would change a recurring decision.
+- [TechServe Alliance](https://techservealliance.org/updated-membership-dues/) lists annual IT and engineering staffing dues from US$1,495 to US$14,495 on a 2024 page. These dues include other services. Confirm current terms before citing a price externally.
+- [JobAdder](https://jobadder.com/platform/operations/reporting) already compares placement speed with industry data in select regions. Ask the buyer to show the last decision made with the existing report. Test the same decision again with the matched comparison, and record any difference.
+- Remove Bolster from current price comparisons. Its old pricing page returned 404 on 22 December 2026. [Bolster](https://www.bolster.com/) reports winding down full-scale operations in 2025.
 
 No annual subscription price should be called validated until buyers pay it without a bespoke service burden that makes the software uneconomic.
 
@@ -245,20 +246,21 @@ Kill or reposition the paid membership if fewer than five of 25 qualified firms 
 
 ## 10. Evidence matrix
 
-Research reconciled 11 August 2026. Vendor studies are useful directional evidence and are labelled accordingly. Listed prices and vendor-reported demand are evidence of market behaviour or budget adjacency, not proof that a buyer will purchase Pulse.
+Initial review on 11 August 2026. Rechecked public reporting alternatives and commercial offers on 22 December. The vendor studies describe their own samples. Preserve each edition’s population and date. The listed fees describe offers. Payment, retention and decision value require customer evidence.
 
 | Claim | Evidence | Limits | Confidence | Decision effect |
 |---|---|---|---|---|
 | Interim C-suite demand is material and growing | [Heidrick & Struggles, 2026 High-End Independent Talent Report](https://www.heidrick.com/-/media/heidrickcom/files/attachments/2026-high-end-independent-talent-report.pdf?rev=11494cb97e73494f80b759b5fb4d72d7): interim C-suite demand up 151% since 2021 and 14% year over year; CFOs are 51% of leadership requests | Proprietary platform data from one provider | High for Heidrick's book, medium for the whole market | Maintain C-suite role focus and prioritise firms with repeated placements |
 | Buyers use independents to fill gaps and accelerate work | [Heidrick & Struggles, 2026 Talent Lens Survey](https://www.heidrick.com/-/media/heidrickcom/publications-and-reports/odt/2026-talent-lens-survey.pdf?hash=5B343ED30EE3DE8D128ECA415F085F0C&rev=cfa1d488e8c44135b798cd000332a705): clients use independents for skill gaps, objective insight, initiative acceleration, leadership bandwidth, and capacity | Survey of 3,810 full-time independents, not buyers directly | Medium-high | Product marketing should focus on repeated commercial decisions, not trend curiosity |
 | The addressable independent workforce is large | [MBO Partners, 2025 State of Independence](https://www.mbopartners.com/state-of-independence): 72.9 million US independents and 5.6 million earning over US$100,000 | Broad independent workforce, not fractional executives | Medium | Use as market context only, not TAM proof |
-| Free role-level demand and compensation benchmarks already exist | [Go Fractional, 2026 State of Fractional Work](https://www.gofractional.com/insights), [methodology](https://www.gofractional.com/insights/methodology), and [rate benchmarks](https://www.gofractional.com/insights/rates) publish platform demand and rate data across a broad role set | Vendor-owned dataset and survey; the vendor's live count and methodology page do not currently agree | High for competitive existence | Do not claim first or only; do not charge individuals for a generic benchmark |
-| Fractional executives pay for qualified opportunities | [FindaFractional pricing](https://www.findafractional.co.uk/platform-pricing): £40 monthly or £400 annual plus introduction and success fees | One UK marketplace's offer, not observed conversion data | Medium | Keep Pulse free for executives; revenue opportunity access is a different job |
-| Staffing firms have an existing benchmark budget | [Staffing Industry Metrics packages](https://www.staffingindustrymetrics.com/packages.html): £1,800 or US$1,800 annual membership | A bundle with multiple features; listed price does not prove sales volume | Medium-high | Use as a lower organisational pricing anchor |
-| Staffing associations charge material annual dues | [TechServe Alliance membership dues](https://techservealliance.org/updated-membership-dues/): US$1,495 to US$14,495 by company revenue | Membership includes more than insights | Medium | £6,000 annual membership is plausible enough to test, not validated |
-| Executive placement decisions carry large economics | [Bolster pricing](https://www.bolster.com/pricing): US$2,500 upfront plus markup for on-demand talent and much higher board/search fees | Different service and business model | Medium | Benchmark can be framed against placement economics, not priced as a placement fee |
+| Free role-level demand and compensation reports exist | [Go Fractional’s Fall 2026 summary](https://www.gofractional.com/insights/reports/state-of-fractional-work-fall-2026) describes 607 practitioners. Its separate [rate product](https://www.gofractional.com/insights/rates) combines 90 days of platform evidence. | The old methodology URL now leads to the spring report. Offers and asks do not establish accepted rates. | High for availability | Keep the public instrument free and cite the specific edition |
+| A marketplace offers access to introductions | [FindaFractional](https://www.findafractional.co.uk/platform-pricing) lists £40 monthly or £400 annually for executives plus meeting and success fees | No purchase or conversion data | High for listed terms | Separate access to opportunities from the benchmark question |
+| Placement software is a substitute | [JobAdder agency reporting](https://jobadder.com/platform/operations/reporting) includes placement speed comparisons in select regions | Availability and relevant executive coverage vary | High for feature, unknown fit | Check the existing report and the last unresolved decision first |
+| A staffing benchmark has an advertised price | [Staffing Industry Metrics](https://www.staffingindustrymetrics.com/packages.html) starts at £1,800 or US$1,800 annually for one location | No evidence of the target firm's budget | High for listed terms | Quantify what would justify a premium |
+| Industry association fees provide broad context | [TechServe Alliance](https://techservealliance.org/updated-membership-dues/) lists US$1,495 to US$14,495 by company revenue | 2024 US membership schedule with several services | Low as a comparator | Avoid using dues to justify a subscription fee |
+| The earlier Bolster price is obsolete | [Bolster’s statement](https://www.bolster.com/) describes its 2025 wind-down | The former price page is unavailable | High | Exclude from current price comparisons |
 | PE has repeat interim-leadership need | [Heidrick & Struggles, 2026 High-End Independent Talent Report](https://www.heidrick.com/-/media/heidrickcom/files/attachments/2026-high-end-independent-talent-report.pdf?rev=11494cb97e73494f80b759b5fb4d72d7): interim leadership is 51% of PE project mix | One provider's project mix | Medium-high | PE portfolio teams are a secondary ICP after dataset maturity |
-| Typical fractional engagements can support recurring firm economics | [Fractional Jobs hiring cost guide](https://www.fractionaljobs.io/help/how-much-does-fractional-talent-cost-to-hire): most leaders US$5,000 to US$10,000 per month, with role rate bands | Vendor estimate based on 100+ hires, not an independent study | Low-medium | Directional context only; do not use as a pricing proof |
+| US hiring costs use different units | [Fractional Jobs](https://www.fractionaljobs.io/blog/how-much-fractional-executives-actually-cost-to-hire) distinguishes retainers and hourly rates | Vendor guidance for US hiring | Medium | Keep currency, fee basis and time unit separate. Require a review before comparing sensitive terms. |
 
 ## 11. 10X rubric verdict
 

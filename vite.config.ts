@@ -18,19 +18,18 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     rollupOptions: {
+      input: { index: "index.html", dated: "src/reading.ts" },
       output: {
-        manualChunks(id) {
-          const moduleId = id.replace(/\\/g, '/');
-          if (!moduleId.includes('/node_modules/')) return undefined;
-          if (moduleId.includes('/chart.js/')) return 'chart';
-          if (moduleId.includes('/framer-motion/')) return 'motion';
-          if (moduleId.includes('/@radix-ui/')) return 'radix';
-          if (moduleId.includes('/@supabase/')) return 'supabase';
-          if (moduleId.includes('/@tanstack/')) return 'query';
-          if (moduleId.includes('/react-router') || moduleId.includes('/@remix-run/')) return 'router';
-          if (moduleId.includes('/react/') || moduleId.includes('/react-dom/') || moduleId.includes('/scheduler/')) return 'react';
-          if (moduleId.includes('/react-hook-form/') || moduleId.includes('/@hookform/') || moduleId.includes('/zod/')) return 'forms';
-          return undefined;
+        entryFileNames: chunk => chunk.name === "dated" ? "dated-entry.js" : "assets/[name]-[hash].js",
+        // The app and dated document share a reader. Group the two
+        // stable dependencies independently, then the reader's static
+        // imports. Dialogs and optional routes stay behind their imports.
+        codeSplitting: {
+          groups: [
+            { name: 'supabase', test: /\/node_modules\/@supabase\// },
+            { name: 'framework', test: /\/node_modules\/(?:react|react-dom|scheduler|react-router(?:-dom)?|@tanstack|@remix-run)\// },
+            { name: 'main', test: /\/src\/main\.tsx$/ },
+          ],
         },
       },
     },

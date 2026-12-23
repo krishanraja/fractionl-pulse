@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { METHOD_V2_EFFECTIVE } from '../_shared/fwi-method.ts';
+import { calendarDay, flaggedObservation } from '../_shared/reading.ts';
 import { calculateV2 } from './v2.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 
@@ -81,9 +82,12 @@ serve(async (req) => {
   // dates keep the v1 code below unchanged, so no published day is restated.
   // ?dry_run=1&method=v2 previews v2 on any date and writes nothing.
   const dryRun = params.get('dry_run') === '1';
+  if (!calendarDay(targetDate) || targetDate > new Date().toISOString().slice(0, 10)) {
+    return Response.json({ error: 'Invalid calculation date' }, { status: 400, headers: corsHeaders });
+  }
   if (targetDate >= METHOD_V2_EFFECTIVE || (dryRun && params.get('method') === 'v2')) {
     try {
-      const { status, body } = await calculateV2(supabase, targetDate, { dryRun });
+      const { status, body } = await calculateV2(supabase, targetDate, { dryRun, force: params.get('force') === 'true' });
       return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     } catch (error) {
       const message = (error as Error).message;
@@ -107,6 +111,7 @@ serve(async (req) => {
       .eq('date', targetDate);
 
     if (sigError) throw sigError;
+    if (signals?.some(flaggedObservation)) throw new Error('Unmeasured historical input');
     if (!signals || signals.length === 0) {
       return new Response(JSON.stringify({ 
         error: 'No signals found', 
@@ -420,9 +425,10 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('[FWI] Calculation failed:', error.message);
+    const message = error instanceof Error ? error.message : 'Calculation failed';
+    console.error('[FWI] Calculation failed:', message);
     return new Response(JSON.stringify({ 
-      error: error.message,
+      error: message,
       timestamp: new Date().toISOString(),
       date: targetDate
     }), {

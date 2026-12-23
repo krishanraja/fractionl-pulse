@@ -1,8 +1,7 @@
-import { lazy, Suspense } from "react";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import SurfaceBoundary from "@/components/SurfaceBoundary";
+import { lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { UserPreferencesProvider } from "@/hooks/useUserPreferences";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import Index from "./pages/Index";
 
@@ -25,32 +24,35 @@ const queryClient = new QueryClient({
   },
 });
 
+function Pages() {
+  const { pathname } = useLocation();
+  return (
+    <SurfaceBoundary key={pathname} kind="page" title="this page">
+      <Routes>
+        <Route path="/" element={<Index />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/pricing" element={<Pricing />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/fractional-cmo" element={<Index />} />
+        <Route path="/fractional-cfo" element={<Index />} />
+        <Route path="/fractional-cto" element={<Index />} />
+        <Route path="/fractional-coo" element={<Index />} />
+        <Route path="/fractional-cro" element={<Index />} />
+        <Route path="/fractional-ceo" element={<Index />} />
+        {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </SurfaceBoundary>
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <UserPreferencesProvider>
-        <TooltipProvider>
-          <BrowserRouter>
-            <Suspense fallback={<div role="status" className="min-h-screen bg-background" aria-label="Loading Pulse" />}>
-              <Routes>
-                <Route path="/" element={<Index />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/pricing" element={<Pricing />} />
-                <Route path="/terms" element={<Terms />} />
-                <Route path="/privacy" element={<Privacy />} />
-                <Route path="/fractional-cmo" element={<Index />} />
-                <Route path="/fractional-cfo" element={<Index />} />
-                <Route path="/fractional-cto" element={<Index />} />
-                <Route path="/fractional-coo" element={<Index />} />
-                <Route path="/fractional-cro" element={<Index />} />
-                <Route path="/fractional-ceo" element={<Index />} />
-                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </BrowserRouter>
-        </TooltipProvider>
-      </UserPreferencesProvider>
+      <BrowserRouter>
+        <Pages />
+      </BrowserRouter>
     </AuthProvider>
   </QueryClientProvider>
 );

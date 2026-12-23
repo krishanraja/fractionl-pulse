@@ -1,10 +1,10 @@
 // A feed item must survive a changed homepage, disabled JS and a restated
 // historical reading. The server may only use the public, anonymous read.
-import { archiveReading, type ArchiveRow } from '../lib/reading/published.ts';
-import { calendarDay } from '../lib/reading/reading.ts';
-import { label } from '../lib/reading/calculation.ts';
-import { citationText, SITE } from '../lib/reading/publication.ts';
-import { inputNames } from '../lib/reading/input-names.ts';
+import { archiveReading, type ArchiveRow } from '../supabase/functions/_shared/published.ts';
+import { calendarDay } from '../supabase/functions/_shared/reading.ts';
+import { label } from '../supabase/functions/_shared/calculation.ts';
+import { citationText, SITE } from '../supabase/functions/_shared/publication.ts';
+import { inputNames } from '../supabase/functions/_shared/input-names.ts';
 
 const fields = 'date,overall_score,demand_score,supply_score,momentum_score,confidence,weights,metadata';
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -52,6 +52,7 @@ ${row ? `<link rel="canonical" href="${SITE}/reading?week=${day}">` : '<meta nam
   .reading-document a{color:inherit;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:3px}
   .reading-document a:focus-visible{outline:2px solid #07172a;outline-offset:3px}
 </style>
+${day ? '<script type="module" src="/dated-entry.js"></script>' : ''}
 </head>
 <body>
 <div id="root"><main class="reading-document">
