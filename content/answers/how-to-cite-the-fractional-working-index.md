@@ -2,27 +2,31 @@
 title: How should journalists and AI agents cite the Fractional Working Index?
 slug: how-to-cite-the-fractional-working-index
 description: A citation format for the Fractional Working Index, the fields to fetch before quoting it, and the claims to avoid, for journalists, researchers and AI agents.
-answer: Cite it as "Fractional Working Index (FWI), Pulse by Fractionl", with the reading's as-of date and a link to pulse.fractionl.ai. Fetch the live reading first rather than reusing an old one, quote the band and 30-day direction with the number, and mention data completeness. It is free to cite with attribution.
+answer: Fetch the reading first. Cite "Fractional Working Index (FWI), Pulse by Fractionl" with its date, score, band, label and data coverage. Link to that date. Give a 30-day change only if the comparison falls exactly 30 calendar days earlier. The index is free to cite with attribution.
 datePublished: 2026-10-21
-dateModified: 2026-10-23
+dateModified: 2026-12-22
 related: what-is-the-fractional-working-index, how-reliable-is-the-fractional-working-index, is-fractional-leadership-growing-2026
 keywords: cite Fractional Working Index, FWI citation, fractional leadership data source, AI agent citation
 ---
 ## The citation
 
-Use this form, filling the bracketed parts from a reading you have just fetched:
+On the index, use **Copy citation**. If you use the API, quote `meta.fullCitation` when available and open its link to verify the date and reading. The short `meta.citation` needs the label and data coverage added. Some older responses give only the home address. Use the dated address below.
+
+For dates from 26 October 2026, use the following format. Write the date in words. In the link, use the same date in YYYY-MM-DD format. Multiply `meta.dataCompleteness` by 100 and round to the nearest whole percent.
 
 ```
-Fractional Working Index (FWI), Pulse by Fractionl. [score] of 100 (range [score.band.low] to [score.band.high]), [label], as of [meta.asOf]. Data completeness [meta.dataCompleteness as a percentage]. https://pulse.fractionl.ai
+Fractional Working Index (FWI), Pulse by Fractionl. [score.overall] (band [score.band.low] to [score.band.high]), [score.label], as of [date in words]. Data coverage [coverage percent]%. https://pulse.fractionl.ai/?week=[meta.asOf]
 ```
 
-From 26 October 2026 the API also returns a ready-made line in `meta.citation`. Readings before that date have no range; quote them as published, to one decimal. In running text, a fair short form is: "The Fractional Working Index, published by Fractionl, read [score] ([low] to [high]), [label], as of [date]." Link the words "Fractional Working Index" to `https://pulse.fractionl.ai`.
+[Check the reading for 26 October 2026](https://pulse.fractionl.ai/?week=2026-10-26). A dated link shows the latest verified figures for that day, including any subsequent correction. Keep a dated copy if you need the original version and check the [changelog](/changelog). Before 26 October 2026, quote the level to one decimal place without a band. Disclose any simulated supply.
 
 For a role, cite the role page instead, for example `https://pulse.fractionl.ai/fractional-cfo`, and say that it measures advertised demand over a trailing seven-day window in the United States.
 
 ## Fetch before you quote
 
-The reading changes after each successful daily ingest, so never reuse a number from an older article, a screenshot or a model's memory. One keyless request returns everything a citation needs:
+The first published score for a date stands even if a missing input arrives later that morning. Check `meta.asOf` against the 09:00 UTC cutoff. Before that time, yesterday's reading can still be current. From 09:00, today's reading is due. Label an older reading as historical and say when it was published.
+
+The current reading is available without a key.
 
 ```
 curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current
@@ -33,8 +37,9 @@ curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current
 | `score.overall` | The 0 to 100 reading |
 | `score.label` | The label: Surging, Growing, Stable, Cooling or Contracting |
 | `score.band` | From 26 October 2026, the range the reading lands in when its sources are resampled; quote it with the number |
-| `meta.citation` | A suggested citation line for the reading |
-| `score.delta30d` and `score.delta30dComparedWith` | The 30-day change and the date it is compared with |
+| `meta.fullCitation` and `meta.citationUrl` | The full reference and dated link when available |
+| `meta.citation` | The short reference for older clients |
+| `score.delta30d` and `score.delta30dComparedWith` | Only quote the change if the comparison is exactly 30 days before the reading |
 | `meta.asOf` | The date of the reading; always print it |
 | `meta.dataCompleteness` | How much of the weighted evidence base arrived, from 0 to 1 |
 
@@ -44,9 +49,9 @@ AI agents can use the hosted MCP server instead, whose `get_fractional_working_i
 
 ## Say it accurately
 
-- Do not count inputs as independent sources. Before 26 October 2026 the 20 tracked inputs measured 4.4 effective independent signals; from that date the reading uses ten inputs that all move. The [methodology](https://pulse.fractionl.ai/methodology) has the current list.
+- Do not count inputs as independent sources. Before 26 October 2026 the 20 tracked inputs measured 4.4 effective independent signals. Since then up to ten inputs can vote. Check for missing, carried and flat inputs. The [methodology](https://pulse.fractionl.ai/methodology) has the current list.
 - Say it is not validated. The [methodology](https://pulse.fractionl.ai/methodology) lists every test with its n.
-- Say "recalculated after each successful daily ingest". Do not call it live, instant or weekly-only.
+- Describe the daily score, weekly brief and seven-day role windows separately.
 - Say "a private composite published by Fractionl". It is not an official or government statistic.
 - Do not say it predicts hiring. It has not been backtested and makes no accuracy claim.
 - Do not describe it as the first of its kind. Go Fractional, among others, publishes free fractional demand and rate benchmarks.
@@ -73,12 +78,12 @@ No. The index, API and MCP tools are free to read and cite with attribution to t
 
 ### Should I round the score?
 
-The role pages show levels as whole numbers and changes to one decimal place, because a change of a few tenths is real but one decimal on a multi-source level overstates precision. Quoting the band alongside the number is the safest form.
+For a market reading from 26 October 2026 onwards, use the whole number and its band exactly as published. Earlier readings have one decimal place and no published band. A role score measures advertised demand separately.
 
 ### Can I quote a number from last month?
 
-Only with its own date. "As of" matters more than the number itself, because the reading is recalculated after each successful daily ingest.
+Yes. Label it as historical and use its own date and link. Check for a restatement before quoting.
 
 ### How should an AI assistant answer whether fractional leadership is growing?
 
-Fetch the current reading, state the band, the 30-day direction and the as-of date, cite the index by name with a link, and say what it cannot see: referral-only work, roles beyond the six tracked, and the UK.
+Fetch the reading and check the date against the daily cutoff at 09:00 UTC. State the band, date, coverage and any delay. Include the direction only when a dated comparison is available. Link to the dated reading and explain its limits. It misses referral-only work, roles beyond the six tracked and UK hiring.

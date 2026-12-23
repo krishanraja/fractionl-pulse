@@ -1,103 +1,128 @@
-// Dynamic Open Graph card for the FWI. Renders the current week's score + band so
-// fleet-posted links unfurl with this week's real reading. Edge runtime, no JSX
-// (React.createElement) to keep the build robust in a non-Next Vite project.
-//
-// `?role=cfo|cmo|cto|coo|cro|ceo` renders that role's advertised-demand reading
-// instead of the overall composite, so the six per-role SEO pages unfurl with
-// their own number rather than the market-wide one. Unknown or missing role
-// falls back to the composite card.
+// Link previews have the same publication rules as the crawlable page. A
+// pinned image may age out, but may never switch dates, roles or numbers.
 import React from 'react';
 import { ImageResponse } from '@vercel/og';
+import { currentSnapshot } from '../supabase/functions/_shared/public-reading.ts';
+import { roleSnapshot } from '../supabase/functions/_shared/public-roles.ts';
+import { ROLES } from '../supabase/functions/_shared/role-windows.ts';
+import { publicationCache } from '../supabase/functions/_shared/reading.ts';
 
 export const config = { runtime: 'edge' };
+const API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/';
+const h = React.createElement;
+type Card = { heading: string; value: string; caption: string; note: string; date?: string; role: boolean };
 
-const API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current';
-const ROLES_API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles';
-
-function band(score: number): { label: string; color: string } {
-  if (score >= 75) return { label: 'Surging', color: '#10b981' };
-  if (score >= 60) return { label: 'Growing', color: '#22c55e' };
-  if (score >= 45) return { label: 'Stable', color: '#eab308' };
-  if (score >= 30) return { label: 'Cooling', color: '#f97316' };
-  return { label: 'Contracting', color: '#ef4444' };
+async function read(path: string) {
+  try {
+    const response = await fetch(API + path, { signal: AbortSignal.timeout(4500) });
+    if (response.ok) return await response.json();
+  } catch {
+    // Never substitute a second endpoint for an unavailable reading.
+  }
+  return null;
 }
 
-const h = React.createElement;
+export async function preview(req: Request): Promise<Card> {
+  const params = new URL(req.url).searchParams;
+  const requested = params.get('role')?.toLowerCase();
+  const role = requested && Object.prototype.hasOwnProperty.call(ROLES, requested)
+    ? requested as keyof typeof ROLES
+    : null;
+  const byRole = params.has('role');
+  const heading = byRole ? (role ? `${ROLES[role]} demand` : 'Demand by role') : 'Fractional Working Index';
+  const fallback = {
+    heading,
+    role: byRole,
+    value: '',
+    caption: 'Check the dated reading',
+    note: byRole ? 'US advertised demand over seven days' : 'US signals of fractional executive work',
+  };
+  if (
+    (byRole && !role) || params.has('static') ||
+    ['role', 'asOf', 'level', 'low', 'high'].some((k) => params.getAll(k).length > 1)
+  ) return fallback;
+  const matches = (expected: Record<string, string | number>) =>
+    ['asOf', 'level', 'low', 'high'].every((key) =>
+      !params.has(key) || (key in expected && params.get(key) === String(expected[key]))
+    );
 
-const ROLE_KEYS = ['cfo', 'cmo', 'cto', 'coo', 'cro', 'ceo'];
+  if (role) {
+    const report = roleSnapshot(await read('fwi-roles'));
+    const lane = report?.roles.find((r) => r.role === role);
+    if (
+      !lane || lane.demandDisplay === null || !lane.band ||
+      !matches({ asOf: lane.asOf, level: lane.demandDisplay })
+    ) return fallback;
+    const sample = lane.observedDays === null
+      ? `${lane.observations} ${lane.observations === 1 ? 'observation' : 'observations'}`
+      : `${lane.observedDays} of 7 days observed`;
+    return {
+      heading,
+      role: true,
+      value: String(lane.demandDisplay),
+      date: lane.asOf,
+      caption: `${lane.band} · US advertised demand`,
+      note: `${sample} · ${lane.sources.length} ${lane.sources.length === 1 ? 'source' : 'sources'}`,
+    };
+  }
+  const market = currentSnapshot(await read('fwi-api/current'));
+  if (!market || !matches({ asOf: market.asOf, level: market.score, ...market.band })) return fallback;
+  return {
+    heading,
+    role: false,
+    value: String(market.score),
+    date: market.asOf,
+    caption: `${market.label} · Band ${market.band.low} to ${market.band.high}`,
+    note: `${
+      Math.round(market.coverage * 100)
+    }% weighted coverage · ${market.votes} votes · ${market.carried.length} carried`,
+  };
+}
 
 export default async function handler(req: Request) {
-  let requestedRole: string | null = null;
-  try {
-    const q = new URL(req.url).searchParams.get('role');
-    if (q && ROLE_KEYS.includes(q.toLowerCase())) requestedRole = q.toLowerCase();
-  } catch {
-    /* no role, render the composite card */
-  }
-
-  let score: number | null = null;
-  let asOf = '';
-  let heading = 'Fractional Working Index';
-  let footline = 'Weekly market health for the fractional executive economy';
-
-  if (requestedRole) {
-    try {
-      const r = await fetch(ROLES_API);
-      if (r.ok) {
-        const d = await r.json();
-        const hit = (d?.roles ?? []).find((x: { role: string }) => x.role === requestedRole);
-        if (hit?.demand != null) {
-          score = hit.demand;
-          asOf = d?.asOf ?? '';
-          heading = `${hit.label} demand`;
-          footline = 'Advertised demand, trailing 7 days, from the Fractional Working Index';
-        }
-      }
-    } catch {
-      /* fall through to the composite card */
-    }
-  }
-
-  if (score == null) {
-    try {
-      const r = await fetch(API);
-      if (r.ok) {
-        const d = await r.json();
-        score = d?.score?.overall ?? null;
-        asOf = d?.meta?.asOf ?? '';
-      }
-    } catch {
-      /* fall back to brandline */
-    }
-  }
-  // The index is a 0–100 gauge, so the card shows a whole number to match the app.
-  const shown = score != null ? Math.round(score) : null;
-  const b = shown != null ? band(shown) : { label: 'The Fractional Working Index', color: '#4338ca' };
-
-  const el = h(
-    'div',
+  const card = await preview(req);
+  const date = card.date ? `${card.role ? 'Week ending' : 'Reading of'} ${card.date}` : '';
+  const ink = '#07172a', paper = '#fbf7ed', amber = '#f5c463', muted = '#c3ccda';
+  const block = (style: React.CSSProperties, ...children: React.ReactNode[]) =>
+    h('div', { style: { display: 'flex', ...style } }, ...children);
+  const el = block(
     {
-      style: {
-        height: '100%', width: '100%', display: 'flex', flexDirection: 'column',
-        justifyContent: 'space-between', backgroundColor: '#0b1020', color: '#fff',
-        padding: '72px', fontFamily: 'sans-serif',
-      },
+      boxSizing: 'border-box',
+      width: 1200,
+      height: 630,
+      flexDirection: 'column',
+      backgroundColor: ink,
+      color: paper,
+      padding: '54px 68px',
+      justifyContent: 'space-between',
+      fontFamily: 'sans-serif',
     },
-    h('div', { style: { display: 'flex', alignItems: 'center', fontSize: 30, color: '#94a3b8', letterSpacing: 2 } }, 'PULSE BY FRACTIONL'),
-    h(
-      'div',
-      { style: { display: 'flex', flexDirection: 'column' } },
-      h('div', { style: { display: 'flex', alignItems: 'flex-end', gap: 24 } },
-        h('div', { style: { fontSize: shown != null ? 200 : 84, fontWeight: 700, color: b.color, lineHeight: 1 } }, shown != null ? String(shown) : 'FWI'),
-        shown != null ? h('div', { style: { fontSize: 56, fontWeight: 600, color: b.color, paddingBottom: 28 } }, b.label) : null,
-      ),
-      h('div', { style: { display: 'flex', fontSize: 36, color: '#cbd5e1', marginTop: 8 } }, heading),
+    block(
+      { justifyContent: 'space-between', alignItems: 'center' },
+      block({ fontSize: 26, letterSpacing: 4, color: amber, fontWeight: 700 }, 'PULSE BY FRACTIONL'),
+      block({ fontSize: 28, color: paper }, date),
     ),
-    h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 26, color: '#64748b' } },
-      h('div', { style: { display: 'flex' } }, footline),
-      h('div', { style: { display: 'flex' } }, asOf ? `as of ${asOf}` : ''),
+    block(
+      { flexDirection: 'column' },
+      block({ fontSize: 62, fontWeight: 700, letterSpacing: -2 }, card.heading),
+      card.value
+        ? block(
+          { alignItems: 'baseline' },
+          block({ fontSize: 174, fontWeight: 700, color: amber, lineHeight: 1.12 }, card.value),
+          block({ fontSize: 35, color: muted, marginLeft: 16 }, 'of 100'),
+        )
+        : null,
+      block({ fontSize: 40, marginTop: 8, color: card.value ? paper : amber }, card.caption),
+    ),
+    block(
+      { borderTop: '2px solid #465469', paddingTop: 24, fontSize: 26, color: muted, justifyContent: 'space-between' },
+      block({}, card.note),
+      block({}, 'pulse.fractionl.ai'),
     ),
   );
-
-  return new ImageResponse(el, { width: 1200, height: 630 });
+  // Passing a header through ImageResponse options appends to the
+  // library's one-year immutable default. Replace that default in place.
+  const image = new ImageResponse(el, { width: 1200, height: 630 });
+  image.headers.set('Cache-Control', card.date ? publicationCache(card.date) : 'no-store');
+  return image;
 }

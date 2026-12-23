@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
+import { assertDiscovery } from "./agent-discovery.mjs";
+import { TRACKED, VOTERS } from "../supabase/functions/_shared/source-health.ts";
+
 const root = resolve(import.meta.dirname, "..");
 const documentationFiles = [
   "README.md",
@@ -92,9 +95,9 @@ if (truth) {
 
   // The counts are read from the code, so a change of inputs cannot leave the
   // published number behind (it said 20 for eight weeks after the seam).
-  const composite = [...readFileSync(resolve(root, "supabase/functions/_shared/fwi-method.ts"), "utf8").match(/V2_SOURCES[^=]*=\s*\{([\s\S]*?)\n\};/)[1].matchAll(/^\s*([a-z0-9_]+)\s*:/gm)].map((m) => m[1]).sort();
-  const tracked = [...readFileSync(resolve(root, "supabase/functions/export-brief/index.ts"), "utf8").match(/TRACKED_INPUTS_V2 = \[([\s\S]*?)\]/)[1].matchAll(/'([a-z0-9_]+)'/g)].length;
-  if (truth.coverage?.tracked_inputs !== tracked) failures.push(`public/product-truth.json: tracked_inputs must be ${tracked}, the list export-brief publishes`);
+  const composite = [...VOTERS].sort();
+  const tracked = TRACKED.length;
+  if (truth.coverage?.tracked_inputs !== tracked) failures.push(`public/product-truth.json: tracked_inputs must be ${tracked}, the tracked source list`);
   if (truth.coverage?.composite_inputs !== composite.length) failures.push(`public/product-truth.json: composite_inputs must be ${composite.length}`);
   if ([...(truth.coverage?.composite_inputs_from_2026_10_26 || [])].sort().join() !== composite.join()) failures.push("public/product-truth.json: the composite input list does not match the method code");
   if (truth.coverage?.roles?.length !== 6) failures.push("public/product-truth.json: exactly six role-demand lanes are supported");
@@ -108,9 +111,11 @@ if (truth) {
 
 try {
   const plugin = JSON.parse(readFileSync(resolve(root, "public/.well-known/ai-plugin.json"), "utf8"));
+  const spec = JSON.parse(readFileSync(resolve(root, "public/openapi.json"), "utf8"));
+  assertDiscovery({ manifest: plugin, truth, map: contentByFile.get("public/llms.txt"), spec });
   if (!/\bTen inputs, one vote each\b/.test(plugin.description_for_model)) failures.push("public/.well-known/ai-plugin.json: the number of inputs is out of date");
 } catch (error) {
-  failures.push(`public/.well-known/ai-plugin.json: invalid JSON (${error.message})`);
+  failures.push(`Public REST discovery failed (${error.message})`);
 }
 
 if (failures.length > 0) {

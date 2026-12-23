@@ -1,84 +1,67 @@
-// fwi-feed: a subscribable RSS/Atom-style feed of the weekly FWI, so the weekly
-// reading accumulates as a citable, syndicatable franchise instead of one mutable
-// snapshot. No auth. Newsletters and agents can subscribe once and receive each
-// week. GET ?format=rss (default) or ?format=json.
-
+// Daily readings, newest first. The historical ?week address is retained
+// as the permanent link for each dated observation.
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { METHOD_V2_EFFECTIVE } from '../_shared/fwi-method.ts';
+import { publishedReading } from '../_shared/published.ts';
+import { instant, publicationCache } from '../_shared/reading.ts';
+import { exportHeaders, publication, SITE, unavailable } from '../_shared/publication.ts';
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-const SITE = 'https://pulse.fractionl.ai';
-const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+const supabase = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '');
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
-
-function label(s: number): string {
-  if (s >= 75) return 'Surging'; if (s >= 60) return 'Growing'; if (s >= 45) return 'Stable'; if (s >= 30) return 'Cooling'; return 'Contracting';
-}
 function esc(s: string): string {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-function component(value: number | null): string {
-  return typeof value === 'number' && Number.isFinite(value) ? String(Math.round(value)) : 'unavailable';
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  const format = new URL(req.url).searchParams.get('format') || 'rss';
-
-  const { data: rows, error } = await supabase
-    .from('fwi_scores')
-    .select('date, overall_score, demand_score, supply_score, momentum_score, metadata')
-    .order('date', { ascending: false })
-    .limit(26);
-
-  if (error || !rows || rows.length === 0) {
-    return new Response('no data', { status: 404, headers: cors });
-  }
-
-  const items = rows
-    .filter((r) => r.overall_score > 0 || r.demand_score > 0 || r.momentum_score > 0)
-    .map((r) => {
-      const score = Math.round(r.overall_score * 10) / 10;
-      const lab = label(score);
-      // From the 2026-10-26 seam a reading is a whole number with its band, on
-      // every surface (docs/CITABILITY.md point 4).
-      const v2 = r.date >= METHOD_V2_EFFECTIVE;
-      const band = (r.metadata as { band?: { low: number; high: number } } | null)?.band;
-      const shown = v2 && band ? `${Math.round(r.overall_score)} (${band.low} to ${band.high})` : String(score);
-      const title = `Fractional Working Index: ${shown}, ${lab}, ${v2 ? 'reading of' : 'week of'} ${r.date}`;
-      const inputs = v2 ? 'ten inputs that all move, with four held out as context' : '20 tracked inputs with mixed availability';
-      const desc = `The fractional executive market reads ${shown} of 100 (${lab}) for ${v2 ? '' : 'the week of '}${r.date}. Demand ${component(r.demand_score)}, Supply ${component(r.supply_score)}, Culture ${component(r.momentum_score)}. A private composite published by Fractionl using ${inputs}; search-derived inputs are supplied by DataForSEO.`;
-      return { date: r.date, score: v2 ? Math.round(r.overall_score) : score, band: v2 && band ? { low: band.low, high: band.high } : null, lab, title, desc };
+  if (req.method === 'OPTIONS') return new Response(null, { headers: exportHeaders });
+  if (req.method !== 'GET') return unavailable(405);
+  const format = new URL(req.url).searchParams.get('format') ?? 'rss';
+  if (format !== 'json' && format !== 'rss') return unavailable(400);
+  try {
+    const { data: rows, error } = await supabase.from('fwi_scores').select('*')
+      .order('date', { ascending: false }).limit(26);
+    if (error || !Array.isArray(rows)) return unavailable();
+    if (!rows.length) return unavailable(404);
+    const now = new Date();
+    const items = rows.flatMap(r => {
+      const created = instant(r?.created_at);
+      if (!publishedReading(r, now) || rows.filter(x => x?.date === r.date).length !== 1) return [];
+      const { date, overall_score: score, confidence, demand_score, supply_score, momentum_score } = r;
+      const { shown, lab, band, scope, coverage, url, carried } = publication(r, now);
+      const published = created !== null && created >= Date.parse(date) && created <= now.getTime()
+        ? new Date(created).toUTCString() : null;
+      const title = `FWI ${shown}, ${lab}, reading of ${date}`;
+      const desc = `Pulse by Fractionl on ${date}. ${shown} out of 100 (${lab}). Demand ${demand_score}, Supply ${supply_score ?? 'unavailable'}, Culture ${momentum_score}. ${coverage} ${scope} A private composite with no confirmed external validation.`;
+      return [{ date, score, band, lab, title, desc, confidence, carried, url, published }];
     });
+    const day = rows[0]?.date;
+    if (!items.length || items[0].date !== day || rows.slice(1).some(r => r?.date >= day)) return unavailable();
+    const withheld = rows.length - items.length;
+    const headers = { ...exportHeaders, 'Cache-Control': publicationCache(day, now) };
+    const freshness = publication(rows[0], now).freshness;
+    if (format === 'json') return Response.json({
+      feed: 'Fractional Working Index', publisher: 'Fractionl', searchProvider: 'DataForSEO', freshness, withheld, items,
+    }, { headers });
 
-  if (format === 'json') {
-    return new Response(JSON.stringify({ feed: 'Fractional Working Index', publisher: 'Fractionl', searchProvider: 'DataForSEO', items }, null, 2), {
-      headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
-    });
-  }
-
-  const rssItems = items.map((it) => `    <item>
+    const rssItems = items.map(it => `    <item>
       <title>${esc(it.title)}</title>
-      <link>${SITE}/?week=${it.date}</link>
-      <guid isPermaLink="false">fwi-${it.date}</guid>
-      <pubDate>${new Date(it.date + 'T12:00:00Z').toUTCString()}</pubDate>
+      <link>${esc(it.url)}</link>
+      <guid isPermaLink="false">fwi-${it.date}</guid>${it.published ? `\n      <pubDate>${it.published}</pubDate>` : ''}
       <description>${esc(it.desc)}</description>
     </item>`).join('\n');
-
-  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+    const rss = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
     <title>Fractional Working Index (FWI) by Fractionl</title>
     <link>${SITE}</link>
-    <description>The weekly market-health index for the fractional executive economy. A private 0-100 composite published by Fractionl using 20 tracked inputs across demand, supply, culture, and context.</description>
+    <description>Daily readings of a private index of fractional leadership demand, supply and culture. Latest reading ${day}.${freshness === 'stale' ? ' The next reading is overdue.' : ''}${withheld ? ` Older readings withheld for verification (${withheld}).` : ''}</description>
     <language>en-us</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+    <lastBuildDate>${now.toUTCString()}</lastBuildDate>
 ${rssItems}
   </channel>
 </rss>`;
-
-  return new Response(rss, { headers: { ...cors, 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+    return new Response(rss, { headers: { ...headers, 'Content-Type': 'application/rss+xml; charset=utf-8' } });
+  } catch {
+    return unavailable();
+  }
 });

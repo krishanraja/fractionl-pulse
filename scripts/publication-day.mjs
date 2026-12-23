@@ -7,8 +7,9 @@
 // before that day's ingest, and scored and recorded a day that had not been
 // published yet ("1: missing: 2026-12-16"). A run before the cutoff judges the
 // day before instead, which is the last day that can honestly be judged.
-export const PUBLICATION_CUTOFF_UTC_HOUR = 9;
+import { publicationDay, PUBLICATION_CUTOFF_UTC_HOUR } from '../supabase/functions/_shared/reading.ts';
+export { publicationDay, PUBLICATION_CUTOFF_UTC_HOUR };
 
-export function publicationDay(now = new Date()) {
-  return new Date(now.getTime() - PUBLICATION_CUTOFF_UTC_HOUR * 3600000).toISOString().slice(0, 10);
+export function requireDueDay(day) {
+  if (day !== publicationDay()) throw new Error('Publication day changed. Recheck the day now due.');
 }

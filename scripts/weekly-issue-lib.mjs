@@ -15,15 +15,25 @@ export function findings(text) {
 }
 
 /** Weeks each of this week's findings has been open, this week included. */
-export function weeksOpen(report, previousBody) {
+export function weeksOpen(report, previousBody, sameWeek = false) {
   const recorded = String(previousBody || '').match(STATE);
-  const before = recorded ? JSON.parse(recorded[1]) : Object.fromEntries(findings(previousBody).map((f) => [f.key, 1]));
-  return findings(report).map((f) => ({ ...f, weeks: (before[f.key] || 0) + 1 }));
+  let before = Object.fromEntries(findings(previousBody).map((f) => [f.key, 1]));
+  if (recorded) {
+    try {
+      const saved = JSON.parse(recorded[1]);
+      if (saved && typeof saved === 'object') before = saved;
+    } catch { /* Retain the visible findings when a legacy marker is malformed. */ }
+  }
+  return findings(report).map(f => {
+    const old = before[f.key];
+    const count = Number.isSafeInteger(old) && old > 0 ? old : 0;
+    return { ...f, weeks: count && sameWeek ? count : count + 1 };
+  });
 }
 
 /** The section and hidden record the new issue ends with. */
-export function weeksSection(report, previousBody) {
-  const open = weeksOpen(report, previousBody);
+export function weeksSection(report, previousBody, sameWeek = false) {
+  const open = weeksOpen(report, previousBody, sameWeek);
   const old = open.filter((f) => f.weeks > 1).sort((a, b) => b.weeks - a.weeks);
   return [
     '### Still failing from earlier weeks',

@@ -17,7 +17,8 @@
 //                                           docs/citability-log.jsonl (once per
 //                                           date) and print the 10/10 streak
 //   node scripts/citability.mjs --due       exit 0 when the due day has no line
-//                                           yet, 3 when it has. Reads nothing else.
+//                                           yet, 3 when it has. No live reads.
+//   node scripts/citability.mjs --recorded  verified log summary only (JSON)
 //
 // Two rules make point 2 hold up over months (docs/CITABILITY.md, "How it is
 // measured"):
@@ -27,22 +28,30 @@
 //     moves when its score changed across the releases of the last 62 days.
 //     They must also vote in today's reading, so collection itself is tested.
 //   - An input with too little history to judge is PENDING, never a pass.
-import { readFileSync, appendFileSync, existsSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mcpRequest } from './mcp-request.mjs';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { changelogPage, citationIssues, homepageReading, methodologyPage } from './surface-evidence.mjs';
+import { dailyDiscrepancies, publicationText, citingDay, displaysReading, indexTool, sameReading, supportedReading } from './reading-evidence.mjs';
+import { dailyEvidence, historyGaps, MONTHLY, validContributors } from './observations.mjs';
+import { readGoal, streakWindow, timingNote } from './streak-window.mjs';
+import { calendarDay, isDueReading, validBand } from '../supabase/functions/_shared/reading.ts';
+import { addDays as shift, METHOD_V2_EFFECTIVE as SEAM, V2_SOURCES as V2, officialScore } from '../supabase/functions/_shared/fwi-method.ts';
+import { releaseChecks, releaseRecords } from './official-evidence.mjs';
+import { RELEASE_DAY } from '../supabase/functions/_shared/official-supply.ts';
 import { dirname, join } from 'node:path';
-import { publicationDay } from './publication-day.mjs';
+import { dailyLog, reconcile, recordedDay } from './citability-log.mjs';
+import { dailyRows, dueReading } from './publication-evidence.mjs';
+import { publicationDay, requireDueDay } from './publication-day.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://pulse.fractionl.ai';
 const LOG = join(ROOT, 'docs/citability-log.jsonl');
 const s = readFileSync(join(ROOT, 'src/lib/supabase.ts'), 'utf8');
 const SB = { url: s.match(/DEFAULT_SUPABASE_URL\s*=\s*'([^']+)'/)[1], key: s.match(/(eyJ[A-Za-z0-9._-]+)/)[1] };
-const method = readFileSync(join(ROOT, 'supabase/functions/_shared/fwi-method.ts'), 'utf8');
-const SEAM = method.match(/METHOD_V2_EFFECTIVE\s*=\s*'([^']+)'/)[1];
-const V2 = Object.fromEntries([...method.match(/V2_SOURCES[^=]*=\s*\{([\s\S]*?)\n\};/)[1].matchAll(/^\s*([a-z0-9_]+)\s*:\s*'([a-z]+)'/gm)].map((m) => [m[1], m[2]]));
 const ingest = readFileSync(join(ROOT, 'supabase/functions/ingest-signals/index.ts'), 'utf8');
 const PROBATIONARY = [...(ingest.match(/PROBATIONARY_SOURCES[^=]*=\s*\[([\s\S]*?)\]/)?.[1] || '').matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
-const MONTHLY = ['census_bfs_pbs', 'bls_incorporated'];
+
 const JSON_MODE = process.argv.includes('--json');
 const RECORD = process.argv.includes('--record');
 
@@ -50,88 +59,91 @@ const RECORD = process.argv.includes('--record');
 // date must fail point 1). Never combined with --record.
 // Without --date, "today" is the day whose reading is due (scripts/publication-day.mjs):
 // a late scheduled run before 09:00 UTC scores and records the day before.
-const today = (process.argv.find((x) => x.startsWith('--date=')) || '').split('=')[1] || publicationDay();
+const override = process.argv.find(x => x.startsWith('--date='));
+const today = override === undefined ? publicationDay() : override.slice(7);
+if (!calendarDay(today)) throw new Error('Expected a calendar date YYYY-MM-DD');
+// The target is the North Star metric block's (docs/NORTH_STAR.md), not a copy.
+const goal = readGoal(readFileSync(join(ROOT, 'docs/NORTH_STAR.md'), 'utf8'));
+const { target } = goal;
+if (process.argv.includes('--recorded')) {
+  if (RECORD) throw new Error('A recorded summary is read-only');
+  const summary = recordedDay(dailyLog(LOG).days, today);
+  if (!summary.recorded || !target) throw new Error('Missing score or North Star target');
+  console.log(JSON.stringify({ date: today, ...summary, streak_target_days: target }));
+  process.exit(0);
+}
 if (process.argv.includes('--due')) {
-  const recorded = existsSync(LOG) && readFileSync(LOG, 'utf8').split('\n').filter(Boolean).some((l) => JSON.parse(l).date === today);
-  console.log(`${today} is ${recorded ? 'already' : 'not yet'} recorded in docs/citability-log.jsonl`);
+  const recorded = dailyLog(LOG).days.has(today);
+  console.log(JSON_MODE ? JSON.stringify({ date: today, recorded }) : `${today} is ${recorded ? 'already' : 'not yet'} recorded in docs/citability-log.jsonl`);
   process.exit(recorded ? 3 : 0);
 }
 if (RECORD && process.argv.some((x) => x.startsWith('--date='))) throw new Error('--record scores today only');
-const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const H = { apikey: SB.key, Authorization: `Bearer ${SB.key}`, 'User-Agent': 'pulse-citability/1.0' };
 async function get(url, json = true) {
   try {
-    const r = await fetch(url, { headers: H, signal: AbortSignal.timeout(30000) });
+    const headers = new URL(url).origin === SB.url ? H : { 'User-Agent': H['User-Agent'] };
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+    if (!r.ok) return { status: r.status, body: null };
     return { status: r.status, body: json ? await r.json().catch(() => null) : await r.text() };
   } catch (e) { return { status: 0, body: null, error: e.message }; }
 }
-async function restAll(path) {
-  const out = [];
-  for (let o = 0; ; o += 1000) {
-    const r = await fetch(`${SB.url}/rest/v1/${path}`, { headers: { ...H, Range: `${o}-${o + 999}` } });
-    const page = await r.json();
-    if (!Array.isArray(page)) throw new Error(`signals read failed: ${JSON.stringify(page).slice(0, 200)}`);
-    out.push(...page);
-    if (page.length < 1000) return out;
-  }
-}
-
 const points = [];
 const score = (n, name, value, evidence, gap = null) => points.push({ n, name, value, evidence, gap });
 
 // ---- reads -----------------------------------------------------------------
 const cur = (await get(`${SB.url}/functions/v1/fwi-api/current`)).body;
-const hist = (await get(`${SB.url}/functions/v1/fwi-api/history?days=40`)).body?.history || [];
+const history = (await get(`${SB.url}/functions/v1/fwi-api/history?months=2`)).body?.history;
+const hist = Array.isArray(history) ? history : [];
 const asOf = cur?.meta?.asOf;
-const v2 = asOf && asOf >= SEAM;
+const v2 = calendarDay(asOf) && asOf >= SEAM;
 const band = cur?.score?.band;
-const shown = band ? `${cur.score.overall} (${band.low} to ${band.high})` : null;
-const since62 = shift(today, -62), since30 = shift(today, -30), since28 = shift(today, -28);
+const shown = publicationText(cur);
+const due = await dueReading(today, cur, hist, SB, get);
+const dueShown = publicationText(due);
+const dueVotes = Array.isArray(due?.contributors) ? due.contributors.filter(c => c && c.scored !== false) : [];
 const sources = Object.keys(V2);
-const { fetchOfficialSupply, RELEASE_DAY } = await import(pathToFileURL(join(ROOT, 'supabase/functions/_shared/official-supply.ts')).href);
-const { officialScore, yoy } = await import(pathToFileURL(join(ROOT, 'supabase/functions/_shared/fwi-method.ts')).href);
-// The first record of a day stands, so one refused request must not decide it: on
-// 2026-12-20 a single 403 from FRED scored both official series as unreadable.
-async function officialSupply(tries = 3) {
-  for (let i = 1; ; i++) {
-    try { return await fetchOfficialSupply(); } catch (e) {
-      if (i === tries) throw e;
-      await new Promise((done) => setTimeout(done, i * 20000));
-    }
-  }
-}
-const official = await officialSupply().then((o) => ({ census_bfs_pbs: o.census_bfs_pbs, bls_incorporated: yoy(o.bls_incorporated) })).catch((e) => ({ error: e.message }));
+const contributors = Array.isArray(cur?.contributors) ? cur.contributors : [];
+const votes = contributors.filter(c => c && c.scored !== false);
+const validVotes = validContributors(contributors, asOf);
+const allVotes = validVotes && sources.every(source => votes.some(c => c.source === source));
+const dueAllVotes = validContributors(due?.contributors, today) &&
+  sources.every(source => dueVotes.some(v => v.source === source));
+const official = await releaseRecords();
 const monthsBetween = (period, day) => { const [y, m] = period.split('-').map(Number); const [Y, M] = day.split('-').map(Number); return (Y - y) * 12 + (M - m); };
-const signals = await restAll(`signals?select=date,source,normalized_value,metadata&source=in.(${sources.join(',')})&date=gte.${since62}&date=lte.${today}&order=date`);
-const [home, methodology, changelog, feed, llms] = await Promise.all([
+const signals = await dailyRows(SB, today, asOf);
+const discrepancies = new Set([...dailyDiscrepancies(cur, signals), ...(due !== cur ? dailyDiscrepancies(due, signals) : [])]);
+const releases = [...releaseChecks(cur, signals, official), ...(due !== cur ? releaseChecks(due, signals, official) : [])];
+for (const { day, source, issue } of releases) {
+  // An unavailable release already costs delivery under point 2. An actual
+  // contradiction with a measured vote also invalidates construction.
+  if (issue && issue !== 'release unavailable') discrepancies.add(`${source} on ${day} (${issue})`);
+}
+const [home, methodology, changelog, feed, llms, unconfirmed] = await Promise.all([
   get(`${SITE}/`, false), get(`${SITE}/methodology`, false), get(`${SITE}/changelog`, false),
-  get(`${SB.url}/functions/v1/fwi-feed?format=json`), get(`${SITE}/llms.txt`, false),
+  get(`${SB.url}/functions/v1/fwi-feed?format=json`), get(`${SITE}/llms.txt`, false), citationIssues(cur, due),
 ]);
-const mcp = await fetch(`${SB.url}/functions/v1/mcp`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }), signal: AbortSignal.timeout(30000) })
+const mcp = await fetch(`${SB.url}/functions/v1/mcp`, {
+  ...mcpRequest(1, 'tools/list'), signal: AbortSignal.timeout(30000),
+})
   .then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => ({ status: 0, text: '' }));
 
 // ---- 1 Fresh ---------------------------------------------------------------
 {
-  const days = new Set(hist.map((h) => h.date));
-  const missing = [];
-  for (let d = shift(today, -29); d <= today; d = shift(d, 1)) if (!days.has(d)) missing.push(d);
-  // A newer reading than the day being scored means that day was published too.
-  const ok = asOf >= today && missing.length === 0;
-  score(1, 'Fresh', ok ? 1 : 0, `asOf ${asOf}; ${30 - missing.length}/30 days in /fwi-api/history`, ok ? null : `missing: ${missing.join(', ') || 'today'}`);
+  const missing = historyGaps(hist, today, SEAM);
+  const consistent = !!due && sameReading(hist, cur);
+  const ok = isDueReading(asOf, new Date(), today) && missing.length === 0 && consistent;
+  score(1, 'Fresh', ok ? 1 : 0, `due ${today}, latest ${asOf}; ${30 - missing.length}/30 days in /fwi-api/history`, ok ? null : !consistent ? 'Missing or inconsistent due and current readings' : `missing: ${missing.join(', ') || 'today'}`);
 }
 
 // ---- 2 Inputs collecting, continuous, moving -------------------------------
 const inputs = {};
 {
-  const by = {};
-  for (const r of signals) (by[r.source] ||= []).push(r);
   const gaps = [], pending = [];
   for (const src of sources) {
     if (MONTHLY.includes(src)) {
-      const series = official[src];
-      const voted = (cur?.contributors || []).some((c) => c.source === src && c.scored !== false);
-      if (!series) { gaps.push(`${src}: release record unreadable (${official.error})`); inputs[src] = { pillar: V2[src], error: official.error }; continue; }
+      const { series, error } = official[src];
+      const voted = dueVotes.some(c => c.source === src && c.asOf === today);
+      if (!series) { gaps.push(`${src}: release record unreadable (${error})`); inputs[src] = { pillar: V2[src], error }; continue; }
       const missed = [], scores = new Set();
       for (let d = shift(today, -61); d <= today; d = shift(d, 1)) {
         const o = officialScore(series, d, RELEASE_DAY[src]);
@@ -143,36 +155,17 @@ const inputs = {};
         movement_window_days: 62, distinct_values: scores.size, moved: scores.size > 1, judgeable: true, voted_today: voted, clear_on: missed.length > 3 ? shift(missed.at(-4), 30) : null };
       if (delivered < 27) gaps.push(`${src} release current on ${delivered}/30 days`);
       if (scores.size < 2) gaps.push(`${src} did not move across its releases in 62 days`);
-      if (v2 && !voted) gaps.push(`${src} did not vote in today's reading`);
+      if (!voted) gaps.push(`${src} did not vote on ${today}`);
       continue;
     }
-    const rows = by[src] || [];
-    const delivered = new Set(rows.filter((r) => r.date >= shift(today, -29)).map((r) => r.date));
-    const missed = [];
-    for (let d = shift(today, -29); d <= today; d = shift(d, 1)) if (!delivered.has(d)) missed.push(d);
-    const pct = delivered.size / 30;
-    const win = MONTHLY.includes(src) ? since62 : since28;
-    const inWin = rows.filter((r) => r.date >= win);
-    const storedDays = new Set(inWin.map((r) => r.date)).size;
-    const needDays = MONTHLY.includes(src) ? 62 : 14;
-    // Movement per source: its daily mean (one vote per source), as the method scores it.
-    const daily = {};
-    for (const r of inWin) (daily[r.date] ||= []).push(Number(r.normalized_value));
-    const values = new Set(Object.values(daily).map((v) => (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)));
-    const firstStored = rows[0]?.date;
-    const judgeable = storedDays >= needDays || (firstStored && firstStored <= win);
-    const moved = values.size > 1;
-    // Days until the last miss leaves the 30-day window, and how many more
-    // misses the 90% bar still allows (at most 3 in 30).
-    const clearOn = missed.length > 3 ? shift(missed.at(-4), 30) : null;
-    inputs[src] = { pillar: V2[src], delivered: delivered.size, pct: Math.round(pct * 1000) / 10, missed, misses_left: Math.max(0, 3 - missed.length),
-      movement_window_days: MONTHLY.includes(src) ? 62 : 28, distinct_values: values.size, moved, judgeable: !!judgeable, clear_on: clearOn };
-    if (pct < 0.9) gaps.push(`${src} delivered ${delivered.size}/30 days${clearOn ? ` (clears ${clearOn} if it misses no more)` : ''}`);
-    if (!moved && judgeable) gaps.push(`${src} did not move in ${MONTHLY.includes(src) ? 62 : 28} days`);
-    if (!moved && !judgeable) pending.push(`${src} (${storedDays} stored days, needs ${needDays} to judge movement)`);
+    const ev = dailyEvidence(signals, src, today);
+    inputs[src] = ev;
+    if (ev.delivered < 27) gaps.push(`${src} delivered ${ev.delivered}/30 days${ev.clear_on ? ` (clears ${ev.clear_on} if it misses no more)` : ''}`);
+    if (!ev.judgeable) pending.push(`${src} (${ev.stored_days} stored days, needs 14 to judge movement)`);
+    else if (!ev.moved) gaps.push(`${src} did not move in 28 days`);
   }
   if (PROBATIONARY.length) gaps.push(`probationary sources awaiting a decision: ${PROBATIONARY.join(', ')}`);
-  const wrongCount = v2 && (cur?.contributors || []).filter((c) => c.scored !== false && sources.includes(c.source)).length !== sources.length;
+  const wrongCount = !v2 || !dueAllVotes;
   if (wrongCount) gaps.push(`contributors do not list all ${sources.length} composite inputs`);
   // Pending is not a pass: a point is 1 only when every input has been judged.
   // 1: every input passes and none is pending. 0.5 ("partly true, the gap
@@ -188,10 +181,10 @@ const inputs = {};
 // ---- 3 Construction --------------------------------------------------------
 {
   const m = cur?.meta?.method;
-  const scored = (cur?.contributors || []).filter((c) => c.scored !== false);
+  const scored = votes;
   const perSource = new Set(scored.map((c) => c.source)).size === scored.length;
-  const ok = v2 && m?.id?.startsWith('fwi-v2') && perSource && scored.length === sources.length;
-  score(3, 'Built so a careful analyst accepts it', ok ? 1 : 0, `${m?.id ?? 'no method record'}; ${scored.length} scored contributors, one per source: ${perSource}`, ok ? null : 'method v2 with one vote per composite input is not what /current shows');
+  const ok = v2 && perSource && allVotes && dueAllVotes && supportedReading(cur) && !discrepancies.size;
+  score(3, 'Built so a careful analyst accepts it', ok ? 1 : 0, `${m?.id ?? 'no method record'}; ${scored.length} scored contributors, one per source: ${perSource}`, ok ? null : discrepancies.size ? `vote evidence: ${[...discrepancies].join(', ')}` : 'the dated method, votes, pillars or weights do not support the published reading');
 }
 
 // ---- 4 Precision and band --------------------------------------------------
@@ -199,79 +192,86 @@ const inputs = {};
   const title = home.body?.match?.(/<title>([^<]*)<\/title>/)?.[1] ?? '';
   const top = feed.body?.items?.[0];
   const checks = {
-    api: !!band && Number.isInteger(cur?.score?.overall) && band.low <= cur.score.overall && cur.score.overall <= band.high,
-    citation: !!shown && (cur?.meta?.citation || '').includes(shown),
-    title: !!shown && title.includes(shown),
-    feed: !!shown && top?.date === asOf && (top?.title || '').includes(shown),
+    api: validBand(cur?.score?.overall, band),
+    citation: citingDay(cur),
+    title: displaysReading(title, cur),
+    headline: homepageReading(home.body, cur),
+    feed: top?.date === asOf && displaysReading(top?.title, cur),
   };
   const bad = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
-  score(4, 'Honest precision and a stated band', bad.length ? 0 : 1, `${shown ?? cur?.score?.overall} on API, citation, page title and RSS`, bad.length ? `no band on: ${bad.join(', ')}` : null);
+  score(4, 'Honest precision and a stated band', bad.length ? 0 : 1, `${shown ?? cur?.score?.overall} on API, citation, page, title and RSS`, bad.length ? `no band on: ${bad.join(', ')}` : null);
 }
 
 // ---- 5 Sources per number --------------------------------------------------
 {
-  const c = cur?.contributors || [];
-  const ok = c.length > 0 && c.every((x) => x.source && x.name && x.asOf && 'value' in x);
+  const c = contributors;
+  const ok = validVotes;
   score(5, 'Sources visible per number', ok ? 1 : 0, `${c.length} contributors with name, value and as-of date`, ok ? null : 'contributors missing or incomplete');
 }
 
+const document = methodologyPage(methodology.status === 200 ? methodology.body : null, cur?.meta?.owner);
+
 // ---- 6 Validation with n ---------------------------------------------------
 {
-  const raw = methodology.body || '';
-  const at = raw.indexOf('id="validation"');
-  const section = at < 0 ? '' : raw.slice(at, at + 6000).replace(/<[^>]*>/g, ' ');
-  const dated = section.match(/As of (\d{1,2} [A-Z][a-z]+ \d{4})/)?.[1];
-  const ok = /id="validation"/.test(methodology.body || '') && /r = -?\d/.test(section) && /\d+ weeks/.test(section) && !!dated && !!cur?.meta?.validation?.status;
-  const age = dated ? Math.round((Date.now() - Date.parse(`${dated} UTC`)) / 86400000) : null;
-  score(6, 'External validation stated with its n', ok ? 1 : 0, `/methodology#validation dated ${dated ?? 'none'} (${age ?? '?'} days old), r and n stated; API status "${cur?.meta?.validation?.status ?? 'none'}"`, ok ? null : 'validation statement missing r, n or a date');
+  const { study } = document;
+  const status = cur?.meta?.validation?.status;
+  const ok = !!study && typeof status === 'string' && !!status.trim();
+  const evidence = study ? `${study.dated}, r = ${study.r} across ${study.n} weeks, 95% CI ${study.low} to ${study.high}` : 'no complete study';
+  score(6, 'External validation stated with its n', ok ? 1 : 0,
+    `/methodology#validation ${evidence}, API status "${status || 'none'}"`,
+    ok ? null : 'validation needs a dated official comparison with r, n, confidence interval and API status');
 }
 
 // ---- 7 Methodology page ----------------------------------------------------
 {
-  const b = methodology.body || '';
-  const ok = methodology.status === 200 && /<title>[^<]*made[^<]*<\/title>/i.test(b) && /One vote per source/.test(b);
-  score(7, 'A methodology page people can quote', ok ? 1 : 0, `/methodology HTTP ${methodology.status}, server-rendered method text present: ${/One vote per source/.test(b)}`, ok ? null : 'methodology page missing, client-rendered or out of date');
+  const ok = document.method;
+  score(7, 'A methodology page people can quote', ok ? 1 : 0,
+    `/methodology HTTP ${methodology.status}, visible method, weights, inputs and limits checked`,
+    ok ? null : 'methodology page missing, incomplete or inconsistent with the method');
 }
 
 // ---- 8 Changelog -----------------------------------------------------------
 {
-  const b = changelog.body || '';
-  const ok = changelog.status === 200 && /26 October 2026: method v2/.test(b) && (!v2 || /Fixed at the first v2 run/.test(b)) && !/\{\{/.test(b);
+  const ok = changelog.status === 200 && changelogPage(changelog.body, cur?.meta?.method);
   score(8, 'A changelog of methodology seams', ok ? 1 : 0, `/changelog HTTP ${changelog.status}; seam entry and its fixed link amount present`, ok ? null : 'changelog missing the seam entry, its link amount, or has an unfilled placeholder');
 }
 
 // ---- 9 Citation and machine access -----------------------------------------
 {
-  const checks = { citation: !!cur?.meta?.citation, history: hist.length > 0, llms: llms.status === 200 && /pulse\.fractionl\.ai/.test(llms.body || ''), mcp: mcp.status === 200 && /get_fractional_working_index/.test(mcp.text) };
+  const checks = { citation: !unconfirmed.length, history: hist.length > 0 && sameReading(hist, cur), llms: llms.status === 200 && /pulse\.fractionl\.ai/.test(llms.body || ''), mcp: mcp.status === 200 && indexTool(mcp.text) };
   const bad = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
-  score(9, 'Stable citation URL, suggested citation and machine access', bad.length ? 0 : 1, 'meta.citation, /fwi-api/history, llms.txt, MCP tools/list', bad.length ? `failing: ${bad.join(', ')}` : null);
+  score(9, 'Stable citation URL, suggested citation and machine access', bad.length ? 0 : 1, 'Dated citation, returned document, /fwi-api/history, llms.txt, MCP tools/list',
+    bad.length ? `failing: ${[...bad, ...unconfirmed].join(', ')}` : null);
 }
 
 // ---- 10 Owner and contact --------------------------------------------------
 {
-  const b = methodology.body || '';
-  const ok = /Krish Raja/.test(b) && /hello@krishraja\.com/.test(b) && cur?.meta?.owner?.corrections === 'hello@krishraja.com' && !/@fractionl\.ai/.test(b);
+  const ok = document.owner;
   score(10, 'A named owner and a contact', ok ? 1 : 0, 'Krish Raja and hello@krishraja.com on /methodology and in meta.owner', ok ? null : 'owner or contact missing, or a dead fractionl.ai address shown');
 }
 
 const total = points.reduce((a, p) => a + p.value, 0);
-const record = { date: today, score: total, as_of: asOf, reading: shown, points: Object.fromEntries(points.map((p) => [p.n, p.value])), gaps: points.filter((p) => p.gap).map((p) => `${p.n}: ${p.gap}`) };
+const record = { date: today, score: total, as_of: due?.meta.asOf ?? null, reading: dueShown, points: Object.fromEntries(points.map((p) => [p.n, p.value])), gaps: points.filter((p) => p.gap).map((p) => `${p.n}: ${p.gap}`) };
 
 // ---- record and streak -----------------------------------------------------
-let log = existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
-if (RECORD && !log.some((l) => l.date === today)) { appendFileSync(LOG, JSON.stringify(record) + '\n'); log.push(record); }
-const byDate = Object.fromEntries(log.map((l) => [l.date, l.score]));
-let streak = 0;
-for (let d = byDate[today] != null ? today : shift(today, -1); byDate[d] === 10; d = shift(d, -1)) streak++;
-const first10 = log.find((l) => l.score === 10)?.date ?? null;
-// The target is the North Star metric block's (docs/NORTH_STAR.md), not a copy.
-const target = Number(readFileSync(join(ROOT, 'docs/NORTH_STAR.md'), 'utf8').match(/```yaml north-star-metric[\s\S]*?\ntarget:\s*(\d+)/)?.[1]) || null;
+if (!override && !RECORD) requireDueDay(today);
+const summary = reconcile(LOG, record, RECORD);
+const { streak_days_at_10: streak, first_10: first10 } = summary;
 
-if (JSON_MODE) console.log(JSON.stringify({ ...record, streak_days_at_10: streak, streak_target_days: target, first_10: first10, recorded_days: log.length, inputs, points }, null, 2));
+const outlook = streakWindow({ ...record, ...summary, inputs }, goal);
+if (JSON_MODE) console.log(JSON.stringify({ ...record, ...summary, outlook, latest_as_of: asOf, streak_target_days: target, inputs, points }, null, 2));
 else {
-  console.log(`CITABILITY ${total} / 10 on ${today} (reading ${shown ?? asOf})\n`);
+  console.log(timingNote(outlook));
+  console.log(`Daily record: ${summary.recorded?.score ?? "missing"}. Current check follows.`);
+  console.log(`CITABILITY ${total} / 10 on ${today} (reading ${dueShown ?? 'unverified'}, latest ${asOf ?? 'missing'})\n`);
   for (const p of points) console.log(`${String(p.value).padEnd(3)} ${p.n}. ${p.name}\n      ${p.evidence}${p.gap ? `\n      gap: ${p.gap}` : ''}`);
   console.log('\nInputs (point 2):');
-  for (const [src, i] of Object.entries(inputs)) console.log(`  ${src.padEnd(18)} ${String(i.delivered).padStart(2)}/30 delivered  misses left ${i.misses_left}  moved ${i.moved ? 'yes' : i.judgeable ? 'NO' : 'pending'} (${i.movement_window_days}d, ${i.distinct_values} values)${i.clear_on ? `  clears ${i.clear_on}` : ''}`);
-  console.log(`\nStreak at 10/10: ${streak}${target ? ` of ${target}` : ''} day(s)${first10 ? `, first 10 on ${first10}` : ', not yet reached'}; ${log.length} day(s) recorded in docs/citability-log.jsonl`);
+  for (const [src, i] of Object.entries(inputs)) {
+    const moved = !i.judgeable ? 'pending' : i.moved ? 'yes' : 'NO';
+    const delivery = i.clear_on ? `  delivery clears ${i.clear_on}` : '';
+    const variation = i.movement_lost_if_flat_on ? `  movement lost if flat on ${i.movement_lost_if_flat_on}` : '';
+    console.log(`  ${src.padEnd(18)} ${String(i.delivered ?? '?').padStart(2)}/30 delivered  misses left ${i.misses_left ?? '?'}` +
+      `  moved ${moved} (${i.movement_window_days ?? '?'}d, ${i.distinct_values ?? '?'} values)${delivery}${variation}`);
+  }
+  console.log(`\nStreak at 10/10: ${streak}${target ? ` of ${target}` : ''} day(s)${first10 ? `, first 10 on ${first10}` : ', not yet reached'}; ${summary.recorded_days} day(s) recorded in docs/citability-log.jsonl`);
 }

@@ -39,7 +39,11 @@ Ask these before presenting a pilot:
 
 ## Qualification
 
-Advance only when the prospect has:
+Keep discovery and advancement separate. For the 25-conversation test count each distinct qualifying firm once at the **Qualified** stage below. Establish the role mix, annual volume, operating decision, named buyer and plausible data fit before asking about price. Keep qualified firms that decline or cannot fund the pilot in the denominator. Track inconclusive results and reasons for exclusion separately. Document firms under common ownership to avoid counting duplicate evidence.
+
+Before showing a comparison, ask how the team resolved its last decision using its own software. [JobAdder](https://jobadder.com/platform/operations/reporting), for example, offers placement-speed comparisons in select regions. After the demonstration, record what changed and why. A positive response, a signed letter and a paid pilot are three different outcomes.
+
+Advance to a proposal only when the prospect has:
 
 - A repeated decision, not general curiosity
 - Enough engagement volume to contribute useful records
@@ -120,6 +124,7 @@ Subject: `your fractional pipeline vs the market`
 
 ## Metrics
 
+- Distinct qualified firms that paid for the standard pilot divided by all distinct qualified firms, including declines. Record the original scope, signed agreement, cleared payment and any refunds.
 - Qualified conversation to data-fit rate
 - Data-fit to paid-pilot rate
 - Paid pilot amount and delivery effort

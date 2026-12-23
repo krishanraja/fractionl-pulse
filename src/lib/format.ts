@@ -1,7 +1,7 @@
 // Presentation helpers for the index, so every surface renders a score the same way.
 //
 // The FWI is a 0–100 gauge, so its *level* is shown as a whole number: one-decimal
-// precision on a 21-source blend is false precision, and the band boundaries
+// precision on a multi-source blend is false precision, and the band boundaries
 // (30/45/60/75) are integers, so rounding here keeps the number and its band label
 // in lockstep — a shown "45" is always in the band the "45" legend points to.
 //

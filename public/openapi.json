@@ -1,0 +1,865 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Fractional Working Index · Pulse by Fractionl",
+    "version": "2026-12-22",
+    "description": "Anonymous public reads of a US fractional leadership index. Fetch the reading before quoting. Give its date, level, label, band when present, data coverage and dated link. A private composite without external validation. No partner records, rate estimates or hiring forecasts.",
+    "termsOfService": "https://pulse.fractionl.ai/terms",
+    "contact": {"name":"Fractionl","email":"hello@krishraja.com","url":"https://pulse.fractionl.ai"}
+  },
+  "externalDocs": {
+    "description": "How to read and cite the index",
+    "url": "https://pulse.fractionl.ai/methodology#how-to-cite-it"
+  },
+  "servers": [{"url":"https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1"}],
+  "security": [],
+  "paths": {
+    "/fwi-api/current": {
+      "get": {
+        "operationId": "getFractionalWorkingIndex",
+        "summary": "Read the latest published market score",
+        "description": "Check meta.asOf against the 09:00 UTC deadline. Report stale readings as historical. Use meta.fullCitation and verify the link. Do not infer a new score from a successful input repair.",
+        "responses": {
+          "200": {
+            "description": "Verified response. Check the date and any gaps before quoting.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CurrentReading"}}}
+          },
+          "404": {
+            "description": "No published reading is available.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "The request failed before a result was available.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "503": {
+            "description": "The reading or its supporting data could not be verified. Do not substitute a zero.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/fwi-api/history": {
+      "get": {
+        "operationId": "getIndexHistory",
+        "summary": "Read a dated market series in ascending order",
+        "description": "Inclusive calendar range. The first day is clamped to the end of a shorter month. Dates can be absent. Before 26 October 2026 readings have no band. Disclose dataQuality.supply equal to simulated_estimate.",
+        "parameters": [
+          {
+            "name": "months",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"integer","minimum":1,"maximum":12,"default":3},
+            "description": "Number of months before today. Out-of-range integers are clamped to 1 or 12."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified response. Check the date and any gaps before quoting.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/History"}}}
+          },
+          "400": {
+            "description": "The query parameter is invalid.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "The request failed before a result was available.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "503": {
+            "description": "The reading or its supporting data could not be verified. Do not substitute a zero.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/fwi-roles": {
+      "get": {
+        "operationId": "getRoleDemand",
+        "summary": "Compare six US roles across adjacent seven-day windows",
+        "description": "Check observed days, role sources and sourceMixChanged. Null means unmeasured. These roles track advertised demand. They do not measure supply or agreed rates.",
+        "responses": {
+          "200": {
+            "description": "Verified response. Check the date and any gaps before quoting.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/RoleReport"}}}
+          },
+          "503": {
+            "description": "The reading or its supporting data could not be verified. Do not substitute a zero.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/export-brief": {
+      "get": {
+        "operationId": "getWeeklyBrief",
+        "summary": "Read the weekly brief",
+        "description": "Markdown by default. In JSON, delta compares the previous observation. Only week.delta compares exactly seven days. Distinguish measured figures from AI interpretation.",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","enum":["markdown","json"],"default":"markdown"},
+            "description": "Choose json for structured fields."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified response. Check the date and any gaps before quoting.",
+            "content": {
+              "text/markdown": {"schema":{"type":"string","minLength":1}},
+              "application/json": {"schema":{"$ref":"#/components/schemas/Brief"}}
+            }
+          },
+          "400": {
+            "description": "The query parameter is invalid.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "No published reading is available.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "503": {
+            "description": "The reading or its supporting data could not be verified. Do not substitute a zero.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/fwi-feed": {
+      "get": {
+        "operationId": "getReadingFeed",
+        "summary": "Read recent public readings, newest first",
+        "description": "RSS 2.0 by default. Up to 26 readings. Check withheld for older rows omitted from JSON and follow each item to its dated link.",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","enum":["rss","json"],"default":"rss"},
+            "description": "Choose json for structured fields."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified response. Check the date and any gaps before quoting.",
+            "content": {
+              "application/rss+xml": {"schema":{"type":"string","minLength":1}},
+              "application/json": {"schema":{"$ref":"#/components/schemas/Feed"}}
+            }
+          },
+          "400": {
+            "description": "The query parameter is invalid.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "No published reading is available.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          },
+          "503": {
+            "description": "The reading or its supporting data could not be verified. Do not substitute a zero.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Level": {"type":"number","minimum":0,"maximum":100},
+      "Day": {"type":"string","format":"date","description":"UTC calendar date."},
+      "Coverage": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Weighted share of inputs that arrived. Multiply by 100 and round for the percentage. This does not measure forecast accuracy."
+      },
+      "Freshness": {
+        "type": "string",
+        "enum": ["current","stale"],
+        "description": "From 09:00 UTC a reading for today is due. Until then yesterday is acceptable. Disclose any stale date before quoting."
+      },
+      "Label": {"type":"string","enum":["Surging","Growing","Stable","Cooling","Contracting"]},
+      "Band": {
+        "type": "object",
+        "required": ["low","high"],
+        "properties": {
+          "low": {"type":"integer","minimum":0,"maximum":100},
+          "high": {"type":"integer","minimum":0,"maximum":100},
+          "kind": {"type":"string","minLength":1}
+        },
+        "additionalProperties": false,
+        "description": "Middle half of 500 seeded resamples of the source votes. The band measures sensitivity to the inputs."
+      },
+      "Carried": {
+        "type": "object",
+        "required": ["source","name","as_of"],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "adzuna",
+              "serpapi_jobs",
+              "sec_edgar",
+              "serpapi_linkedin",
+              "census_bfs_pbs",
+              "bls_incorporated",
+              "newsapi",
+              "trial_hn_wide",
+              "trial_wikipedia",
+              "trial_trends"
+            ]
+          },
+          "name": {"type":"string","minLength":1},
+          "as_of": {"$ref":"#/components/schemas/Day"}
+        },
+        "additionalProperties": false,
+        "description": "A vote from a previous observation. It adds no fresh coverage."
+      },
+      "Method": {
+        "type": "object",
+        "required": ["id","effective","link_offset","link_window"],
+        "properties": {
+          "id": {"const":"fwi-v2-2026-10-26"},
+          "effective": {"const":"2026-10-26"},
+          "link_offset": {"const":-9.5},
+          "link_window": {
+            "type": "object",
+            "required": ["first","last","n"],
+            "properties": {"first":{"const":"2026-09-28"},"last":{"const":"2026-10-25"},"n":{"const":28}},
+            "additionalProperties": false
+          },
+          "computed_at": {"type":"string","format":"date-time"}
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {"type":"string","minLength":1},
+          "hint": {"type":"string"},
+          "next_collection": {"type":"string","format":"date-time"},
+          "timestamp": {"type":"string","format":"date-time"}
+        }
+      },
+      "ReadingMetadata": {
+        "type": "object",
+        "required": [
+          "index",
+          "description",
+          "publisher",
+          "owner",
+          "version",
+          "method",
+          "methodologyUrl",
+          "changelogUrl",
+          "validation",
+          "citation",
+          "citationUrl",
+          "fullCitation",
+          "asOf",
+          "methodology",
+          "scale",
+          "dataSource",
+          "freshness",
+          "dueDate",
+          "moversStatus",
+          "dataCompleteness",
+          "dataCompletenessNote",
+          "nextUpdate"
+        ],
+        "properties": {
+          "index": {"type":"string","minLength":1},
+          "description": {"type":"string","minLength":1},
+          "publisher": {"const":"Fractionl"},
+          "owner": {
+            "type": "object",
+            "required": ["name","organisation","corrections"],
+            "properties": {
+              "name": {"type":"string","minLength":1},
+              "organisation": {"type":"string","minLength":1},
+              "corrections": {"type":"string","format":"email"}
+            },
+            "additionalProperties": false
+          },
+          "version": {"type":"string","enum":["2.0","1.0"]},
+          "method": {"anyOf":[{"$ref":"#/components/schemas/Method"},{"type":"null"}]},
+          "methodologyUrl": {"type":"string","format":"uri"},
+          "changelogUrl": {"type":"string","format":"uri"},
+          "validation": {
+            "type": "object",
+            "required": ["status","detail","url"],
+            "properties": {
+              "status": {"const":"not validated"},
+              "detail": {"type":"string","minLength":1},
+              "url": {"type":"string","format":"uri"}
+            },
+            "additionalProperties": false
+          },
+          "citation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Short form for older integrations. Add the label and coverage."
+          },
+          "citationUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Exact dated URL. Check the reading before publication."
+          },
+          "fullCitation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Quote with its date, label, band when present, coverage and link."
+          },
+          "asOf": {"$ref":"#/components/schemas/Day"},
+          "methodology": {"type":"string","minLength":1},
+          "scale": {"type":"string","minLength":1},
+          "dataSource": {"type":"string","enum":["live","partial","stale"]},
+          "freshness": {"$ref":"#/components/schemas/Freshness"},
+          "dueDate": {"$ref":"#/components/schemas/Day"},
+          "moversStatus": {"type":"string","enum":["available","empty","unavailable"]},
+          "dataCompleteness": {"$ref":"#/components/schemas/Coverage"},
+          "dataCompletenessNote": {"type":"string","minLength":1},
+          "nextUpdate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Next scheduled deadline. This does not confirm a new observation."
+          },
+          "coverageInputs": {"type":"array","items":{"type":"string","minLength":1},"maxItems":14}
+        },
+        "additionalProperties": false
+      },
+      "Score": {
+        "type": "object",
+        "required": ["overall","band","display","label","emoji","delta30d","delta30dComparedWith","components"],
+        "properties": {
+          "overall": {"$ref":"#/components/schemas/Level"},
+          "band": {"anyOf":[{"$ref":"#/components/schemas/Band"},{"type":"null"}]},
+          "display": {"type":"string","minLength":1},
+          "label": {"$ref":"#/components/schemas/Label"},
+          "emoji": {"type":"string","minLength":1},
+          "delta30d": {
+            "type": ["number","null"],
+            "minimum": -100,
+            "maximum": 100,
+            "description": "Point change only when a verified level exists exactly 30 calendar days earlier."
+          },
+          "delta30dComparedWith": {"anyOf":[{"$ref":"#/components/schemas/Day"},{"type":"null"}]},
+          "components": {
+            "type": "object",
+            "required": ["demand","supply","culture"],
+            "properties": {
+              "demand": {
+                "type": "object",
+                "required": ["score","weight","sources"],
+                "properties": {
+                  "score": {"$ref":"#/components/schemas/Level"},
+                  "weight": {"type":"number","minimum":0,"maximum":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}}
+                },
+                "additionalProperties": false
+              },
+              "supply": {
+                "type": "object",
+                "required": ["score","weight","sources","status","note"],
+                "properties": {
+                  "score": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+                  "weight": {"type":"number","minimum":0,"maximum":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}},
+                  "status": {"type":"string","enum":["live","excluded","stale"]},
+                  "note": {"type":["string","null"]}
+                },
+                "additionalProperties": false
+              },
+              "culture": {
+                "type": "object",
+                "required": ["score","weight","sources"],
+                "properties": {
+                  "score": {"$ref":"#/components/schemas/Level"},
+                  "weight": {"type":"number","minimum":0,"maximum":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "Contributor": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["source","name","pillar","value","asOf","carried"],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "adzuna",
+                  "serpapi_jobs",
+                  "sec_edgar",
+                  "serpapi_linkedin",
+                  "census_bfs_pbs",
+                  "bls_incorporated",
+                  "newsapi",
+                  "trial_hn_wide",
+                  "trial_wikipedia",
+                  "trial_trends"
+                ]
+              },
+              "name": {"type":"string","minLength":1},
+              "pillar": {"type":"string","enum":["demand","supply","culture"]},
+              "value": {"$ref":"#/components/schemas/Level"},
+              "asOf": {"$ref":"#/components/schemas/Day"},
+              "carried": {"type":"boolean"}
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": ["source","name","scored"],
+            "properties": {
+              "source": {"type":"string","minLength":1},
+              "name": {"type":"string","minLength":1},
+              "scored": {"type":"boolean"}
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "CurrentReading": {
+        "type": "object",
+        "required": ["meta","score","contributors","topMovers","signals"],
+        "properties": {
+          "meta": {"$ref":"#/components/schemas/ReadingMetadata"},
+          "score": {"$ref":"#/components/schemas/Score"},
+          "contributors": {"type":"array","items":{"$ref":"#/components/schemas/Contributor"}},
+          "topMovers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["role","signalType","changePct","insight"],
+              "properties": {
+                "role": {"type":"string","minLength":1},
+                "signalType": {"type":"string","enum":["demand","supply","momentum"]},
+                "changePct": {"type":"number"},
+                "insight": {"type":"string"}
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 5,
+            "description": "One day against a role average. Use the roles endpoint for changes between weeks."
+          },
+          "signals": {
+            "type": "object",
+            "required": ["demand","supply","culture","context"],
+            "properties": {
+              "demand": {
+                "type": "object",
+                "required": ["description","roles","sources","leadingIndicator"],
+                "properties": {
+                  "description": {"type":"string","minLength":1},
+                  "roles": {"type":"array","items":{"type":"string","minLength":1}},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}},
+                  "leadingIndicator": {"type":"string","minLength":1}
+                },
+                "additionalProperties": false
+              },
+              "supply": {
+                "type": "object",
+                "required": ["description","sources"],
+                "properties": {
+                  "description": {"type":"string","minLength":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}}
+                },
+                "additionalProperties": false
+              },
+              "culture": {
+                "type": "object",
+                "required": ["description","sources"],
+                "properties": {
+                  "description": {"type":"string","minLength":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}}
+                },
+                "additionalProperties": false
+              },
+              "context": {
+                "type": "object",
+                "required": ["description","sources"],
+                "properties": {
+                  "description": {"type":"string","minLength":1},
+                  "sources": {"type":"array","items":{"type":"string","minLength":1}}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "Quality": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "supply": {"type":"string","enum":["measured","unmeasured","simulated_estimate"]},
+          "culture": {"type":"string","enum":["measured","unmeasured"]},
+          "carried_votes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "adzuna",
+                "serpapi_jobs",
+                "sec_edgar",
+                "serpapi_linkedin",
+                "census_bfs_pbs",
+                "bls_incorporated",
+                "newsapi",
+                "trial_hn_wide",
+                "trial_wikipedia",
+                "trial_trends"
+              ]
+            },
+            "maxItems": 10
+          },
+          "supply_signal_count": {"type":"integer","minimum":0},
+          "demand_signal_count": {"type":"integer","minimum":0},
+          "culture_signal_count": {"type":"integer","minimum":0},
+          "cleanup": {"type":"string","minLength":1},
+          "culture_cleanup": {"type":"string","minLength":1},
+          "supply_simulation_tag": {"type":"string","minLength":1},
+          "original_weights": {
+            "type": "object",
+            "required": ["demand","supply","culture"],
+            "properties": {
+              "demand": {"type":"number","minimum":0,"maximum":1},
+              "supply": {"type":"number","minimum":0,"maximum":1},
+              "culture": {"type":"number","minimum":0,"maximum":1}
+            },
+            "additionalProperties": false
+          },
+          "original_supply_score": {"$ref":"#/components/schemas/Level"},
+          "original_overall_score": {"$ref":"#/components/schemas/Level"},
+          "original_momentum_score": {"$ref":"#/components/schemas/Level"},
+          "overall_before_culture_cleanup": {"$ref":"#/components/schemas/Level"}
+        }
+      },
+      "HistoricalReading": {
+        "type": "object",
+        "required": ["date","overall","demand","supply","culture","label","confidence","band","method","dataQuality"],
+        "properties": {
+          "date": {"$ref":"#/components/schemas/Day"},
+          "overall": {"$ref":"#/components/schemas/Level"},
+          "demand": {"$ref":"#/components/schemas/Level"},
+          "supply": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "culture": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "label": {"$ref":"#/components/schemas/Label"},
+          "confidence": {"$ref":"#/components/schemas/Coverage"},
+          "band": {"anyOf":[{"$ref":"#/components/schemas/Band"},{"type":"null"}]},
+          "method": {"type":"string","enum":["fwi-v1","fwi-v2-2026-10-26"]},
+          "dataQuality": {"anyOf":[{"$ref":"#/components/schemas/Quality"},{"type":"null"}]}
+        },
+        "additionalProperties": false
+      },
+      "History": {
+        "type": "object",
+        "required": ["meta","history"],
+        "properties": {
+          "meta": {
+            "type": "object",
+            "required": ["index","period","from","to","dataPoints","unverifiedRows","seams","note"],
+            "properties": {
+              "index": {"type":"string","minLength":1},
+              "period": {"type":"string","minLength":1},
+              "from": {"$ref":"#/components/schemas/Day"},
+              "to": {"$ref":"#/components/schemas/Day"},
+              "dataPoints": {"type":"integer","minimum":0},
+              "unverifiedRows": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Rows omitted because they could not be verified. Do not fill the gaps."
+              },
+              "seams": {"type":"string","format":"uri"},
+              "note": {"type":"string","minLength":1}
+            },
+            "additionalProperties": false
+          },
+          "history": {"type":"array","items":{"$ref":"#/components/schemas/HistoricalReading"},"maxItems":367}
+        },
+        "additionalProperties": false
+      },
+      "Role": {
+        "type": "object",
+        "required": [
+          "role",
+          "label",
+          "slug",
+          "demand",
+          "demandDisplay",
+          "band",
+          "prevDemand",
+          "change7d",
+          "direction",
+          "sources",
+          "observations",
+          "observedDays",
+          "priorSources",
+          "priorObservations",
+          "priorObservedDays",
+          "sourceMixChanged",
+          "postings",
+          "rank",
+          "vsRoleAverage"
+        ],
+        "properties": {
+          "role": {"type":"string","enum":["cfo","cmo","cto","coo","cro","ceo"]},
+          "label": {"type":"string","minLength":1},
+          "slug": {"type":"string","minLength":1},
+          "demand": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "demandDisplay": {"type":["integer","null"],"minimum":0,"maximum":100},
+          "band": {"anyOf":[{"$ref":"#/components/schemas/Label"},{"type":"null"}]},
+          "prevDemand": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "change7d": {"type":["number","null"],"minimum":-100,"maximum":100},
+          "direction": {"anyOf":[{"type":"string","enum":["rising","falling","flat"]},{"type":"null"}]},
+          "sources": {"type":"array","items":{"type":"string","enum":["adzuna","serpapi_jobs"]},"maxItems":2},
+          "observations": {"type":"integer","minimum":0,"maximum":14},
+          "observedDays": {"type":"integer","minimum":0,"maximum":7},
+          "priorSources": {"type":"array","items":{"type":"string","enum":["adzuna","serpapi_jobs"]},"maxItems":2},
+          "priorObservations": {"type":"integer","minimum":0,"maximum":14},
+          "priorObservedDays": {"type":"integer","minimum":0,"maximum":7},
+          "sourceMixChanged": {"type":"boolean","description":"If true, the two weeks used different sets of sources."},
+          "postings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["source","date","count"],
+              "properties": {
+                "source": {"type":"string","enum":["adzuna","serpapi_jobs"]},
+                "date": {"$ref":"#/components/schemas/Day"},
+                "count": {"type":"integer","minimum":0}
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 2,
+            "description": "Latest count on each source. Listings can overlap across sources."
+          },
+          "rank": {"type":["integer","null"],"minimum":1,"maximum":6},
+          "vsRoleAverage": {"type":["number","null"],"minimum":-100,"maximum":100}
+        },
+        "additionalProperties": false
+      },
+      "RoleReport": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "windowDays",
+          "window",
+          "priorWindow",
+          "roles",
+          "rolesMeasured",
+          "roleAverage",
+          "roleAverageDisplay",
+          "freshness",
+          "overall",
+          "note",
+          "method",
+          "display"
+        ],
+        "properties": {
+          "asOf": {"$ref":"#/components/schemas/Day"},
+          "windowDays": {"const":7},
+          "window": {
+            "type": "object",
+            "required": ["from","to"],
+            "properties": {"from":{"$ref":"#/components/schemas/Day"},"to":{"$ref":"#/components/schemas/Day"}},
+            "additionalProperties": false
+          },
+          "priorWindow": {
+            "type": "object",
+            "required": ["from","to"],
+            "properties": {"from":{"$ref":"#/components/schemas/Day"},"to":{"$ref":"#/components/schemas/Day"}},
+            "additionalProperties": false
+          },
+          "roles": {"type":"array","items":{"$ref":"#/components/schemas/Role"},"minItems":6,"maxItems":6},
+          "rolesMeasured": {"type":"integer","minimum":0,"maximum":6},
+          "roleAverage": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "roleAverageDisplay": {"type":["integer","null"],"minimum":0,"maximum":100},
+          "freshness": {"$ref":"#/components/schemas/Freshness"},
+          "overall": {
+            "type": "object",
+            "required": ["score","scoreDisplay","band","range","demand","supply","culture","confidence","asOf"],
+            "properties": {
+              "score": {"$ref":"#/components/schemas/Level"},
+              "scoreDisplay": {"type":"integer","minimum":0,"maximum":100},
+              "band": {"$ref":"#/components/schemas/Label"},
+              "range": {"anyOf":[{"$ref":"#/components/schemas/Band"},{"type":"null"}]},
+              "demand": {"$ref":"#/components/schemas/Level"},
+              "supply": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+              "culture": {"$ref":"#/components/schemas/Level"},
+              "confidence": {"$ref":"#/components/schemas/Coverage"},
+              "asOf": {"$ref":"#/components/schemas/Day"}
+            },
+            "additionalProperties": false
+          },
+          "note": {"type":"string","minLength":1},
+          "method": {"type":"string","minLength":1},
+          "display": {"type":"string","minLength":1}
+        },
+        "additionalProperties": false
+      },
+      "Changes": {
+        "type": "object",
+        "required": ["overall","demand","supply","culture"],
+        "properties": {
+          "overall": {"type":["number","null"],"minimum":-100,"maximum":100},
+          "demand": {"type":["number","null"],"minimum":-100,"maximum":100},
+          "supply": {"type":["number","null"],"minimum":-100,"maximum":100},
+          "culture": {"type":["number","null"],"minimum":-100,"maximum":100}
+        },
+        "additionalProperties": false,
+        "description": "Point changes. Null means the comparison is unavailable."
+      },
+      "Interpretation": {
+        "type": "object",
+        "required": ["type","title","body","confidence","relatedSignals"],
+        "properties": {
+          "type": {"type":"string","enum":["summary","opportunity","trend","recommendation"]},
+          "title": {"type":"string","minLength":1},
+          "body": {"type":"string","minLength":1},
+          "confidence": {"$ref":"#/components/schemas/Coverage"},
+          "relatedSignals": {"type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":11}
+        },
+        "additionalProperties": false
+      },
+      "Brief": {
+        "type": "object",
+        "required": [
+          "date",
+          "overall",
+          "demand",
+          "supply",
+          "culture",
+          "confidence",
+          "band",
+          "method",
+          "methodology_url",
+          "freshness",
+          "carried",
+          "citation",
+          "url",
+          "previous_date",
+          "delta",
+          "week",
+          "movers",
+          "movers_status",
+          "insights",
+          "insights_until",
+          "insights_generated_at",
+          "votes_cast",
+          "sources_healthy",
+          "tracked_inputs",
+          "source_count_note"
+        ],
+        "properties": {
+          "date": {"$ref":"#/components/schemas/Day"},
+          "overall": {"$ref":"#/components/schemas/Level"},
+          "demand": {"$ref":"#/components/schemas/Level"},
+          "supply": {"anyOf":[{"$ref":"#/components/schemas/Level"},{"type":"null"}]},
+          "culture": {"$ref":"#/components/schemas/Level"},
+          "confidence": {"$ref":"#/components/schemas/Coverage"},
+          "band": {"anyOf":[{"$ref":"#/components/schemas/Band"},{"type":"null"}]},
+          "method": {"type":"string","minLength":1},
+          "methodology_url": {"type":"string","format":"uri"},
+          "freshness": {"$ref":"#/components/schemas/Freshness"},
+          "carried": {"type":"array","items":{"$ref":"#/components/schemas/Carried"},"maxItems":10},
+          "citation": {"type":"string","minLength":1},
+          "url": {"type":"string","format":"uri"},
+          "previous_date": {
+            "anyOf": [{"$ref":"#/components/schemas/Day"},{"type":"null"}],
+            "description": "Previous comparable observation. The gap can differ from seven days."
+          },
+          "delta": {"$ref":"#/components/schemas/Changes"},
+          "week": {
+            "type": "object",
+            "required": ["compared_with","delta"],
+            "properties": {
+              "compared_with": {"anyOf":[{"$ref":"#/components/schemas/Day"},{"type":"null"}]},
+              "delta": {"$ref":"#/components/schemas/Changes"}
+            },
+            "additionalProperties": false,
+            "description": "Only this comparison refers to seven calendar days earlier."
+          },
+          "movers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date","skill","signal_type","change_pct","rank","note"],
+              "properties": {
+                "date": {"$ref":"#/components/schemas/Day"},
+                "skill": {"type":"string","minLength":1},
+                "signal_type": {"type":"string","enum":["demand","supply","culture"]},
+                "change_pct": {"type":"number"},
+                "rank": {"type":"integer","minimum":1,"maximum":5},
+                "note": {"type":"string","minLength":1}
+              },
+              "additionalProperties": false
+            },
+            "maxItems": 5,
+            "description": "Dated cross-section of roles. A percentage here compares levels on one day."
+          },
+          "movers_status": {"type":"string","enum":["available","empty","unavailable"]},
+          "insights": {
+            "type": "array",
+            "items": {"$ref":"#/components/schemas/Interpretation"},
+            "maxItems": 4,
+            "description": "Optional AI commentary. Verify against the reading. Never cite as independent data."
+          },
+          "insights_until": {"type":["string","null"],"format":"date-time"},
+          "insights_generated_at": {"type":["string","null"],"format":"date-time"},
+          "votes_cast": {"type":["integer","null"],"minimum":2,"maximum":10},
+          "sources_healthy": {"type":["integer","null"],"minimum":0,"maximum":20},
+          "tracked_inputs": {"type":"integer","minimum":1,"maximum":20},
+          "source_count_note": {"type":"string","minLength":1}
+        },
+        "additionalProperties": false
+      },
+      "FeedItem": {
+        "type": "object",
+        "required": ["date","score","band","lab","title","desc","confidence","carried","url","published"],
+        "properties": {
+          "date": {"$ref":"#/components/schemas/Day"},
+          "score": {"$ref":"#/components/schemas/Level"},
+          "band": {"anyOf":[{"$ref":"#/components/schemas/Band"},{"type":"null"}]},
+          "lab": {"$ref":"#/components/schemas/Label"},
+          "title": {"type":"string","minLength":1},
+          "desc": {"type":"string","minLength":1},
+          "confidence": {"$ref":"#/components/schemas/Coverage"},
+          "carried": {"type":"array","items":{"$ref":"#/components/schemas/Carried"},"maxItems":10},
+          "url": {"type":"string","format":"uri"},
+          "published": {
+            "type": ["string","null"],
+            "description": "HTTP date when a publication time is known. Use date for the observation."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Feed": {
+        "type": "object",
+        "required": ["feed","publisher","searchProvider","freshness","withheld","items"],
+        "properties": {
+          "feed": {"type":"string","minLength":1},
+          "publisher": {"type":"string","minLength":1},
+          "searchProvider": {"type":"string","minLength":1},
+          "freshness": {"$ref":"#/components/schemas/Freshness"},
+          "withheld": {"type":"integer","minimum":0,"maximum":25},
+          "items": {"type":"array","items":{"$ref":"#/components/schemas/FeedItem"},"minItems":1,"maxItems":26}
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -33,9 +33,27 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Type check, tooling
         run: npx tsc --noEmit -p tsconfig.node.json
+      - name: Type check, browser tests and isolated server configuration
+        run: npx tsc --noEmit -p tsconfig.e2e.json
+      - name: Type check, API and shared publication checks
+        run: npx tsc --noEmit -p tsconfig.api.json
       - run: npm run lint
       - name: Unit tests
         run: npm test
+      # Use the runner's installed Chrome. Visual baselines are checked separately
+      # against the reviewed Linux renderer to avoid different system fonts.
+      - name: Check isolated reader journeys and accessibility
+        run: |
+          export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          test -x "$PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"
+          npm run test:journeys
       - run: npm run answers:check
       - run: npm run docs:audit
       - run: npm run build
+      - name: Check reference navigation with JavaScript disabled
+        run: |
+          export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          test -x "$PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"
+          npm run test:references
+      - name: Rehearse release checks against local handlers and built pages
+        run: npm run smoke:local

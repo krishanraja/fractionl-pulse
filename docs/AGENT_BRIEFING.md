@@ -11,7 +11,7 @@ Pulse is the independent market instrument for fractional leadership, showing wh
 - A free public 0 to 100 Fractional Working Index
 - Demand, supply, and culture components
 - Six role-demand pages: CFO, CMO, CTO, COO, CRO, and interim CEO
-- A score recalculated after each successful scheduled ingest, plus a weekly brief and seven-day role windows
+- A daily score, plus a weekly brief and seven-day role windows
 - Public REST endpoints, hosted MCP tools, and a weekly brief
 - Visible methodology, data completeness, and source health
 - Ask the Index, a grounded question interface with a 280-character input limit
@@ -72,7 +72,9 @@ Base URL: `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1`
 ```bash
 curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current
 curl "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/history?months=3"
+curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles
 curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/export-brief
+curl "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-feed?format=json"
 ```
 
 Hosted MCP server: `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/mcp`
@@ -84,7 +86,7 @@ Current MCP tools:
 - `get_content_radar`
 - `get_content_brief`
 
-Anonymous reads are free. Optional API keys support operational rate controls; they are not the commercial offer.
+Anonymous reads are free. The [local OpenAPI description](../public/openapi.json) covers the five public GET routes. Check the deployed response during rollout. See [integration guidance](AGENT_INTEGRATION.md) for exact dates, gaps, optional key limits and citations.
 
 ## Operating rules
 
@@ -100,15 +102,16 @@ An agent may research public information, score prospects, prepare briefs, draft
 ## Rules for claims
 
 - Fetch the live score rather than hardcoding a reading.
-- Say “ten inputs, one vote each, since 26 October 2026.” “20 tracked inputs” describes method v1, before that date. Never call the inputs independent.
-- Say “recalculated after successful daily ingestion, with a weekly brief and seven-day role windows,” not “real-time” or “weekly composite.”
+- Up to ten inputs can vote, once each, since 26 October 2026. Check the actual contributors and carried dates. The earlier method tracked 20 inputs. These sources can overlap.
+- Say the score is calculated daily after successful collection. A later input repair preserves the first published reading for the date. The brief and role windows give weekly context.
 - Acknowledge that current role-demand collectors are US-scoped and cover six roles only. UK cultural material is not a UK market benchmark.
 - Treat role pages as demand indices. Do not invent role-level supply.
 - Do not say the Form D signal predicts demand unless validation supports that claim.
 - Do not promise private cohorts before record-count, privacy, and three-partner independence thresholds are met.
 - Never position advertising companies, publishers, media, journalists, or individual executives as the primary buyer.
 - Never present legacy consumer subscription, checkout, Stripe, or waitlist infrastructure as a live offer.
-- Treat `meta.nextUpdate` as a legacy next-Sunday marker. Use `meta.asOf` and production schedule readback for freshness.
+- Use `meta.asOf` to verify freshness against the 09:00 UTC daily cutoff. Older responses use a Sunday marker for `meta.nextUpdate`. The candidate reports the next daily deadline. Neither is proof of a successful collection.
+- Quote the date, score, band, label and coverage. Use `meta.fullCitation` when available. Open `https://pulse.fractionl.ai/?week=YYYY-MM-DD` with the exact as-of date and confirm the document before citing it.
 
 ## Primary call to action
 

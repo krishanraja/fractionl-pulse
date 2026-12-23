@@ -175,7 +175,8 @@ export function renderMarkdown(md) {
     if (!table) return;
     const [header, , ...rows] = table;
     html.push(
-      `<div class="tablewrap"><table><thead><tr>${cells(header).map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>` +
+      `<div class="tablewrap" tabindex="0" role="region" aria-label="Table · ${escapeHtml(cells(header).join(', '))}">` +
+      `<table><thead><tr>${cells(header).map((c) => `<th scope="col">${inline(c)}</th>`).join('')}</tr></thead>` +
         `<tbody>${rows.map((r) => `<tr>${cells(r).map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
     );
     table = null;
@@ -375,22 +376,23 @@ export function validateAnswers(posts, { today = new Date().toISOString().slice(
 // ---------------------------------------------------------------------------
 
 const ANSWER_STYLES = `
-.crumbs{font-size:12px;color:var(--dim);margin:0 0 4px}
-.crumbs a{text-decoration:none;font-weight:600}
+.crumbs{font-size:.875rem;color:var(--dim);margin:0 0 4px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.crumbs a{text-decoration:none;font-weight:600;justify-content:center}
 .crumbs a:hover{text-decoration:underline}
-.answer{font-size:17px;line-height:1.55;margin:0;color:var(--fg)}
-.byline{font-size:12px;color:var(--dim);margin:6px 0 0}
+.answer{font:1.125rem/1.55 Georgia,"Times New Roman",serif;margin:0;color:var(--fg)}
+.byline{font-size:.875rem;color:var(--dim);margin:6px 0 1rem}
 article h2{scroll-margin-top:16px}
+article a,article code{overflow-wrap:anywhere}
 article ul,article ol{padding-left:20px;margin:0 0 12px}
 article li{margin:0 0 6px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--line);padding:1px 5px;border-radius:5px}
-pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.5}
-pre code{background:none;padding:0}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
+pre code{background:none;padding:0;font-size:inherit}
 .list{list-style:none;padding:0;margin:12px 0 0}
-.list li{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:16px 18px;margin:0 0 10px}
-.list a{font-weight:600;text-decoration:none;font-size:15px}
+.list li{border-top:1px solid var(--line);padding:12px 0 18px}
+.list a{font-size:1.125rem;font-weight:600;text-decoration:none;padding-block:6px}
 .list a:hover{text-decoration:underline}
-.list p{font-size:13.5px;color:var(--dim);margin:6px 0 0}
+.list p{font-size:.9375rem;margin:2px 0 0}.list time{font-size:.8125rem;color:var(--dim)}
 `.trim();
 
 function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = [], ld, styles, markdown }) {
@@ -611,7 +613,7 @@ function answerPage(p, posts, site, baseStyles) {
 
   const updated = m.dateModified !== m.datePublished ? ` &middot; Updated <time datetime="${m.dateModified}">${fmtDate(m.dateModified)}</time>` : '';
 
-  const body = `<div class="wrap">
+  const body = `<main class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Pulse</a> &rsaquo; <a href="/answers">Answers</a></nav>
     <article>
     <h1>${escapeHtml(m.title)}</h1>
@@ -636,7 +638,7 @@ function answerPage(p, posts, site, baseStyles) {
     </div>
 
     ${FOOTER}
-  </div>`;
+  </main>`;
 
   return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
 }
@@ -684,7 +686,7 @@ function indexPage(posts, site, baseStyles) {
     ld,
     styles: `${baseStyles}\n${ANSWER_STYLES}`,
   });
-  const body = `<div class="wrap">
+  const body = `<main class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Pulse</a> &rsaquo; Answers</nav>
     <h1>Answers</h1>
     <p class="lede">Direct, sourced answers about the fractional leadership market. Each one says what the evidence shows, what it cannot show, and how to read the live Fractional Working Index rather than trusting a number frozen into a page.</p>
@@ -699,7 +701,7 @@ function indexPage(posts, site, baseStyles) {
       <a href="/llms-full.txt">llms-full.txt</a>
     </div>
     ${FOOTER}
-  </div>`;
+  </main>`;
   return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
 }
 
@@ -789,9 +791,9 @@ export function buildLlmsFull(llmsTxt, posts, site) {
  * `distDir`, and rewrites the answers block in dist/llms.txt. Throws when any
  * post fails validation, so a broken post fails the build instead of shipping.
  */
-export function buildAnswerHub({ root, distDir, site, baseStyles }) {
+export function buildAnswerHub({ root, distDir, site, baseStyles, editorialDay }) {
   const posts = loadAnswers(root);
-  const failures = validateAnswers(posts);
+  const failures = validateAnswers(posts, { today: editorialDay });
   if (failures.length) {
     throw new Error(`answer hub validation failed:\n- ${failures.join('\n- ')}`);
   }
@@ -885,7 +887,7 @@ function standingPage(p, site, baseStyles) {
     styles: `${baseStyles}\n${ANSWER_STYLES}`,
     markdown: markdownUrl(canonical),
   });
-  const body = `<div class="wrap">
+  const body = `<main class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Pulse</a> &rsaquo; <a href="/methodology">Methodology</a> &middot; <a href="/changelog">Changelog</a></nav>
     <article>
     <h1>${escapeHtml(m.title)}</h1>
@@ -899,7 +901,7 @@ function standingPage(p, site, baseStyles) {
       <a href="/answers">Answers</a>
     </div>
     ${FOOTER}
-  </div>`;
+  </main>`;
   return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
 }
 

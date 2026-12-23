@@ -15,22 +15,48 @@
 //            cause. One missed day is noise; two in a row is an incident.
 // Pure: no network, no clock. scripts/input-watch.mjs supplies the evidence.
 
-// A provider refusing the account, not a transient failure. 429 and 5xx are
-// left out on purpose: they recover by themselves and the missed rule catches
-// them if they do not.
-export const ACCOUNT_REFUSAL = new RegExp([
-  String.raw`HTTP 40[123]\b`,
-  String.raw`\(4010\d\)`, // DataForSEO envelope codes 40100 to 40109
-  String.raw`\(402\d\d\)`, // DataForSEO payment and account codes
-  'not authori[sz]ed',
-  'unauthori[sz]ed',
-  'forbidden',
-  'payment required',
-  'insufficient funds',
-  String.raw`invalid (api )?key`,
-  String.raw`api key (is )?(invalid|missing|expired|revoked)`,
-  String.raw`credentials? (are |is )?(not configured|invalid|rejected|missing)`,
-].join('|'), 'i');
+import { VOTERS, verifiedDelivery } from '../supabase/functions/_shared/source-health.ts';
+import { calendarDay, instant, verifiedTime } from '../supabase/functions/_shared/reading.ts';
+import { ACCOUNT_REFUSAL } from '../supabase/functions/_shared/account-refusal.ts';
+import { providerError } from '../supabase/functions/_shared/provider-error.ts';
+export { ACCOUNT_REFUSAL };
+
+// An older health row may include unfiltered vendor text. Neither the
+// issue nor the retained receipt needs it, even on an account refusal.
+export function publicHealth(row) {
+  const error = row.metadata?.last_error;
+  return {
+    source: row.source, status: row.status, last_success: row.last_success, last_checked: row.last_checked,
+    metadata: {
+      last_error: error ? providerError(error) : null,
+      ...(row.metadata?.provider === 'dataforseo' ? { provider: 'dataforseo' } : {}),
+    },
+  };
+}
+
+// Absence of a new incident is not evidence of recovery. A single ordinary
+// miss is quiet, but it cannot close an earlier incident.
+export function recoveryEvidence({ today, inputs, health, now = new Date() }) {
+  const unverified = Object.keys(inputs ?? {}).filter(key => !VOTERS.includes(key)), pending = [];
+  for (const source of VOTERS) {
+    const input = inputs?.[source];
+    const rows = Array.isArray(health) ? health.filter(row => row?.source === source) : [];
+    const row = rows[0];
+    const checked = instant(row?.last_checked), success = instant(row?.last_success);
+    if (rows.length !== 1 || !verifiedTime(row.last_checked, today, now) ||
+        (row.last_success != null && (success == null || success > checked)) ||
+        input?.error || !Array.isArray(input?.missed) || new Set(input.missed).size !== input.missed.length ||
+        input.missed.some(d => !calendarDay(d) || d > today || d < shift(today, -29)) ||
+        !Number.isInteger(input.delivered) || input.delivered !== 30 - input.missed.length ||
+        !['healthy', 'degraded', 'failed'].includes(row.status)) {
+      unverified.push(source);
+    } else if (row.status !== 'healthy' || input.missed.includes(today) || input.voted_today === false ||
+               !verifiedDelivery(row, today, now)) {
+      pending.push(source);
+    }
+  }
+  return { complete: !pending.length && !unverified.length, unverified, pending };
+}
 
 const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const day = (ts) => (typeof ts === 'string' ? ts.slice(0, 10) : null);
@@ -53,7 +79,7 @@ export function findInputAlerts({ today, inputs, health }) {
     const provider = h?.metadata?.provider || null;
     const missed = new Set(input?.missed || []);
     const refusedToday = !!lastError && ACCOUNT_REFUSAL.test(lastError)
-      && day(h.last_checked) === today && h.status !== 'healthy' && lastSuccess !== today;
+      && day(h.last_checked) === today && h.status !== 'healthy' && (lastSuccess !== today || h.status === 'degraded');
     if (refusedToday) {
       alerts.push({ source, rule: 'account', detail: lastError, last_success: lastSuccess, provider });
     } else if (missed.has(today) && missed.has(yesterday)) {
@@ -74,7 +100,7 @@ export function alertBody({ today, alerts, runUrl }) {
     '',
     ...(account.length ? [
       '### Refused by the provider: only Krish can fix this',
-      'The provider rejected Pulse\'s account (login, key or billing). Nothing in this repository can repair it. Sign in to the provider, then update the matching secret in the Supabase project\'s Edge Function secrets. No redeploy is needed. Every day this lasts is a missed day for each input below, and the 10/10 streak cannot start until each is delivering on 27 of 30 days again.',
+      'Check the provider account, access permissions and existing budget limits. A cost warning does not authorise spending. If credentials changed, update the matching Supabase Edge Function secret. No redeploy is needed.',
       '',
       ...table(account),
       '',
@@ -110,13 +136,14 @@ export function barBody({ today, atBar, health, runUrl }) {
   const by = Object.fromEntries((health || []).map((h) => [h.source, h]));
   const row = (a) => `| \`${a.source}\` | ${a.delivered} | ${a.below ? '**below**' : 'no misses left'} | ${a.missed.slice(-5).join(', ')} | ${a.clear_on ?? 'n/a'} | ${String(by[a.source]?.metadata?.last_error ?? 'none recorded').replace(/\|/g, '\\|').slice(0, 160)} |`;
   return [
-    `As of ${today}, ${atBar.length} index input${atBar.length === 1 ? ' is' : 's are'} below ${DELIVERY_BAR} of 30 delivered days or cannot miss another. The 10/10 streak cannot start or hold until the list is empty.`,
+    `As of ${today}, ${atBar.filter(a => a.below).length} below the delivery threshold of ${DELIVERY_BAR} days in 30. ${atBar.filter(a => !a.below).length} exactly at the threshold.`,
+    'An input at 27 passes the delivery test. A fourth miss in the same 30-day window blocks a perfect day. Movement and the other checks still apply.',
     '',
     '| Input | Delivered of 30 | State | Latest missed days | Clears on | Last error |',
     '|---|---|---|---|---|---|',
     ...atBar.map(row),
     '',
-    'A clear date assumes no further miss. The next step is the cause of the newest miss, not the date. Rules: `scripts/input-watch-lib.mjs`.',
-    runUrl ? `Rewritten every day by the daily publication check; closes itself when every input has a miss to spare. Run: ${runUrl}` : 'Rewritten every day; closes itself when every input has a miss to spare.',
+    'A clear date assumes no further miss. Check the cause of the newest miss in the source receipt. See `scripts/input-watch-lib.mjs`.',
+    runUrl ? `The daily check closes this watch when every input has a miss to spare. [View run](${runUrl})` : 'The daily check closes this watch when every input has a miss to spare.',
   ].join('\n');
 }

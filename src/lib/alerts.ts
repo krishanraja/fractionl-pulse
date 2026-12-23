@@ -15,7 +15,7 @@ export function checkAlerts(data: FWIData, threshold: number): AlertItem[] {
   ];
 
   return checks
-    .filter(c => Math.abs(c.delta) >= threshold)
+    .filter(c => c.delta != null && c.score != null && Math.abs(c.delta) >= threshold)
     .map(c => ({
       label: c.label,
       score: c.score,

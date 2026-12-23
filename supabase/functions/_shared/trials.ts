@@ -99,7 +99,11 @@ export function trailingZScore(value: number, trailing: number[]): number | null
   return Math.max(0, Math.min(100, Math.round(50 + 10 * ((value - m) / sd))));
 }
 
-export const WIKI_TRIAL_PAGES = ['Interim_management', 'Fractional_executive', 'Fractional_CFO', 'Interim_executive'];
+// The 144 public observations from 25 July through 22 December 2026
+// all sum these same three articles. The fourth attempted title,
+// Fractional_CFO, was absent every time. Fail on a missing article and
+// require a method review before changing the measured set.
+export const WIKI_TRIAL_PAGES = ['Interim_management', 'Fractional_executive', 'Interim_executive'];
 export const HN_TRIAL_PHRASES = ['fractional cfo', 'fractional cto', 'fractional cmo', 'fractional coo', 'fractional executive', 'interim cto', 'interim cfo'];
 
 // The sum over the latest `days`-day window that is complete, ending on `end` or
@@ -111,7 +115,7 @@ export function latestCompleteWindow(byDate: Record<string, number>, end: string
   for (let b = 0; b <= back; b++) {
     const last = addDays(end, -b);
     let sum = 0, n = 0;
-    for (let i = 0; i < days; i++) { const v = byDate[addDays(last, -i)]; if (v !== undefined) { sum += v; n++; } }
+    for (let i = 0; i < days; i++) { const v = byDate[addDays(last, -i)]; if (Number.isSafeInteger(v) && v >= 0) { sum += v; n++; } }
     if (n === days) return { sum, end: last };
   }
   return null;

@@ -140,3 +140,18 @@ test('JOBS_REQUEST keeps production at depth 10 in the US', async () => {
   assert.equal(JOBS_REQUEST.location_code, 2840);
   assert.equal(TRIAL_DEPTH, 100);
 });
+
+test('vendor failure messages keep a checked numeric status only', () => {
+  for (const code of [40210, 40101, 40300, 50000, -1, 'DO_NOT_RETAIN', null]) {
+    for (const task of [true, false]) {
+      const error = { status_code: code, status_message: 'DO_NOT_RETAIN' };
+      assert.throws(() => validateDataForSeoEnvelope((task ? { status_code: 20000, tasks: [error] } : error) as never),
+        (e: unknown) => {
+          assert.ok(e instanceof DataForSeoError);
+          assert.equal(e.statusCode, typeof code === 'number' && code > 0 ? code : undefined);
+          assert.doesNotMatch(e.message + JSON.stringify(e), /DO_NOT_RETAIN/);
+          return true;
+        });
+    }
+  }
+});

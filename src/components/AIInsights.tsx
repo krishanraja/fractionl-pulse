@@ -1,155 +1,133 @@
-import { useEffect } from 'react';
+import { useEffect, useReducer } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
-import { AlertTriangle, BrainCircuit, Lightbulb, Sparkles, Target, TrendingUp } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { Link } from 'react-router-dom';
+import { BrainCircuit, Lightbulb, Sparkles, Target } from 'lucide-react';
+import { useMovers } from '@/hooks/useFWIData';
+import { inputNames } from '../../supabase/functions/_shared/input-names.ts';
+import { readPolicy, readSignal } from '@/lib/readPolicy';
 import { onDataChange } from '@/lib/realtime';
-import { fadeInUp, staggerContainer } from '@/lib/motion';
-import type { AIInsight } from '@/lib/types';
+import { supabase } from '@/lib/supabase';
+import { currentInterpretation, withRoles, type Basis } from '../../supabase/functions/_shared/interpretation.ts';
 
-function normalizeConfidence(value: number | undefined): number {
-  if (value == null) return 80;
-  if (value > 0 && value <= 1) return Math.round(value * 100);
-  return Math.round(Math.min(100, Math.max(0, value)));
-}
-
-const FALLBACK_INSIGHTS: AIInsight[] = [];
-const INSIGHT_CONFIG: Record<AIInsight['type'], { icon: LucideIcon; label: string; tone: string }> = {
-  summary: { icon: BrainCircuit, label: 'Market read', tone: 'is-summary' },
-  prediction: { icon: TrendingUp, label: 'Directional read', tone: 'is-prediction' },
-  trend: { icon: Target, label: 'Pattern to watch', tone: 'is-trend' },
-  alert: { icon: AlertTriangle, label: 'Watch closely', tone: 'is-alert' },
-  opportunity: { icon: Lightbulb, label: 'Possible opening', tone: 'is-opportunity' },
-  recommendation: { icon: Sparkles, label: 'What to consider', tone: 'is-recommendation' },
+const kinds = {
+  summary: { icon: BrainCircuit, label: 'Market read' },
+  trend: { icon: Target, label: 'Pattern to watch' },
+  opportunity: { icon: Lightbulb, label: 'Possible opening' },
+  recommendation: { icon: Sparkles, label: 'What to consider' },
 };
 
-interface AIInsightsProps {
-  compact?: boolean;
-}
-
-function parseInsight(value: unknown, index: number, generatedAt: string): AIInsight {
-  const record = typeof value === 'object' && value !== null
-    ? value as Record<string, unknown>
-    : {};
-  const validTypes: AIInsight['type'][] = ['summary', 'prediction', 'alert', 'opportunity', 'trend', 'recommendation'];
-  const type = typeof record.type === 'string' && validTypes.includes(record.type as AIInsight['type'])
-    ? record.type as AIInsight['type']
-    : 'summary';
-  const relatedSignals = Array.isArray(record.relatedSignals)
-    ? record.relatedSignals.filter((signal): signal is string => typeof signal === 'string')
-    : [];
-
-  return {
-    id: String(index + 1),
-    type,
-    title: typeof record.title === 'string' ? record.title : 'Insight',
-    body: typeof record.body === 'string' ? record.body : '',
-    confidence: normalizeConfidence(typeof record.confidence === 'number' ? record.confidence : undefined),
-    generatedAt,
-    relatedSignals,
-  };
-}
-
-async function fetchCachedInsights(): Promise<{ insights: AIInsight[]; isLive: boolean; lastUpdated: string | null }> {
-  const { data } = await supabase
-    .from('cached_insights')
-    .select('insights_json, generated_at, valid_until')
+async function fetchCachedInsights({ signal }: { signal: AbortSignal }) {
+  const { data, error } = await supabase.from('cached_insights')
+    .select('insights_json, generated_at, valid_until, context')
     .order('generated_at', { ascending: false })
     .limit(1)
-    .maybeSingle();
-
-  const isExpired = Boolean(data?.valid_until && new Date(data.valid_until).getTime() < Date.now());
-  if (data?.insights_json && Array.isArray(data.insights_json) && data.insights_json.length > 0 && !isExpired) {
-    return {
-      insights: data.insights_json.map((insight, index) => parseInsight(insight, index, data.generated_at)),
-      isLive: true,
-      lastUpdated: data.generated_at,
-    };
-  }
-  return { insights: [], isLive: false, lastUpdated: null };
+    .abortSignal(readSignal(signal)).retry(false).maybeSingle();
+  if (error) throw new Error('Interpretation unavailable');
+  return data;
 }
 
-const AIInsights = ({ compact = false }: AIInsightsProps) => {
-  const queryClient = useQueryClient();
-  const { data: cached } = useQuery({
-    queryKey: ['cached-insights'],
+export default function AIInsights({ basis, loading }: { basis?: Basis | null; loading: boolean }) {
+  const client = useQueryClient();
+  const movers = useMovers(basis?.date);
+  const notes = useQuery({
+    queryKey: ['cached-insights', basis?.date],
     queryFn: fetchCachedInsights,
+    ...readPolicy,
+    enabled: Boolean(basis),
     refetchInterval: 5 * 60 * 1000,
-    staleTime: 2 * 60 * 1000,
   });
-
-  const insights = cached?.insights ?? FALLBACK_INSIGHTS;
-  const isLive = cached?.isLive ?? false;
-  const lastUpdated = cached?.lastUpdated ?? null;
+  const [, checkExpiry] = useReducer(n => n + 1, 0);
+  const waiting = loading || Boolean(basis && (movers.isLoading || notes.isLoading));
+  const failed = Boolean(basis && (movers.isError || notes.isError));
+  const current = waiting || failed ? null : currentInterpretation(notes.data, withRoles(basis, movers.data));
+  const expiry = current?.valid_until;
+  const fetching = movers.isFetching || notes.isFetching;
 
   useEffect(() => {
-    const unsub = onDataChange((payload) => {
-      if (payload.table === 'cached_insights') {
-        queryClient.invalidateQueries({ queryKey: ['cached-insights'] });
-      }
-    });
-    return unsub;
-  }, [queryClient]);
+    if (!expiry) return;
+    const timer = window.setTimeout(checkExpiry, Math.max(0, Date.parse(expiry) - Date.now()) + 10);
+    document.addEventListener('visibilitychange', checkExpiry);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', checkExpiry);
+    };
+  }, [expiry]);
 
-  const displayInsights = compact ? insights.slice(0, 2) : insights;
+  useEffect(() => onDataChange(({ table }) => {
+    if (table === 'cached_insights' || table === 'fwi_scores') {
+      void client.invalidateQueries({ queryKey: ['cached-insights'] });
+    }
+    if (table === 'cached_insights') void client.invalidateQueries({ queryKey: ['movers'] });
+  }), [client]);
 
+  const retry = () => {
+    if (fetching) return;
+    document.getElementById('interpretation-heading')?.focus();
+    void notes.refetch({ cancelRefetch: false });
+    void movers.refetch({ cancelRefetch: false });
+  };
+
+  if (!current || !basis) {
+    return (
+      <div className="pulse-register-empty pulse-insight-register">
+        <BrainCircuit aria-hidden="true" />
+        <p role="status">
+          {waiting ? 'Checking the reading and its supporting sources…'
+            : failed ? 'We couldn’t check the latest interpretation. The index is still available.'
+            : !basis ? 'Interpretation needs a current reading. Check the latest date on the index.'
+            : `No verified interpretation is available for the ${basis.date} reading. Notes expire after 12 hours or when the evidence changes.`}
+        </p>
+        {failed && !waiting ? (
+          <button type="button" className="pulse-method-entry" onClick={retry} aria-disabled={fetching}>
+            {fetching ? 'Checking interpretation…' : 'Retry interpretation'}
+          </button>
+        ) : !waiting && <Link className="pulse-note-link" to="/">View the index</Link>}
+      </div>
+    );
+  }
+
+  const generated = new Date(current.generated_at).toISOString();
+  const expires = new Date(current.valid_until).toISOString();
   return (
-    <motion.div variants={staggerContainer} initial="hidden" animate="show" className="pulse-insight-register">
+    <div className="pulse-insight-register">
       <header className="pulse-register-header">
         <span className="pulse-register-icon" aria-hidden="true"><BrainCircuit /></span>
         <div>
-          <h2>Latest interpretation</h2>
-          <p>AI explanation based on the latest validated source inputs.</p>
+          <h2>FWI {basis.fwi_score} · Band {basis.band.low} to {basis.band.high}</h2>
+          <p>
+            <time dateTime={basis.date}>{basis.date}</time> · {Math.round(basis.coverage * 100)}% data coverage
+          </p>
+          <p>Coverage is the weighted share of inputs received. AI can make mistakes.</p>
         </div>
-        <strong className={`pulse-register-count ${isLive ? 'is-current' : ''}`}>
-          {isLive ? 'Current' : 'Waiting for data'}
-        </strong>
+        <strong className="pulse-register-count is-current">Current</strong>
       </header>
-
-      {lastUpdated && (
-        <p className="pulse-register-updated">
-          Updated {new Date(lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-        </p>
-      )}
-
-      {displayInsights.length === 0 && (
-        <div className="pulse-register-empty">
-          <BrainCircuit aria-hidden="true" />
-          <p>Interpretation is unavailable until the next validated pipeline run.</p>
-        </div>
-      )}
-
-      <div className={`pulse-insights-grid ${compact ? 'is-compact' : ''}`}>
-        {displayInsights.map((insight) => {
-          const config = INSIGHT_CONFIG[insight.type] || INSIGHT_CONFIG.summary;
-          const Icon = config.icon;
+      <p className="pulse-register-updated">
+        Generated <time dateTime={current.generated_at}>{generated.slice(11, 16)}</time> UTC · Expires{' '}
+        <time dateTime={current.valid_until}>
+          {expires.slice(0, 10) !== basis.date && expires.slice(0, 10) + ' '}{expires.slice(11, 16)}
+        </time> UTC
+      </p>
+      <div className="pulse-insights-grid">
+        {current.insights.map(insight => {
+          const { icon: Icon, label } = kinds[insight.type];
           return (
-            <motion.article key={insight.id} variants={fadeInUp} className={`pulse-insight-card ${config.tone}`}>
+            <article key={insight.type} className={`pulse-insight-card is-${insight.type}`}>
               <header>
                 <span className="pulse-insight-icon" aria-hidden="true"><Icon /></span>
-                <span className="pulse-insight-kind">{config.label}</span>
-                <span className="pulse-insight-confidence" title="Data coverage when this interpretation was generated">
-                  {insight.confidence}% coverage
-                </span>
+                <span className="pulse-insight-kind">{label}</span>
               </header>
               <h3>{insight.title}</h3>
               <p>{insight.body}</p>
-              {insight.relatedSignals.length > 0 && (
-                <footer aria-label="Related signals">
-                  {insight.relatedSignals.map((signal) => <span key={signal}>{signal}</span>)}
-                </footer>
-              )}
-            </motion.article>
+              <footer aria-label="Related sources">
+                {insight.relatedSignals.map(source => (
+                  <span key={source}>{source === basis.date ? 'FWI ' + source : inputNames[source]}</span>
+                ))}
+              </footer>
+            </article>
           );
         })}
       </div>
-
-      {compact && insights.length > 2 && (
-        <button className="pulse-register-more">View all {insights.length} interpretations</button>
-      )}
-    </motion.div>
+      <Link className="pulse-note-link" to="/?view=data">Check the underlying sources</Link>
+    </div>
   );
-};
-
-export default AIInsights;
+}

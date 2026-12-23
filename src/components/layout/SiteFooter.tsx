@@ -21,11 +21,11 @@ const SiteFooter = ({ variant = 'page' }: SiteFooterProps) => {
   }
 
   return (
-    <footer className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 pb-6 text-center text-[11px] leading-5 text-muted-foreground/80">
+    <footer className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 pb-6 text-center text-xs leading-5 text-muted-foreground">
       <p className="text-balance">{COMPANY_NOTE}</p>
       <nav aria-label="Legal" className="flex gap-3">
-        <Link to="/terms" className="underline-offset-2 hover:text-foreground hover:underline">Terms</Link>
-        <Link to="/privacy" className="underline-offset-2 hover:text-foreground hover:underline">Privacy</Link>
+        <Link to="/terms" className="inline-flex min-h-11 min-w-11 items-center justify-center underline underline-offset-2 hover:text-foreground">Terms</Link>
+        <Link to="/privacy" className="inline-flex min-h-11 min-w-11 items-center justify-center underline underline-offset-2 hover:text-foreground">Privacy</Link>
       </nav>
     </footer>
   );

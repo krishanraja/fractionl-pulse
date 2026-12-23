@@ -1,8 +1,7 @@
 // collect-trials: the trial lane (docs/CITABILITY.md, "Rebuild plan").
 //
-// Collects candidate inputs and stores them as signal_type 'candidate'. Nothing
-// that computes or publishes the index reads that type, so a trial can never
-// move a published number. Promotion needs the six-check entry gate
+// Candidates keep their signal_type after promotion. Only explicitly named
+// sources can enter the score. Promotion needs the six-check entry gate
 // (`npm run trial`) and a ruling by Krish.
 //
 // Promoted inputs (PROMOTED in _shared/trials.ts) are still collected here, now
@@ -11,9 +10,9 @@
 // promotion so the 06:00 ingest and its FWI run see same-day values.
 //
 //   POST /collect-trials                     today's readings (pg_cron, 05:40 UTC)
-//   POST /collect-trials?backfill_days=60    rebuild the last N days from each
-//                                            trial's own dated archive; rows are
-//                                            marked metadata.backfilled = true
+//   POST /collect-trials?date=2026-10-26&backfill_days=60
+//      Pre-promotion archive only. Insert missing dated observations. The end
+//      date is exclusive. Never replace an existing row or bypass a daily hold.
 //   &only=trial_hn_wide,trial_wikipedia      limit to some trials
 //   GET  /collect-trials?diagnose=dataforseo is the stored DataForSEO login
 //                                            accepted; free, stores nothing
@@ -22,15 +21,18 @@
 // addresses (it refused the sprint container on 2026-10-23).
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { dataForSeoGet, parseGoogleJobs, depthReceipt } from '../_shared/dataforseo.ts';
+import { dataForSeoGet, JOBS_REQUEST, TRIAL_DEPTH, depthReceipt } from '../_shared/dataforseo.ts';
 import { METHOD_V2_EFFECTIVE, addDays } from '../_shared/fwi-method.ts';
-import { guardPromoted, writePromotedHealth } from '../_shared/promoted.ts';
+import { FREE_PROMOTED, freeMeasurements } from '../_shared/free-inputs.ts';
+import { trendsHistory, guardPromoted, persistFree, writePromotedHealth } from '../_shared/promoted.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
 import {
-  BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, WIKI_TRIAL_PAGES,
-  latestCompleteWindow, logScale, trailingZScore,
+  BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, logScale, trailingZScore,
 } from '../_shared/trials.ts';
 import { fetchWithRetry } from '../_shared/fetch-retry.ts';
+import { trialWindow } from '../_shared/collection-window.ts';
+import { preparedJobs, jobResults } from '../_shared/job-receipt.ts';
+import { providerError } from '../_shared/provider-error.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
@@ -43,30 +45,25 @@ const row = (date: string, source: string, category: string, raw: number, norm: 
   ({ date, source, signal_type: 'candidate', category, raw_value: raw, normalized_value: norm, metadata });
 
 async function getJson(url: string, init: RequestInit = {}, tries = 3): Promise<unknown> {
-  let last = '';
-  for (let i = 0; i < tries; i++) {
-    const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers || {}) } });
-    if (r.ok) return await r.json();
-    last = `HTTP ${r.status}`;
-    await new Promise((res) => setTimeout(res, 2500 * (i + 1)));
-  }
-  throw new Error(`${url.split('?')[0]} -> ${last}`);
+  const response = await fetchWithRetry(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers || {}) } }, tries);
+  if (!response.ok) throw new Error(`${new URL(url).hostname} -> HTTP ${response.status}`);
+  return await response.json();
 }
-const ymd = (d: string) => d.replaceAll('-', '');
 
 // ---- trial_google_jobs: the depth-100 tasks prepare-dataforseo-jobs submits
 async function googleJobs(date: string): Promise<Row[]> {
-  const { data } = await supabase.from('pipeline_runs').select('metadata')
-    .eq('source', 'prepare-dataforseo-jobs').contains('metadata', { target_date: date })
+  const { data, error } = await supabase.from('pipeline_runs').select('metadata')
+    .eq('source', 'prepare-dataforseo-jobs').eq('status', 'success').contains('metadata', { target_date: date })
     .order('started_at', { ascending: false }).limit(1).maybeSingle();
-  const tasks = ((data?.metadata as { trial_tasks?: Array<{ id?: string; category: string; phrase: string }> } | null)?.trial_tasks) || [];
-  if (!tasks.length) throw new Error(`no depth-100 trial tasks prepared for ${date}`);
+  const tasks = preparedJobs(data?.metadata, true);
+  if (error || !tasks) throw new Error(`no verified depth-100 trial tasks for ${date}`);
   const rows: Row[] = [];
   for (const t of tasks) {
-    if (!t.id) continue;
     const res = await dataForSeoGet<Record<string, unknown>>(`/serp/google/jobs/task_get/advanced/${encodeURIComponent(t.id)}`, DATAFORSEO);
-    const count = parseGoogleJobs(res[0]).length;
-    rows.push(row(date, 'trial_google_jobs', t.category, count, logScale(count, SCALE_FULL.trial_google_jobs), { task_id: t.id, phrase: t.phrase, query: t.phrase, depth: 100, at_cap: count >= 100, geography: 'US', location_code: 2840, language_code: 'en', ...depthReceipt(100, count) }));
+    const count = jobResults(res, t, date, true).length;
+    rows.push(row(date, 'trial_google_jobs', t.category, count, logScale(count, SCALE_FULL.trial_google_jobs), {
+      task_id: t.id, phrase: t.phrase, query: t.phrase, ...JOBS_REQUEST, depth: TRIAL_DEPTH, ...depthReceipt(TRIAL_DEPTH, count),
+    }));
   }
   return rows;
 }
@@ -75,44 +72,12 @@ async function googleJobs(date: string): Promise<Row[]> {
 // attention goes to growth-mindmake and growth-makeyourmindup). The trial
 // trial_podchaser_relevant is dropped; see DROPPED_TRIALS in _shared/trials.ts.
 
-// ---- trial_wikipedia: mean daily views over the 7 days ending each date
-async function wikiDaily(from: string, to: string): Promise<{ byDate: Record<string, number>; pages: string[]; missing: string[] }> {
-  const byDate: Record<string, number> = {}; const pages: string[] = []; const missing: string[] = [];
-  for (const page of WIKI_TRIAL_PAGES) {
-    const r = await fetchWithRetry(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${page}/daily/${ymd(addDays(from, -7))}/${ymd(to)}`, { headers: { 'User-Agent': UA } });
-    if (r.status === 404) { missing.push(page); continue; }
-    if (!r.ok) throw new Error(`Wikimedia ${page} -> HTTP ${r.status}`);
-    pages.push(page);
-    for (const it of ((await r.json()) as { items?: Array<{ timestamp: string; views: number }> }).items || []) {
-      const d = `${it.timestamp.slice(0, 4)}-${it.timestamp.slice(4, 6)}-${it.timestamp.slice(6, 8)}`;
-      byDate[d] = (byDate[d] || 0) + it.views;
-    }
-  }
-  if (!pages.length) throw new Error(`none of the trial pages exist: ${missing.join(', ')}`);
-  return { byDate, pages, missing };
-}
-
-// ---- trial_hn_wide: stories + comments over the 30 days ending each date
-async function hnCount(date: string): Promise<number> {
-  const end = Math.floor(Date.parse(date + 'T23:59:59Z') / 1000), start = end - 30 * 86400;
-  let total = 0;
-  for (const phrase of HN_TRIAL_PHRASES) {
-    const j = await getJson(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(`"${phrase}"`)}&advancedSyntax=true&tags=(story,comment)&hitsPerPage=0&numericFilters=created_at_i>${start},created_at_i<=${end}`, {}, 2) as { nbHits?: number };
-    total += Number(j.nbHits || 0);
-  }
-  return total;
-}
-
 // ---- Repairs of inputs retired at the 2026-10-26 seam -----------------------
 
 // trial_trends: the Google Trends raw value scored against its trailing 28 days.
 // Raw comes from serpapi_trends until the seam and trial_trends_raw after it.
 async function trendsRows(dates: string[], backfilled: boolean): Promise<Row[]> {
-  const raw: Record<string, number> = {};
-  for (const src of ['serpapi_trends', 'trial_trends_raw']) {
-    const { data } = await supabase.from('signals').select('date, raw_value').eq('source', src).gte('date', addDays(dates[0], -40));
-    for (const r of data || []) if (Number.isFinite(Number(r.raw_value)) && Number(r.raw_value) > 0) raw[r.date] = Number(r.raw_value);
-  }
+  const raw = await trendsHistory(supabase, addDays(dates[0], -28), dates.at(-1)!);
   return dates.flatMap((d) => {
     if (raw[d] === undefined) return [];
     const trailing = Array.from({ length: 28 }, (_, i) => raw[addDays(d, -(i + 1))]).filter((x) => x !== undefined);
@@ -129,7 +94,8 @@ async function braveCount(path: string, q: string, freshness: string, pageSize: 
     await new Promise((r) => setTimeout(r, 1200));
     const j = await getJson(`https://api.search.brave.com/res/v1/${path}?q=${encodeURIComponent(q)}&count=${pageSize}&offset=${offset}&freshness=${freshness}${path === 'web/search' ? '&result_filter=web' : ''}`,
       { headers: { 'X-Subscription-Token': BRAVE, Accept: 'application/json' } }, 2) as { results?: unknown[]; web?: { results?: unknown[] }; query?: { more_results_available?: boolean } };
-    const items = (j.results ?? j.web?.results ?? []) as Array<{ url?: string }>;
+    const items = (j.results ?? j.web?.results) as Array<{ url?: string }>;
+    if (!Array.isArray(items)) throw new Error('Missing search results');
     const got = items.length;
     count += got;
     for (const it of items) { try { hosts.push(new URL(it.url || '').hostname.replace(/^www\./, '')); } catch { /* no url */ } }
@@ -142,16 +108,17 @@ async function braveCount(path: string, q: string, freshness: string, pageSize: 
 // (Krish, 2026-10-23: "make sure you are not treating data sources as
 // unfixable and instead just retiring them when there was a pretty simple fix").
 // Runs candidate queries with the pipeline's own keys and returns counts and
-// provider error text only. Stores nothing; about a dozen Brave calls.
+// controlled failure categories only. Stores nothing; about a dozen Brave calls.
 async function diagnoseRepairs(): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
-  const safe = async (label: string, fn: () => Promise<unknown>) => { try { out[label] = await fn(); } catch (e) { out[label] = `error: ${(e as Error).message}`; } };
+  const safe = async (label: string, fn: () => Promise<unknown>) => { try { out[label] = await fn(); } catch (e) { out[label] = `error: ${providerError(e)}`; } };
   const end = new Date().toISOString().slice(0, 10), start = addDays(end, -90);
   const G = Deno.env.get('GUARDIAN_API_KEY') || '';
   const guardian = async (q: string, extra = '') => {
     const r = await fetch(`https://content.guardianapis.com/search?q=${encodeURIComponent(q)}&from-date=${start}&to-date=${end}&page-size=1${extra}&api-key=${G}`, { headers: { 'User-Agent': UA } });
     const j = await r.json() as { response?: { status?: string; total?: number; message?: string }; message?: string };
-    return { http: r.status, status: j.response?.status, total: j.response?.total, message: j.response?.message ?? j.message };
+    return { http: r.status, success: j.response?.status === 'ok', total: j.response?.total,
+      message: j.response?.message || j.message ? providerError(j.response?.message ?? j.message) : null };
   };
   await safe('guardian_current', () => guardian('"fractional executive" OR "fractional CFO"'));
   await safe('guardian_fractional_word', () => guardian('fractional AND (executive OR CFO OR director OR leadership)'));
@@ -159,9 +126,10 @@ async function diagnoseRepairs(): Promise<Record<string, unknown>> {
   await safe('guardian_portfolio_career', () => guardian('"portfolio career" OR "fractional"'));
   const M = Deno.env.get('MEDIASTACK_API_KEY') || '';
   const mediastack = async (kw: string, extra = '') => {
-    const r = await fetch(`http://api.mediastack.com/v1/news?access_key=${M}&keywords=${encodeURIComponent(kw)}&languages=en&limit=1${extra}`);
+    if (!M) throw new Error('Provider credentials are not configured');
+    const r = await fetch(`https://api.mediastack.com/v1/news?access_key=${encodeURIComponent(M)}&keywords=${encodeURIComponent(kw)}&languages=en&limit=1${extra}`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
     const j = await r.json() as { pagination?: { total?: number }; error?: { code?: string; message?: string } };
-    return { http: r.status, total: j.pagination?.total, error: j.error ? `${j.error.code}: ${j.error.message}` : null };
+    return { http: r.status, total: j.pagination?.total, error: j.error ? providerError(j.error.message) : null };
   };
   await safe('mediastack_current', () => mediastack('fractional executive', '&countries=us,gb'));
   await safe('mediastack_fractional', () => mediastack('fractional'));
@@ -191,6 +159,15 @@ serve(async (req) => {
   const refused = refuseUnlessService(req, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '', corsHeaders);
   if (refused) return refused;
   const url = new URL(req.url);
+  const collection = trialWindow(url.searchParams);
+  if (!collection) {
+    return Response.json({ error: 'Invalid collection date or window' }, { status: 400, headers: corsHeaders });
+  }
+  const { end: today, days: backfillDays } = collection;
+  if (backfillDays && today > METHOD_V2_EFFECTIVE) {
+    return Response.json({ error: 'This window includes scored dates. Review the archived readings and holds separately.' },
+      { status: 409, headers: corsHeaders });
+  }
   // ?diagnose=guardian: the headlines behind each part of GUARDIAN_TRIAL_QUERY
   // over its 90-day window, so every match can be classified. Stores nothing.
   if (url.searchParams.get('diagnose') === 'guardian') {
@@ -214,18 +191,19 @@ serve(async (req) => {
     const out: Record<string, unknown> = {};
     const M = Deno.env.get('MEDIASTACK_API_KEY') || '';
     try {
-      const j = await (await fetch(`http://api.mediastack.com/v1/news?access_key=${M}&keywords=fractional&languages=en&limit=25`)).json() as { pagination?: { total?: number }; data?: Array<{ title: string; source: string; published_at: string }>; error?: { message?: string } };
-      out.mediastack = j.error ? j.error.message : { total: j.pagination?.total, titles: (j.data || []).map((a) => `${a.published_at.slice(0, 10)} [${a.source}] ${a.title}`) };
-    } catch (e) { out.mediastack = (e as Error).message; }
+      if (!M) throw new Error('Provider credentials are not configured');
+      const j = await (await fetch(`https://api.mediastack.com/v1/news?access_key=${encodeURIComponent(M)}&keywords=fractional&languages=en&limit=25`, { redirect: 'error', signal: AbortSignal.timeout(10000) })).json() as { pagination?: { total?: number }; data?: Array<{ title: string; source: string; published_at: string }>; error?: { message?: string } };
+      out.mediastack = j.error ? providerError(j.error.message) : { total: j.pagination?.total, titles: (j.data || []).map((a) => `${a.published_at.slice(0, 10)} [${a.source}] ${a.title}`) };
+    } catch (e) { out.mediastack = providerError(e); }
     const titles = async (path: string, q: string, fresh: string, n: number) => {
       await new Promise((r) => setTimeout(r, 1200));
       const j = await getJson(`https://api.search.brave.com/res/v1/${path}?q=${encodeURIComponent(q)}&count=${n}&freshness=${fresh}${path === 'web/search' ? '&result_filter=web' : ''}`, { headers: { 'X-Subscription-Token': BRAVE, Accept: 'application/json' } }, 2) as { results?: Array<{ title: string; url: string }>; web?: { results?: Array<{ title: string; url: string }> } };
       return (j.results ?? j.web?.results ?? []).map((r) => `${r.title} | ${r.url}`);
     };
-    out.brave_news = await titles('news/search', BRAVE_ROLE_TERMS.join(' OR '), 'pw', 50).catch((e) => (e as Error).message);
-    out.brave_web_cfo = await titles('web/search', '"fractional CFO"', 'pw', 20).catch((e) => (e as Error).message);
-    out.reddit_cfo = await titles('web/search', 'site:reddit.com "fractional CFO"', 'pm', 20).catch((e) => (e as Error).message);
-    for (const term of BRAVE_ROLE_TERMS) out[`brave_web ${term}`] = await titles('web/search', term, 'pw', 20).catch((e) => (e as Error).message);
+    out.brave_news = await titles('news/search', BRAVE_ROLE_TERMS.join(' OR '), 'pw', 50).catch((e) => providerError(e));
+    out.brave_web_cfo = await titles('web/search', '"fractional CFO"', 'pw', 20).catch((e) => providerError(e));
+    out.reddit_cfo = await titles('web/search', 'site:reddit.com "fractional CFO"', 'pm', 20).catch((e) => providerError(e));
+    for (const term of BRAVE_ROLE_TERMS) out[`brave_web ${term}`] = await titles('web/search', term, 'pw', 20).catch((e) => providerError(e));
     const end = Math.floor(Date.now() / 1000);
     const hn: string[] = [];
     for (const phrase of HN_TRIAL_PHRASES) {
@@ -251,7 +229,7 @@ serve(async (req) => {
       for (const phrase of OPENALEX_PHRASES) {
         const r = await fetch(openAlexUrl(phrase, since, withConcepts), { headers: openAlexHeaders(key) });
         const j = await r.json().catch(() => null) as { meta?: { count?: number }; error?: string } | null;
-        rows[phrase] = { status: r.status, count: j?.meta?.count ?? null, error: j?.error ?? null };
+        rows[phrase] = { status: r.status, count: j?.meta?.count ?? null, error: j?.error ? providerError(j.error) : null };
       }
       out[withConcepts ? 'with_concepts' : 'without_concepts'] = rows;
     }
@@ -269,46 +247,63 @@ serve(async (req) => {
       out.accepted = true;
     } catch (e) {
       out.accepted = false;
-      out.error = (e as Error).message;
+      out.error = providerError(e);
     }
     return new Response(JSON.stringify(out, null, 2), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
   if (url.searchParams.get('diagnose') === 'repairs') {
     return new Response(JSON.stringify(await diagnoseRepairs(), null, 2), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
-  const today = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
-  const backfillDays = Math.max(0, Math.min(90, Number(url.searchParams.get('backfill_days') || 0)));
+  const startedAt = new Date().toISOString();
   const only = (url.searchParams.get('only') || '').split(',').filter(Boolean);
+  const available = backfillDays ? PROMOTED : [...TRIAL_SOURCES, 'trial_wikipedia', 'trial_hn_wide'];
+  if (only.some(s => !available.includes(s))) {
+    return Response.json({ error: 'Unknown or unavailable collection source' }, { status: 400, headers: corsHeaders });
+  }
   const want = (s: string) => (!only.length || only.includes(s)) && (TRIAL_SOURCES.includes(s) || PROMOTED.includes(s));
   const dates = backfillDays ? Array.from({ length: backfillDays }, (_, i) => addDays(today, -(backfillDays - i))) : [today];
-  const from = dates[0], to = dates.at(-1)!;
   const backfilled = backfillDays > 0;
   const rows: Row[] = [];
   const report: Record<string, string> = {};
+  const receipt = { target_date: today, backfill_days: backfillDays };
+  let batchId: string | undefined;
+  const metered = ['trial_brave_news', 'trial_brave_web', 'trial_reddit'];
+  if (!backfilled && metered.some(want)) {
+    // Reserve the daily batch before its first metered search. A timeout
+    // leaves the claim visible, requiring reconciliation rather than a retry.
+    const { data, error } = await supabase.from('pipeline_runs').insert({
+      source: 'collect-trials', status: 'running', started_at: startedAt,
+      metadata: { ...receipt, batch: 'daily', only },
+    }).select('id').single();
+    if (error || !data?.id) {
+      if (error?.code === '23505') {
+        const { data: prior, error: readError } = await supabase.from('pipeline_runs').select('status,metadata')
+          .eq('source', 'collect-trials').contains('metadata', { target_date: today, batch: 'daily' }).maybeSingle();
+        if (!readError && prior?.status === 'success' && JSON.stringify(prior.metadata?.only) === JSON.stringify(only)) {
+          return Response.json({ ok: true, date: today, skipped: true, reason: 'already_collected_today' }, { headers: corsHeaders });
+        }
+      }
+      return Response.json({ ok: false, retry_suppressed: true, error: 'Cannot claim daily trial batch' },
+        { status: error?.code === '23505' ? 409 : 503, headers: corsHeaders });
+    }
+    batchId = data.id;
+  }
 
   const attempt = async (source: string, fn: () => Promise<Row[]>) => {
     if (!want(source)) return;
-    try { const r = await fn(); rows.push(...r); report[source] = `${r.length} rows`; }
-    catch (e) { report[source] = `failed: ${(e as Error).message}`; console.error(`[trials] ${source}:`, (e as Error).message); }
+    try {
+      const r = await fn();
+      rows.push(...r);
+      const gaps = backfilled ? dates.length - new Set(r.map(v => v.date)).size : 0;
+      report[source] = gaps ? `failed: ${gaps} dates missing, ${r.length} rows available` : `${r.length} rows`;
+    }
+    catch (e) { report[source] = `failed: ${providerError(e)}`; console.error(`[trials] ${source}:`, providerError(e)); }
   };
 
-  if (!backfilled) await attempt('trial_google_jobs', () => googleJobs(today));
-  await attempt('trial_wikipedia', async () => {
-    const w = await wikiDaily(from, to);
-    // The seven days ending the day before: Wikimedia publishes a day's views
-    // the next day, so a window ending on the reading's own date never exists
-    // when the daily run reads it (found 2026-10-23: no daily row, ever).
-    // When that last day is late, the latest complete window up to two days
-    // earlier is used and window_end says so. A rebuild of past days stays exact.
-    const out = dates.flatMap((d) => { const s = latestCompleteWindow(w.byDate, addDays(d, -1), 7, backfilled ? 0 : 2); return s == null ? [] : [row(d, 'trial_wikipedia', 'interim_fractional_pages', Math.round(s.sum / 7), logScale(s.sum / 7, SCALE_FULL.trial_wikipedia), { pages: w.pages, missing_pages: w.missing, window_end: s.end, backfilled })]; });
-    if (!out.length && !backfilled) throw new Error(`Wikimedia has no complete 7-day window ending in the last three days (newest day it returned: ${Object.keys(w.byDate).sort().at(-1) ?? 'none'})`);
-    return out;
-  });
-  await attempt('trial_hn_wide', async () => {
-    const out: Row[] = [];
-    for (const d of dates) { const n = await hnCount(d); out.push(row(d, 'trial_hn_wide', 'mentions_30d', n, logScale(n, SCALE_FULL.trial_hn_wide), { phrases: HN_TRIAL_PHRASES, backfilled })); }
-    return out;
-  });
+  await Promise.all([
+    ...FREE_PROMOTED.map(source => attempt(source, () => freeMeasurements(source, dates, backfilled))),
+    ...(!backfilled ? [attempt('trial_google_jobs', () => googleJobs(today))] : []),
+  ]);
 
   // Daily trial_trends is written by ingest-signals at 06:00, when today's
   // Trends reading exists; this path rebuilds past days only.
@@ -339,19 +334,55 @@ serve(async (req) => {
   const scoring = !backfilled && today >= METHOD_V2_EFFECTIVE;
   const owned = PROMOTED.filter((s) => s !== 'trial_trends' && want(s));
   if (scoring) {
-    const { keep, held } = await guardPromoted(supabase, rows, today);
-    rows.splice(0, rows.length, ...keep, ...held);
-    for (const h of held) report[String(h.metadata.source)] = `held by the anomaly guard (z ${h.metadata.z})`;
+    try {
+      const { keep, held } = await guardPromoted(supabase, rows, today);
+      rows.splice(0, rows.length, ...keep, ...held);
+      for (const h of held) report[String(h.metadata.source)] = `held by the anomaly guard (z ${h.metadata.z})`;
+    } catch {
+      // Do not publish unguarded observations if history could not be read.
+      rows.splice(0, rows.length, ...rows.filter(r => !owned.includes(r.source)));
+      for (const source of owned) report[source] = 'failed: anomaly evidence unavailable';
+    }
   }
+  const promoted = scoring ? await persistFree(supabase, today, owned, rows, report) : null;
+  if (promoted) {
+    rows.splice(0, rows.length, ...rows.filter(r => !owned.includes(r.source) &&
+      !(r.source === 'guard_held' && owned.includes(String(r.metadata.source)))));
+  }
+  let records = 0;
   if (rows.length) {
-    const { error } = await supabase.from('signals').upsert(rows, { onConflict: 'date,source,signal_type,category' });
-    if (error) return new Response(JSON.stringify({ error: error.message, report }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const { data: stored, error } = await supabase.from('signals').upsert(rows, {
+      onConflict: 'date,source,signal_type,category', ignoreDuplicates: backfilled,
+    }).select('source,date');
+    if (error || !Array.isArray(stored) || (!backfilled && stored.length !== rows.length)) {
+      for (const r of rows) report[r.source] = 'failed: could not confirm stored readings';
+    } else {
+      records = stored.length;
+      if (backfilled) {
+        for (const source of new Set(rows.map(r => r.source))) {
+          const inserted = stored.filter(r => r.source === source).length;
+          report[source] += ` (${inserted} new)`;
+        }
+      }
+    }
   }
-  if (scoring) await writePromotedHealth(supabase, owned, rows.filter((r) => r.date === today).map((r) => r.source), report);
-  await supabase.from('pipeline_runs').insert({
-    source: 'collect-trials', started_at: new Date().toISOString(), completed_at: new Date().toISOString(),
-    status: Object.values(report).some((v) => v.startsWith('failed')) ? 'error' : 'success',
-    records_inserted: rows.length, metadata: { target_date: today, backfill_days: backfillDays, report },
-  });
-  return new Response(JSON.stringify({ ok: true, date: today, backfill_days: backfillDays, rows: rows.length, report }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  if (promoted) {
+    records += promoted.inserted.length;
+    if (!await writePromotedHealth(supabase, owned, promoted.measured, report)) {
+      report.health = 'failed: could not record source health';
+    }
+  }
+  const failed = !Object.keys(report).length || Object.values(report).some(v => v.startsWith('failed'));
+  const result = {
+    completed_at: new Date().toISOString(), status: failed ? 'error' : 'success',
+    records_inserted: records, metadata: { ...receipt, report, ...(batchId ? { batch: 'daily', only } : {}) },
+  };
+  const written = batchId ? await supabase.from('pipeline_runs').update(result)
+    .eq('id', batchId).eq('status', 'running').select('id').maybeSingle() :
+    await supabase.from('pipeline_runs').insert({ source: 'collect-trials', started_at: startedAt, ...result });
+  const receiptError = !!written.error || !!(batchId && written.data?.id !== batchId);
+  if (receiptError) report.receipt = 'failed: could not record the run';
+  const ok = !failed && !receiptError;
+  return Response.json({ ok, date: today, backfill_days: backfillDays, rows: records, report },
+    { status: ok ? 200 : 502, headers: corsHeaders });
 });

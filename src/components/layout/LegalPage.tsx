@@ -18,10 +18,10 @@ const LegalPage = ({ title, documentTitle, children }: LegalPageProps) => {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="container-width px-4 py-8 sm:py-12">
+      <main className="container-width px-4 py-8 [overflow-wrap:anywhere] sm:py-12">
         <Link
           to="/"
-          className="mb-8 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground lg:min-h-0"
+          className="mb-8 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft size={15} aria-hidden="true" /> Back to the index
         </Link>
@@ -31,7 +31,7 @@ const LegalPage = ({ title, documentTitle, children }: LegalPageProps) => {
           <p className="text-xs text-muted-foreground">Last updated: {LEGAL_LAST_UPDATED}</p>
           {children}
         </article>
-      </div>
+      </main>
       <SiteFooter />
     </div>
   );

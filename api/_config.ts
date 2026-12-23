@@ -35,12 +35,12 @@ export type ConfigResult = {
   serviceKey: string;
 };
 
-export function loadConfig(required: string[] = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']): ConfigResult {
-  const missing = required.filter((name) => !process.env[name]);
+export function loadConfig(required: string[] = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CRON_SECRET']): ConfigResult {
+  const missing = required.filter((name) => !process.env[name]?.trim());
   const message = missing.length
     ? `Missing required environment variable(s): ${missing.join(', ')}. ` +
       'Set them on the Vercel project (Settings → Environment Variables) and redeploy. ' +
-      'Until then this function cannot reach Supabase, and any alert it would send fails for the same reason.'
+      'Until then the scheduled release cannot be verified.'
     : '';
 
   if (missing.length) console.error(`[Config] ${message}`);

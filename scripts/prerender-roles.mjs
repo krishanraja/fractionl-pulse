@@ -1,25 +1,9 @@
-// Per-role demand index pages + the sitemap they belong in.
-//
-// Six crawlable pages (/fractional-cfo through /fractional-ceo). public/sitemap.xml
-// has been submitting all six at priority 0.8, but none of them existed: there was
-// no route in src/App.tsx, so the SPA catch-all rewrite in vercel.json served the
-// homepage shell and React Router rendered NotFound. Every crawler that followed
-// the sitemap got a soft 404 on all six.
-//
-// These are built by the same machine as the homepage prerender: fetched at build
-// time, baked into static HTML, and refreshed daily by the Supabase pg_cron job
-// `pulse-daily-redeploy` (supabase/migrations/009_redeploy_cron.sql), which pings
-// the Vercel deploy hook at 06:40 UTC after the daily ingest. Vercel serves
-// dist/<slug>/index.html as real static HTML, not a client-rendered shell.
-//
-// Data rule: every number on these pages comes from the live /fwi-roles read. If a
-// figure is unavailable for a role, that element is omitted rather than guessed. The
-// page itself is ALWAYS written, so the sitemap can never point at a 404 again.
-
+// Each of the six roles gets a crawlable page, even in an outage. Quote
+// only the validated snapshot, with its dates and underlying sample.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROLES_API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles';
+export const ROLES_API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles';
 const BRIEF_API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/export-brief';
 
 // `phrase` is the exact string each demand collector searches for (supabase/
@@ -39,7 +23,7 @@ const ROLE_DEFS = [
 // The band tone is applied by CLASS, not by an inline colour, so each colour
 // scheme can carry its own value. An inline `style="--band:..."` would win over
 // any stylesheet rule and force one tone to serve both schemes, which left the
-// 11px band chip below the 4.5:1 contrast floor in dark mode.
+// band label below the 4.5:1 contrast floor in dark mode.
 const BAND_CLASS = {
   Surging: 'b-surging',
   Growing: 'b-growing',
@@ -67,67 +51,44 @@ function escape(s) {
 // number and its band label in lockstep). A CHANGE keeps one decimal, because a
 // move of a few tenths is real signal that rounding would erase.
 function lvl(n) { return String(Math.round(Number(n))); }
-function one(n) { return Number(n).toFixed(1); }
 function abs1(n) { return Math.abs(Number(n)).toFixed(1); }
 function signed(n) { return `${n > 0 ? '+' : n < 0 ? '-' : ''}${abs1(n)}`; }
 
-/** What the level measures, with an explicit boundary around price claims. */
-function rateRead(r) {
-  const base = {
-    Surging: 'Advertised demand for this role is in the top band of the scale.',
-    Growing: 'Advertised demand for this role is in the upper part of the scale.',
-    Stable: 'Advertised demand for this role is in the stable band of the scale.',
-    Cooling: 'Advertised demand for this role is in the cooling band of the scale.',
-    Contracting: 'Advertised demand for this role is in the bottom band of the scale.',
-  }[r.band];
-  if (!base) return null;
-
-  const v = r.vsRoleAverage;
-  const rel = v == null
-    ? ''
-    : v >= 3
-      ? ` It is ${one(v)} points above the current average of the six tracked roles.`
-      : v <= -3
-        ? ` It is ${abs1(v)} points below the current average of the six tracked roles.`
-        : ' It is tracking within a few points of the average of the six roles this week.';
-  return `${base}${rel} This is advertised-demand context, not evidence of willingness to pay, achieved fees, or pricing power.`;
+function comparison(r, total) {
+  if (r.rank == null || total < 2 || r.observedDays === 1 ||
+      (r.observedDays === null && r.observations <= r.sources.length)) return '';
+  return `${r.tied ? 'Joint rank' : 'Rank'} ${r.rank} of ${total} measured roles`;
 }
 
-/** What changed in the observed window, without inventing a conversion claim. */
-function timingRead(r) {
-  if (r.change7d == null || r.direction == null || r.prevDemand == null) return null;
-  const span = `${lvl(r.prevDemand)} to ${lvl(r.demand)}`;
-  if (r.direction === 'rising') {
-    return `Advertised demand rose ${one(r.change7d)} points against the previous seven days (${span}). The index does not measure outreach conversion, so use this movement alongside your own pipeline rather than treating it as a timing instruction.`;
-  }
-  if (r.direction === 'falling') {
-    return `Advertised demand fell ${abs1(r.change7d)} points against the previous seven days (${span}). The index does not measure outreach conversion, so this movement does not determine when to contact prospects.`;
-  }
-  return `Advertised demand is effectively flat against the previous seven days (${span}). A flat reading is market context, not a recommendation to change or preserve a sales plan.`;
+function evidence(r) {
+  return [
+    r.observedDays !== null ? `${r.observedDays} of 7 days` : '',
+    `${r.sources.length} ${r.sources.length === 1 ? 'source' : 'sources'}`,
+    `${r.observations} ${r.observations === 1 ? 'observation' : 'observations'}`,
+  ].filter(Boolean).join(' · ');
 }
 
-function rankRead(r, total) {
-  if (r.rank == null || !total) return null;
-  if (r.rank === 1) return `Highest advertised demand of the ${total} roles the index tracks this week.`;
-  if (r.rank === total) return `Lowest advertised demand of the ${total} roles the index tracks this week.`;
-  return `Ranked ${r.rank} of ${total} on advertised demand this week.`;
-}
-
-/**
- * The concrete counts behind the score. The DataForSEO result depth is disclosed
- * because that collector reads one page of Google Jobs results, so it saturates
- * at ten and must not be read as a volume count.
- */
 function countsRows(r) {
-  if (!r.postings || !r.postings.length) return '';
-  return r.postings
-    .map((p) => {
-      const note = p.source === 'serpapi_jobs'
-        ? 'first page of results, saturates at ten, so read it as presence rather than volume'
-        : 'US postings matching the exact phrase';
-      return `<tr><td>${escape(SOURCE_LABEL[p.source] || p.source)}</td><td class="num">${escape(String(p.count))}</td><td class="dim">${escape(p.date)}</td><td class="dim">${note}</td></tr>`;
-    })
-    .join('');
+  return r.postings.map(p => {
+    const note = p.source === 'serpapi_jobs'
+      ? (p.count === 10 ? 'At the ten-result limit. There may be more matches.' : 'First page only, up to ten results.')
+      : 'US postings matching the search phrase.';
+    return `<div><dt>${escape(SOURCE_LABEL[p.source])}</dt><dd><strong>${p.count} ${p.count === 1 ? 'match' : 'matches'}</strong> on ${p.date}. ${note}</dd></div>`;
+  }).join('');
+}
+
+function marketRows(overall) {
+  if (!overall) return '';
+  const rows = Object.entries(overall.components).map(([key, c]) => {
+    const name = key[0].toUpperCase() + key.slice(1);
+    const value = c.score === null ? 'Unmeasured and excluded' : `${c.score} · ${Math.round(c.weight * 1000) / 10}% weight`;
+    return `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+  });
+  return `<h2>Wider market on ${overall.asOf}</h2>
+    <p><strong>Fractional Working Index · ${overall.shown} (${overall.label})</strong><br>
+    ${Math.round(overall.coverage * 100)}% weighted input coverage. ${overall.carried.length ? `Carried forward · ${overall.carried.map(x => `${x.name} (${x.date})`).join(', ')}.` : ''}</p>
+    <dl class="facts">${rows.join('')}</dl>
+    <p><a href="/methodology">How the weights, adjustment and band work</a></p>`;
 }
 
 function faqFor(r, def, overall) {
@@ -136,29 +97,22 @@ function faqFor(r, def, overall) {
   const live = !!(r && r.demand != null);
 
   if (live) {
-    const move = r.change7d == null
-      ? '.'
-      : r.direction === 'flat'
-        ? ', unchanged within half a point of the previous seven days.'
-        : `, ${r.direction === 'rising' ? 'up' : 'down'} ${abs1(r.change7d)} points against the previous seven days.`;
-    let a = `Advertised demand for ${lower} roles reads ${lvl(r.demand)} out of 100 (${r.band}) for the seven days ending ${r.asOf}${move}`;
-    if (overall && overall.score != null) {
-      a += ` The overall Fractional Working Index sits at ${lvl(overall.score)} (${overall.band}) in the same week.`;
-    }
-    items.push({ q: `Is demand for ${lower} roles rising or falling right now?`, a });
+    const move = r.change7d == null ? r.limit : r.change7d === 0 ? 'It was unchanged from the previous seven days.'
+      : `It was ${r.change7d > 0 ? 'up' : 'down'} ${abs1(r.change7d)} points from the previous seven days.`;
+    const context = overall ? ` The daily Fractional Working Index was ${overall.shown} (${overall.label}) on ${overall.asOf}.` : '';
+    items.push({
+      q: `How strong was advertised demand for ${lower} work?`,
+      a: `US advertised demand measured ${r.demandDisplay} out of 100 (${r.band}) for the seven days ending ${r.asOf}. ${evidence(r)}. ${move}${context}`,
+    });
   }
-
-  const rate = live ? rateRead(r) : null;
   items.push({
-    q: `What should a ${lower} charge?`,
-    a: `Pulse does not publish achieved-rate, willingness-to-pay, or win-rate data and will not invent a fee. ${rate || 'Check the live reading at the top of this page for advertised-demand context, then use your own pipeline and evidence for a pricing decision.'}`,
+    q: `What should ${def.role === 'ceo' ? 'an' : 'a'} ${lower} charge?`,
+    a: 'This index cannot estimate fees. Review rates on comparable proposals you have won and lost, including the scope and time commitment.',
   });
-
   items.push({
     q: `How is the ${lower} demand index calculated?`,
-    a: `It counts job postings that name the phrase "${def.phrase}" explicitly, from Adzuna's US index and Google Jobs via DataForSEO. The discovery sources may overlap and are not described as independent. Each source is averaged across a trailing seven-day window, then the sources are averaged together and normalised onto the same 0 to 100 scale as the FWI demand pillar. It does not count full-time openings for the same title, and it does not count fractional work won by referral rather than by a posting.`,
+    a: `Pulse looks for “${def.phrase}” in US postings on Adzuna and Google Jobs via DataForSEO. It converts the counts to a 0 to 100 scale, averages the measured days for each source, then gives each reporting source equal weight. Both sources can include the same job.`,
   });
-
   return items;
 }
 
@@ -169,55 +123,65 @@ function faqFor(r, def, overall) {
  * tones) in both light and dark.
  */
 export const STYLES = `
-:root{--bg:#f9f7f3;--surface:#fff;--fg:#151827;--dim:#5e6378;--line:#e2e3e9;--primary:#242e89;--on-primary:#fff;--radius:14px}
-.b-surging{--band:#0a7a56}.b-growing{--band:#157a3b}.b-stable{--band:#8a6206}.b-cooling{--band:#b04a08}.b-contracting{--band:#c02626}
+:root{--bg:#fbf7ed;--surface:#f2ebdd;--fg:#07172a;--dim:#455467;--line:#c7bfaf;--primary:#103956;--on-primary:#fbf7ed}
+.b-surging{--band:#086244}.b-growing{--band:#11602d}.b-stable{--band:#775206}.b-cooling{--band:#903807}.b-contracting{--band:#a02323}
 @media(prefers-color-scheme:dark){
-:root{--bg:#0c0e18;--surface:#121521;--fg:#f5f3ef;--dim:#989dae;--line:#242738;--primary:#8f9cf0;--on-primary:#0c0e18}
+:root{--bg:#07172a;--surface:#10233b;--fg:#fbf7ed;--dim:#c5d0db;--line:#415672;--primary:#f5c463;--on-primary:#07172a}
 .b-surging{--band:#38d39b}.b-growing{--band:#4ade80}.b-stable{--band:#f2c14e}.b-cooling{--band:#ff9350}.b-contracting{--band:#ff6b6b}
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);line-height:1.62;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
-.wrap{max-width:720px;margin:0 auto;padding:32px 20px 72px}
-a{color:var(--primary)}
-.back{display:inline-block;font-size:13px;text-decoration:none;font-weight:600}
+body{margin:0;background:var(--bg);color:var(--fg);line-height:1.6;font-family:Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.wrap{max-width:45rem;margin:0 auto;padding:20px 20px 72px;overflow-wrap:anywhere}
+a{color:var(--primary);text-decoration:underline;text-underline-offset:.18em}
+a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+a:focus-visible{text-decoration:underline}
+.back,.wrap>p>a,footer a[href^="/"],.crumbs a,.list a,.reference-links a{
+ display:inline-flex;align-items:center;vertical-align:middle;min-height:44px;min-width:44px;max-width:100%;line-height:1.4
+}
+.reference-links{display:flex;flex-wrap:wrap;gap:0 1rem;padding:8px 0;margin:1rem 0;border-block:1px solid var(--line)}
+.reference-links a,.back{font-size:.875rem;font-weight:600}
+.back{text-decoration:none}
+.facts{margin:12px 0}
+.facts>div{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.facts dt{font-weight:600}
+.facts dd{margin:0}
+.panel p:last-child{margin-bottom:0}
+.panel h2{margin-top:0}
+@media(max-width:30rem){.facts>div{grid-template-columns:1fr;gap:4px}}
 .back:hover{text-decoration:underline}
-h1{font-size:clamp(26px,5.2vw,34px);line-height:1.14;letter-spacing:-.03em;margin:22px 0 6px;font-weight:700}
-h2{font-size:17px;letter-spacing:-.015em;margin:38px 0 8px;font-weight:600}
-h3{font-size:14px;margin:20px 0 4px;font-weight:600}
+h1,h2,.score{font-family:Georgia,"Times New Roman",serif;font-weight:400}
+h1{font-size:clamp(1.75rem,5.2vw,2.5rem);line-height:1.14;letter-spacing:-.03em;margin:18px 0 10px}
+h2{font-size:1.5rem;line-height:1.22;letter-spacing:-.015em;margin:38px 0 10px}
+h3{font-size:0.875rem;margin:20px 0 4px;font-weight:600}
 p{margin:0 0 12px}
-.lede{color:var(--dim);font-size:15px;margin-bottom:22px}
-.eyebrow{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;margin:20px 0;position:relative;overflow:hidden}
+.lede{color:var(--dim);font-size:0.9375rem;margin-bottom:22px}
+.eyebrow{font-size:0.75rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.panel{background:var(--surface);border-bottom:1px solid var(--line);padding:clamp(14px,4vw,22px);margin:20px 0;position:relative;overflow:hidden}
 .panel::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--band,var(--primary))}
 .reading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:6px 0 2px}
-.score{font-size:52px;font-weight:700;line-height:1;letter-spacing:-.04em;color:var(--band,var(--fg))}
-.of{font-size:15px;color:var(--dim)}
-.chip{display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--band,var(--primary));color:var(--band,var(--primary))}
-.meta{font-size:12px;color:var(--dim);margin-top:12px}
+.score{font-size:3.5rem;line-height:1;letter-spacing:-.04em;color:var(--band,var(--fg))}
+.of{font-size:0.9375rem;color:var(--dim)}
+.chip{display:inline-block;font-size:0.8125rem;font-weight:700;padding:3px 10px;border-left:2px solid var(--band,var(--primary));color:var(--band,var(--primary))}
+.meta{font-size:0.875rem;color:var(--dim);margin-top:12px}
 .meta span{display:inline-block;margin-right:16px}
 .tablewrap{overflow-x:auto;margin:8px 0 4px}
-table{width:100%;border-collapse:collapse;font-size:13px;min-width:340px}
+table{width:100%;border-collapse:collapse;font-size:0.875rem;min-width:340px}
 th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700}
+th{font-size:0.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700}
 td.num{font-weight:600;white-space:nowrap}
 td.dim,.dim{color:var(--dim)}
-.roles{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px}
-.roles a{display:flex;justify-content:space-between;gap:8px;text-decoration:none;font-size:13px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.roles{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:6px}
+.roles a{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;font-size:0.875rem;min-height:44px;padding:10px 12px;border:1px solid var(--line);background:var(--surface)}
 .roles a:hover{border-color:var(--primary)}
-.roles .n{color:var(--dim)}
+.roles .n{color:var(--dim);margin-left:auto}
 .onward{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
-.onward a{text-decoration:none;font-size:13px;font-weight:600;padding:10px 16px;border-radius:10px;border:1px solid var(--line)}
+.onward a{display:flex;align-items:center;max-width:100%;min-height:44px;text-decoration:none;font-size:0.875rem;font-weight:600;padding:10px 16px;border:1px solid var(--line)}
 .onward a.solid{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
 .onward a:hover{border-color:var(--primary)}
-.cross{border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin:28px 0 0;background:var(--surface)}
-.cross strong{font-size:13px}
-.cross p{font-size:13px;color:var(--dim);margin:6px 0 10px}
-.cross a{font-size:13px;font-weight:600;text-decoration:none}
-.cross a:hover{text-decoration:underline}
 .faq{margin:0}
-.faq dt{font-weight:600;font-size:14px;margin:18px 0 4px}
-.faq dd{margin:0;font-size:14px;color:var(--dim)}
-footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
+.faq dt{font-weight:600;font-size:0.875rem;margin:18px 0 4px}
+.faq dd{margin:0;font-size:0.875rem;color:var(--dim)}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:0.8125rem;color:var(--dim)}
 `.trim();
 
 function rolePage(def, r, data, site) {
@@ -226,18 +190,17 @@ function rolePage(def, r, data, site) {
   const bandClass = live ? BAND_CLASS[r.band] || '' : '';
   const canonical = `${site}/${def.slug}`;
   const lower = def.phrase; // mid-sentence form, acronym preserved
-  const ogImage = `${site}/api/og?role=${def.role}`;
+  const ogImage = `${site}/api/og?role=${def.role}&${live ? `asOf=${r.asOf}&level=${r.demandDisplay}` : 'static=1'}`;
 
   const title = live
-    ? `${def.label} Demand: ${lvl(r.demand)} of 100 (${r.band}) | Fractional Working Index`
+    ? `${def.label} demand · ${r.demandDisplay} of 100 (${r.band}), week ending ${r.asOf} | Pulse`
     : `${def.label} Demand Index | Fractional Working Index`;
 
-  const move = live && r.change7d != null
-    ? `, ${r.direction === 'rising' ? 'up' : r.direction === 'falling' ? 'down' : 'flat within'} ${abs1(r.change7d)} points on the previous seven days`
-    : '';
+  const move = !live || r.change7d == null ? '' : r.change7d === 0 ? ' Unchanged from the previous week.'
+    : ` ${signed(r.change7d)} points from the previous week.`;
   const desc = live
-    ? `Advertised demand for ${lower} roles reads ${lvl(r.demand)} of 100 (${r.band}) for the week ending ${r.asOf}${move}. Measured US job-posting context and its evidence limits, from the Fractional Working Index.`
-    : `A 0 to 100 advertised-demand index for ${lower} roles, counted from US job postings that name the phrase, with its evidence and limits.`;
+    ? `US advertised demand for ${lower} work was ${r.demandDisplay} of 100 (${r.band}) for the week ending ${r.asOf}. ${evidence(r)}.${move}`
+    : `How Pulse measures US advertised demand for ${lower} work, what job postings miss and where to check the latest data.`;
 
   const faq = faqFor(r, def, overall);
 
@@ -257,11 +220,11 @@ function rolePage(def, r, data, site) {
         '@type': 'PropertyValue',
         name: `${def.label} advertised demand`,
         unitText: 'index, 0 to 100',
-        ...(live ? { value: r.demand, minValue: 0, maxValue: 100 } : {}),
+        ...(live ? { value: r.demandDisplay, minValue: 0, maxValue: 100 } : {}),
       },
-      measurementTechnique: `Job postings naming the exact phrase "${def.phrase}", from Adzuna's US index and Google Jobs via DataForSEO, averaged per source across a trailing seven-day window then averaged across sources, normalised to 0 to 100. SEC Form D filing velocity is tracked separately as financing context, not a validated forecast.`,
+      measurementTechnique: `Job postings naming the exact phrase "${def.phrase}", from Adzuna's US index and Google Jobs via DataForSEO, normalised to 0 to 100, averaged within each source across the measured days in a seven-day window, then averaged across sources. SEC Form D filing velocity is tracked separately as financing context, not a validated forecast.`,
       spatialCoverage: 'United States',
-      temporalCoverage: '2026-03/..',
+      ...(live ? { temporalCoverage: `${data.from}/${r.asOf}` } : {}),
       ...(live && r.asOf ? { dateModified: r.asOf } : {}),
       distribution: [
         { '@type': 'DataDownload', encodingFormat: 'application/json', contentUrl: ROLES_API, name: 'Per-role demand indices (JSON, no auth)' },
@@ -299,21 +262,21 @@ function rolePage(def, r, data, site) {
     `<meta property="og:title" content="${escape(title)}">`,
     `<meta property="og:description" content="${escape(desc)}">`,
     `<meta property="og:url" content="${canonical}">`,
-    `<meta property="og:image" content="${ogImage}">`,
+    `<meta property="og:image" content="${escape(ogImage)}">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
     `<meta property="og:image:alt" content="${escape(def.label)} demand reading from the Fractional Working Index">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${escape(title)}">`,
     `<meta name="twitter:description" content="${escape(desc)}">`,
-    `<meta name="twitter:image" content="${ogImage}">`,
+    `<meta name="twitter:image" content="${escape(ogImage)}">`,
     `<meta name="twitter:image:alt" content="${escape(def.label)} demand reading from the Fractional Working Index">`,
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<link rel="shortcut icon" href="/favicon.ico">',
     '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
     `<link rel="alternate" type="application/rss+xml" title="Fractional Working Index weekly" href="${site}/feed.xml">`,
     `<style>${STYLES}</style>`,
-    ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x)}</script>`),
+    ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('');
 
   const others = ROLE_DEFS.filter((d) => d.slug !== def.slug)
@@ -324,81 +287,54 @@ function rolePage(def, r, data, site) {
     })
     .join('');
 
-  const rate = live ? rateRead(r) : null;
-  const timing = live ? timingRead(r) : null;
-  const rank = live && data ? rankRead(r, data.rolesMeasured) : null;
-  const counts = live ? countsRows(r) : '';
-
+  const rank = live ? comparison(r, data.rolesMeasured) : '';
   const readingPanel = live
-    ? `<section class="panel${bandClass ? ` ${bandClass}` : ''}">
-        <div class="eyebrow">Advertised demand, week ending ${escape(r.asOf)}</div>
-        <div class="reading"><span class="score">${lvl(r.demand)}</span><span class="of">of 100</span><span class="chip">${escape(r.band)}</span></div>
-        <div class="meta">${[
-          r.change7d != null ? `<span><strong>${escape(signed(r.change7d))}</strong> vs the previous 7 days</span>` : '',
-          data && data.roleAverage != null ? `<span>Six-role average ${lvl(data.roleAverage)}</span>` : '',
-          rank ? `<span>${escape(rank)}</span>` : '',
-        ].filter(Boolean).join('')}</div>
+    ? `<section class="panel ${bandClass}" aria-label="Advertised demand">
+        <div class="eyebrow">Week ending ${r.asOf}</div>
+        <div class="reading"><span class="score">${r.demandDisplay}</span><span class="of">of 100</span><span class="chip">${r.band}</span></div>
+        <p class="meta">${escape(evidence(r))}</p>
+        ${rank ? `<p>${rank}. Average ${lvl(data.roleAverage)}.</p>` : ''}
+        ${r.change7d !== null ? `<p><strong>${r.change7d === 0 ? 'Unchanged' : escape(signed(r.change7d)) + ' points'}</strong> vs ${data.prior.from} to ${data.prior.to} (${r.priorObservedDays} of 7 days).</p>` : `<p>${escape(r.limit)}</p>`}
       </section>`
-    : `<section class="panel">
-        <div class="eyebrow">Advertised demand</div>
-        <p class="dim" style="margin-top:10px">This week's reading for ${escape(lower)} is not available, so nothing is quoted here rather than a number being guessed. The live figure is always readable from <a href="${ROLES_API}">the free per-role endpoint</a> and on the <a href="/">dashboard</a>.</p>
+    : `<section class="panel" aria-label="Advertised demand">
+        <h2>Reading unavailable</h2>
+        <p>${data ? `No verified ${escape(lower)} observations for the week ending ${data.asOf}.` : 'This page could not verify a current window.'} A missing reading says nothing about the number of jobs.</p>
       </section>`;
 
-  const marketRows = overall && overall.score != null
-    ? [
-        `<tr><td>Fractional Working Index (overall)</td><td class="num">${lvl(overall.score)}</td><td class="dim">${escape(overall.band || '')}</td></tr>`,
-        overall.demand != null ? `<tr><td>Demand pillar, all roles (weight 50%)</td><td class="num">${lvl(overall.demand)}</td><td class="dim"></td></tr>` : '',
-        overall.supply != null ? `<tr><td>Supply pillar (weight 20%)</td><td class="num">${lvl(overall.supply)}</td><td class="dim"></td></tr>` : '',
-        overall.culture != null ? `<tr><td>Culture pillar (weight 30%)</td><td class="num">${lvl(overall.culture)}</td><td class="dim"></td></tr>` : '',
-        overall.confidence != null ? `<tr><td>Data completeness for this reading</td><td class="num">${Math.round(overall.confidence * 100)}%</td><td class="dim">weighted tracked-input coverage, not prediction accuracy</td></tr>` : '',
-      ].filter(Boolean).join('')
-    : '';
-
-  const body = `<div class="wrap">
+  const body = `<main class="wrap">
     <a class="back" href="/">&larr; Pulse, the Fractional Working Index</a>
     <h1>${escape(def.label)} demand index</h1>
-    <p class="lede">What the Fractional Working Index observes about US advertised demand for ${escape(lower)} work, what changed, and what the evidence cannot establish. Rebuilt from the public data endpoint on each deployment.</p>
-
+    <p class="lede">US job postings that mention “${escape(lower)}” over seven days. Referrals and agreed fees fall outside this measure.</p>
     ${readingPanel}
-
-    ${rate || timing ? '<h2>How to interpret the reading</h2>' : ''}
-    ${rate ? `<h3>Pricing boundary</h3><p>${escape(rate)}</p>` : ''}
-    ${timing ? `<h3>Observed movement</h3><p>${escape(timing)}</p>` : ''}
-    ${live ? `<h3>Financing context</h3><p class="dim">Pulse tracks SEC Form D filing velocity alongside observed job-posting demand. The filing series provides startup-financing context, but Pulse has not validated a predictive relationship between those filings and future fractional hiring. It is documented on the <a href="/">dashboard</a>.</p>` : ''}
-
-    ${counts ? `<h2>What was counted</h2>
-    <div class="tablewrap"><table><thead><tr><th>Source</th><th>Count</th><th>Last read</th><th>What it is</th></tr></thead><tbody>${counts}</tbody></table></div>
-    <p class="dim">Both sources are averaged across the seven days to ${escape(r.asOf)}, then averaged together, so a source that reported on five of those days does not outweigh one that reported on two.</p>` : ''}
-
-    ${marketRows ? `<h2>The wider market this week</h2>
-    <div class="tablewrap"><table><tbody>${marketRows}</tbody></table></div>` : ''}
-
-    <h2>How this number is built</h2>
-    <p>The ${escape(lower)} demand index counts job postings that name the phrase <strong>&ldquo;${escape(def.phrase)}&rdquo;</strong> explicitly, from Adzuna's US index and Google Jobs via DataForSEO. These discovery sources may overlap and are not described as independent. Each source is averaged across a trailing seven-day window, the sources are then averaged together, and the result is normalised onto the same 0 to 100 scale as the FWI demand pillar.</p>
-    <p>Bands: 75 and above is Surging, 60 to 75 Growing, 45 to 60 Stable, 30 to 45 Cooling, and below 30 Contracting.</p>
-    <p class="dim">What it does not count: full-time openings for the same title, and fractional work won by referral rather than by a posting. That second gap matters, because a large share of fractional engagements never reach a job board at all. Read this as a directional read on <em>advertised</em> demand, not as a census of the market.</p>
-    <p class="dim">Pulse does not publish a per-role supply or talent-availability score. The supply sources are not role-differentiated once normalised, so splitting them by role would invent a distinction the data does not contain.</p>
+    <div class="onward"><a class="solid" href="/?view=role&amp;role=${def.role}">Check the latest ${escape(def.label)} reading</a></div>
+    ${live ? `<h2>What was counted</h2>
+      <dl class="facts">${countsRows(r)}</dl>
+      <p class="dim">Each count comes from the most recent day that source reported. The score uses all measured days from ${data.from} to ${r.asOf}. The same job may appear in both sources, so keep the counts separate.</p>` : ''}
+    ${marketRows(overall)}
+    <h2>How to read the scale</h2>
+    <p>The labels describe the level. A high level can still fall from one week to the next.</p>
+    <p>Surging starts at 75. Growing covers 60 to 74, Stable 45 to 59, Cooling 30 to 44 and Contracting 0 to 29.</p>
+    <p class="dim">The wider market index includes SEC Form D filings as financing context. Pulse has yet to establish whether they predict future hiring. Supply is measured only at market level.</p>
 
     <h2>Questions</h2>
     <dl class="faq">${faq.map((f) => `<dt>${escape(f.q)}</dt><dd>${escape(f.a)}</dd>`).join('')}</dl>
 
-    <h2>The other five roles</h2>
+    <h2>Other roles${data ? ` · week ending ${data.asOf}` : ''}</h2>
     <ul class="roles">${others}</ul>
 
     <h2>Go deeper</h2>
     <div class="onward">
-      <a class="solid" href="/">Open the live dashboard</a>
       <a href="${ROLES_API}">Per-role JSON, no auth</a>
       <a href="${BRIEF_API}">Weekly brief</a>
       <a href="/feed.xml">RSS</a>
     </div>
 
     <footer>
-      <p>Published by <a href="https://fractionl.ai">Fractionl</a>, a private composite. Not an official, institutional or government index, and not financial advice.</p>
-      <p>Sources refresh daily and the composite is interpreted weekly. About 12 months of mixed-frequency history. The current role-demand collectors are US-scoped. Free to cite with attribution to the Fractional Working Index.</p>
+      <p><a href="https://fractionl.ai">Fractionl</a> publishes this private index for information only.</p>
+      <p>This page is a dated snapshot. Cite the Fractional Working Index with the role, window and link.</p>
       <p>Pulse is a Mindmaker LLC company. Mindmaker Ltd in the UK. <a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a></p>
     </footer>
-  </div>`;
+  </main>`;
 
   return `<!doctype html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
 }
@@ -408,22 +344,12 @@ function rolePage(def, r, data, site) {
  * without live numbers, and returns the slugs written so the sitemap can be
  * built from what actually exists.
  */
-export async function buildRolePages(distDir, site) {
-  let data = null;
-  try {
-    const res = await fetch(ROLES_API, { signal: AbortSignal.timeout(15000) });
-    if (res.ok) data = await res.json();
-  } catch {
-    /* fall through and write the number-free pages */
-  }
-
+export function buildRolePages(distDir, site, data) {
   const written = [];
   let withNumbers = 0;
 
   for (const def of ROLE_DEFS) {
-    const found = data && Array.isArray(data.roles) ? data.roles.find((x) => x.slug === def.slug) : null;
-    // Carry the window end date onto the role so every claim on the page is dated.
-    const r = found ? { ...found, asOf: data.asOf } : null;
+    const r = data?.roles.find(x => x.role === def.role);
     if (r && r.demand != null) withNumbers += 1;
     mkdirSync(join(distDir, def.slug), { recursive: true });
     writeFileSync(join(distDir, def.slug, 'index.html'), rolePage(def, r, data, site));
@@ -431,7 +357,7 @@ export async function buildRolePages(distDir, site) {
   }
 
   console.log(
-    `prerender: wrote ${written.length} per-role pages (${withNumbers} carrying a live reading${withNumbers < written.length ? ', the rest number-free by design' : ''})`,
+    `prerender: wrote ${written.length} per-role pages (${withNumbers} with a dated reading${withNumbers < written.length ? ', the rest number-free by design' : ''})`,
   );
   return written;
 }

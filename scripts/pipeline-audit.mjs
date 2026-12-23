@@ -18,8 +18,8 @@
 //      alerts@fractionl.ai. Since 22af761 the deliverable path is
 //      onboarding@resend.dev to the Resend account owner, so that Gmail search
 //      can never find an alert and the audit would misreport the alert path.
-//      Every threshold, key, address and source weight below is parsed out of
-//      the code that actually runs, so the audit cannot disagree with reality.
+//      Configuration here describes the checkout. Verify the deployed revision,
+//      its overrides and the latest sender receipt before drawing conclusions.
 //
 //   3. Cost. Reconciling three source sets by hand is a dozen paginated
 //      queries before any thinking happens. That work is mechanical, so it
@@ -42,7 +42,14 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { buildReceipt, sourceState } from './receipt-lib.mjs';
+import { buildReceipt, staleAfter } from './receipt-lib.mjs';
+import { calendarDay, MEASUREMENT_FLAGS } from '../supabase/functions/_shared/reading.ts';
+import { displaysReading } from './reading-evidence.mjs';
+import {
+  auditChecks, changedEstimates, consistentPublicReading, historyDisclosure, inventoryDrift, inventoryMatches, measuredCoverage,
+  movement, observedDays, operationalInputs,
+} from './audit-evidence.mjs';
+import { publicRows } from './public-rows.mjs';
 import { publicationDay } from './publication-day.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,7 +60,7 @@ const JSON_MODE = process.argv.includes('--json');
 const UPDATE_BASELINE = process.argv.includes('--update-baseline');
 // --receipt <path> (or RECEIPT_PATH): also write the machine-readable receipt (scripts/receipt-lib.mjs).
 const RECEIPT_PATH = (() => { const i = process.argv.indexOf('--receipt'); return i > -1 ? process.argv[i + 1] : process.env.RECEIPT_PATH || ''; })();
-const TODAY = process.env.AUDIT_TODAY || new Date().toISOString().slice(0, 10);
+const now = process.env.AUDIT_TODAY ? new Date(process.env.AUDIT_TODAY + 'T23:59:59Z') : new Date();
 
 // Provenance vocabulary, in three buckets. The distinction matters more than it
 // looks: a day whose supply was never measured and is stored as null is honest,
@@ -202,28 +209,24 @@ let SB;
 let PROBATIONARY = [];
 async function rest(path) {
   const res = await fetch(`${SB.url}/rest/v1/${path}`, {
-    headers: { apikey: SB.key, Authorization: `Bearer ${SB.key}` },
+    headers: { apikey: SB.key, Authorization: `Bearer ${SB.key}` }, redirect: 'error',
     signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok) throw new Error(`GET ${path} -> ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`Read of ${path.split('?')[0]} returned HTTP ${res.status}`);
   return res.json();
 }
 
-async function restAll(path) {
-  const out = [];
-  for (let offset = 0; ; offset += 1000) {
-    const sep = path.includes('?') ? '&' : '?';
-    const batch = await rest(`${path}${sep}limit=1000&offset=${offset}`);
-    out.push(...batch);
-    if (batch.length < 1000) return out;
-  }
-}
+const restAll = path => publicRows(SB, path);
 
 async function probe(url, init) {
   try {
     const res = await fetch(url, {
       ...init,
-      headers: { apikey: SB.key, Authorization: `Bearer ${SB.key}`, ...(init?.headers || {}) },
+      headers: {
+        ...(new URL(url).origin === new URL(SB.url).origin ? { apikey: SB.key, Authorization: `Bearer ${SB.key}` } : {}),
+        ...(init?.headers || {}),
+      },
+      redirect: 'error',
       signal: AbortSignal.timeout(30000),
     });
     return { ok: res.ok, status: res.status, text: await res.text() };
@@ -242,7 +245,10 @@ async function audit() {
   const add = (sev, area, title, detail, fix) =>
     findings.push({ severity: sev, area, title, detail, ...(fix ? { fix } : {}) });
 
+  if (process.env.AUDIT_TODAY && !calendarDay(process.env.AUDIT_TODAY)) throw new Error('Invalid audit day');
+  const due = publicationDay(now);
   const weights = parseWeights();
+  if (!inventoryMatches(weights)) throw new Error('Source weights disagree with the v2 publication method');
   const thresholds = parseThresholds();
   const alertCfg = parseAlertConfig();
   const vendors = parseVendorMap(weights);
@@ -259,36 +265,47 @@ async function audit() {
   const pct = (w) => `${Math.round((w / totalWeight) * 1000) / 10}%`;
 
   // --- Ground truth reads -------------------------------------------------
-  const since30 = shift(TODAY, -30);
-  const since60 = shift(TODAY, -60);
+  const since60 = shift(due, -60);
   let healthScoped = true, healthRead = true;
-  const [health, signals, scores] = await Promise.all([
+  const [health, rawSignals, storedScores] = await Promise.all([
     // Only the FWI source universe. harvest-content-signals writes its own rows
     // into this table for the content radar; reconciling those against the index
     // weight table is what produced the recurring "stale health rows" finding.
     // `pipeline` was added in migration 017 with default 'fwi', so a project
     // that has not applied it yet returns 400 and falls back to the full table.
-    restAll("data_source_health?select=source,pipeline,status,last_success,last_checked,error_count,metadata&pipeline=eq.fwi&order=source.asc")
-      .catch(() => { healthScoped = false; return restAll('data_source_health?select=source,status,last_success,last_checked,error_count,metadata&order=source.asc'); })
+    restAll("data_source_health?select=source,pipeline,status,last_success,last_checked,error_count&pipeline=eq.fwi&order=source.asc")
+      .catch(() => { healthScoped = false; return restAll('data_source_health?select=source,status,last_success,last_checked,error_count&order=source.asc'); })
       .catch(() => { healthRead = false; return []; }),
-    restAll(`signals?select=source,date,created_at,signal_type,category,normalized_value&date=gte.${since60}&order=date.asc`),
-    restAll('fwi_scores?select=date,confidence,overall_score,supply_score,metadata&order=date.asc'),
+    restAll(`signals?select=source,date,created_at,signal_type,category,raw_value,normalized_value,${MEASUREMENT_FLAGS}&date=gte.${since60}&order=date.asc,source.asc,category.asc,id.asc`),
+    restAll('fwi_scores?select=date,confidence,overall_score,demand_score,supply_score,momentum_score,metadata,weights&order=date.asc'),
   ]);
 
-  if (!scores.length) {
-    add('red', 'schedule', 'fwi_scores is empty', 'The index has no stored history at all.');
-    return { verdict: 'RED', findings, summary: {} };
+  if (!storedScores.length) add('red', 'schedule', 'fwi_scores is empty', 'The index has no stored history.');
+  const days = observedDays(storedScores, now);
+  const TODAY = days.end;
+  const scores = storedScores.filter(row => calendarDay(row?.date) && row.date <= TODAY);
+  const monitored = health.map(h => h.source).filter(name => /^[a-z][a-z0-9_]{0,79}$/.test(name));
+  const readings = operationalInputs(rawSignals, days, now);
+  const signals = readings.measured;
+  const delivering = [...readings.delivered, ...readings.outside];
+  const receiptSources = auditChecks(healthRead && healthScoped ? health : [], signals, TODAY, now);
+  const unverified = receiptSources.filter(row => row.state === 'unverified');
+  const late = receiptSources.filter(row => ['degraded','stale'].includes(row.state));
+  if (!healthRead || !healthScoped || unverified.length) {
+    add('amber', 'source', 'Health evidence is incomplete',
+      !healthRead ? 'The register was unreadable.' : !healthScoped ? 'The register is not scoped to FWI.'
+      : unverified.map(row => row.source + ' (' + row.health_status + ')').join(', '));
   }
-
-  const monitored = health.map((h) => h.source);
-  const recent = signals.filter((s) => s.date >= since30);
-  const delivering = [...new Set(recent.map((s) => s.source))];
-  const latestCreatedAt = recent.reduce((m, s) => (s.created_at > m ? s.created_at : m), '');
+  if (late.length) add('amber', 'source', 'Delayed or degraded input checks',
+    late.map(row => row.source + ' (' + row.state + ')').join(', '));
+  if (readings.rejected) add('amber', 'integrity', 'Stored measurements need review',
+    `${readings.rejected} configured rows were excluded or collapsed across the inspection window. Check conflicts, duplicates, flags and dates.`);
+  if (days.invalid.length) add('red', 'integrity', 'Invalid or duplicated readings in the archive', days.invalid.join(', '));
 
   // --- A. Source universe reconciliation ---------------------------------
   const intendedNotDelivering = intended.filter((s) => !delivering.includes(s));
-  // trial_* sources are the trial lane (collect-trials): stored as 'candidate',
-  // never scored, reported by `npm run trial`, not drift.
+  // Promoted trials are in intended. Non-voting rows can explain
+  // storage volume but never inflate the configured source count.
   const deliveringNotIntended = delivering.filter((s) => !intended.includes(s) && !PROBATIONARY.includes(s) && !HELD_OUT.includes(s) && !RETIRED_AT_SEAM.includes(s) && !s.startsWith('trial_') && s !== 'guard_held');
   const onTrial = delivering.filter((s) => PROBATIONARY.includes(s));
 
@@ -298,29 +315,7 @@ async function audit() {
   // ceiling) and every check above passed, because each delivered every day.
   // A weighted input whose normalized value did not change once in 28 days is
   // not evidence, whatever its health row says (docs/CITABILITY.md point 2).
-  const since28 = shift(TODAY, -28);
-  const valuesBy = {};
-  for (const r of signals) {
-    if (r.date < since28 || r.signal_type === 'context' || !intended.includes(r.source)) continue;
-    ((valuesBy[r.source] ||= {})[r.category] ||= new Set()).add(String(r.normalized_value));
-  }
-  // At least 14 stored days before an input can be called frozen: found
-  // 2026-10-26, census_bfs_pbs flagged on its first 3 days, a monthly release
-  // that holds its value between releases by design.
-  const daysBy = {};
-  for (const r of signals) if (r.date >= since28 && intended.includes(r.source)) (daysBy[r.source] ||= new Set()).add(r.date);
-  const frozen = Object.entries(valuesBy)
-    .filter(([src]) => (daysBy[src]?.size || 0) >= 14)
-    .filter(([, cats]) => Object.values(cats).every((v) => v.size === 1))
-    .map(([src, cats]) => `${src} (${Object.entries(cats).map(([c, v]) => `${c}=${[...v][0]}`).join(', ')})`);
-  // Per category too: a source can move overall while most of its rows sit at
-  // a cap. Found 2026-10-23: serpapi_jobs read exactly 10 (the requested
-  // depth) for CFO, CMO, COO and CTO on all 31 days while CEO and CRO moved.
-  const capped = Object.entries(valuesBy)
-    .filter(([, cats]) => !Object.values(cats).every((v) => v.size === 1))
-    .map(([src, cats]) => [src, Object.entries(cats).filter(([c, v]) => c !== 'aggregate' && v.size === 1)])
-    .filter(([, frozenCats]) => frozenCats.length)
-    .map(([src, frozenCats]) => `${src}: ${frozenCats.map(([c, v]) => `${c}=${[...v][0]}`).join(', ')}`);
+  const { frozen, capped } = movement(signals, TODAY);
   if (capped.length) {
     add('amber', 'integrity', `${capped.length} weighted input(s) have categories that did not move in 28 days`,
       `${capped.join('; ')}. The source moves, but these rows are fixed, usually at a provider page size or a normalizer bound.`,
@@ -344,9 +339,9 @@ async function audit() {
     add(
       'amber',
       'reconciliation',
-      `${intendedNotDelivering.length} intended source(s) delivered nothing in 30 days — ${pct(lost)} of the index`,
+      `${intendedNotDelivering.length} intended source(s) delivered nothing in 30 days — ${pct(lost)} of completeness weight`,
       intendedNotDelivering.map((s) => `${s} (weight ${weights[s]}, ${pct(weights[s])})`).join(', '),
-      'Either restore the source or remove it from SOURCE_CONFIDENCE_WEIGHTS. Left in place it sits in the denominator and permanently drags completeness.',
+      'Verify source delivery and restore collection. Keep the published denominator.',
     );
   }
   if (deliveringNotIntended.length) {
@@ -355,7 +350,7 @@ async function audit() {
       'reconciliation',
       `${deliveringNotIntended.length} source(s) writing signals but absent from the weights`,
       `${deliveringNotIntended.join(', ')} — these rows are stored but contribute nothing to the composite.`,
-      'Add a weight in ingest-signals/index.ts or stop writing the signal.',
+      'Confirm the lane and ownership. A method change requires separate approval.',
     );
   }
   if (orphanHealth.length) {
@@ -364,29 +359,13 @@ async function audit() {
       'reconciliation',
       `${orphanHealth.length} stale health row(s)`,
       `${orphanHealth.join(', ')} — monitored but neither intended nor delivering.`,
-      'Delete the rows so failed-source counts mean something.',
+      'Reconcile the monitor and retired inputs before changing any records.',
     );
   }
-
-  // Doc drift. The roadmap's §2 table mirrors SOURCE_CONFIDENCE_WEIGHTS but
-  // names sources in prose ("SerpAPI Jobs", "Hacker News"), so matching on the
-  // snake_case key produces nothing but false positives. Compare the shape of
-  // the table instead — row count and the multiset of weights — which catches a
-  // source added, dropped or re-weighted in code without the doc following.
   const roadmap = read('docs/DATA_SOURCES_ROADMAP.md');
-  const tableWeights = [...roadmap.matchAll(/^\|\s*([A-Za-z][^|]*?)\s*\|\s*(0\.[0-9]+)\s*\|/gm)]
-    .map((m) => ({ name: m[1].trim(), weight: Number(m[2]) }));
-  if (tableWeights.length) {
-    const codeSorted = Object.values(weights).sort((a, b) => a - b).join(',');
-    const docSorted = tableWeights.map((t) => t.weight).sort((a, b) => a - b).join(',');
-    if (tableWeights.length !== intended.length || codeSorted !== docSorted) {
-      const codeSum = totalWeight.toFixed(2);
-      const docSum = tableWeights.reduce((a, b) => a + b.weight, 0).toFixed(2);
-      add('amber', 'reconciliation', 'DATA_SOURCES_ROADMAP.md §2 no longer mirrors SOURCE_CONFIDENCE_WEIGHTS',
-        `code: ${intended.length} sources summing to ${codeSum} · doc table: ${tableWeights.length} rows summing to ${docSum}.`,
-        'Update the §2 table — it is the sales-facing statement of what the index measures.');
-    }
-  }
+  const drift = inventoryDrift(roadmap);
+  if (drift.length) add('amber', 'reconciliation', 'Current source inventory differs from the method',
+    drift.join(', '), 'Compare the current pillar assignments and context list in the roadmap with the publication method.');
   const claimed = roadmap.match(/Live Source Inventory\s*\((\d+)\s*sources?\)/i);
   if (claimed && Number(claimed[1]) !== intended.length) {
     add('amber', 'reconciliation', 'Roadmap source count disagrees with the code',
@@ -395,35 +374,19 @@ async function audit() {
   }
 
   // --- B. Schedule adherence ---------------------------------------------
-  const signalDates = new Set(recent.map((s) => s.date));
-  const missingDays = [];
-  // Today is not missing before its reading is due (scripts/publication-day.mjs):
-  // the 2026-12-15 audit ran at 03:10 UTC, before the 06:00 ingest, and went
-  // RED for "2026-12-15 has no signals". Judge the 30 days that are due.
-  const firstDue = !process.env.AUDIT_TODAY && publicationDay() < TODAY ? 1 : 0;
-  for (let i = firstDue; i < 30 + firstDue; i++) {
-    const d = shift(TODAY, -i);
-    if (!signalDates.has(d)) missingDays.push(d);
-  }
+  const missingDays = readings.missing;
   if (missingDays.length) {
-    add('red', 'schedule', `${missingDays.length} day(s) with no signals in the last 30`,
-      missingDays.join(', '),
-      'The scheduler failed quietly. Check the pg_cron job (supabase/migrations/008_daily_refresh_cron.sql) and the Vercel cron.');
+    add('red', 'schedule', `${missingDays.length} day(s) without a measured daily voter in the last 30`,
+      missingDays.join(', '), 'Compare ingest and backstop receipts. Holds, trials and context cannot prove daily collection.');
   }
-
-  const ageHours = latestCreatedAt
-    ? Math.round((Date.now() - new Date(latestCreatedAt).getTime()) / 3600000)
-    : Infinity;
-  if (ageHours > 24) {
-    add('red', 'schedule', `Newest signal is ${ageHours}h old`, `latest created_at = ${latestCreatedAt || 'none'}`,
-      'The daily ingest has stopped writing.');
+  if (days.missing.length) {
+    add('red', 'schedule', 'Missing verified readings in the last 30 days', days.missing.join(', '),
+      'Check the publication receipt before considering a correction.');
   }
-
-  const scoreDates = new Set(scores.map((s) => s.date));
-  if (!scoreDates.has(TODAY) && !scoreDates.has(shift(TODAY, -1))) {
-    add('red', 'schedule', 'No fwi_scores row for today or yesterday',
-      `latest = ${scores[scores.length - 1].date}`, 'calculate-fwi did not run or failed.');
+  if (readings.window.length && !readings.latest) {
+    add('red', 'schedule', 'No valid timestamp for daily voter delivery', 'Verify created_at on recent daily measurements.');
   }
+  const scoreDates = new Set(days.rows.keys());
 
   // Gaps in published history.
   const sortedScoreDates = [...scoreDates].sort();
@@ -440,20 +403,19 @@ async function audit() {
   // Cadence is inferred from each source's own history: a weekly source is not
   // late on day two, and a daily source is late on day three.
   const perSource = {};
-  for (const s of [...new Set([...intended, ...delivering])]) {
+  for (const s of intended) {
     const dates = [...new Set(signals.filter((x) => x.source === s).map((x) => x.date))].sort();
     const gaps = dates.slice(1).map((d, i) => daysBetween(dates[i], d)).sort((a, b) => a - b);
     const cadence = gaps.length ? Math.max(1, gaps[Math.floor(gaps.length / 2)]) : 1;
     const last = dates[dates.length - 1] || null;
     const staleDays = last ? daysBetween(last, TODAY) : null;
-    const h = health.find((x) => x.source === s);
+    const h = receiptSources.find(x => x.source === s);
     perSource[s] = {
       weight: weights[s] ?? 0,
       cadenceDays: cadence,
       lastSignal: last,
       staleDays,
-      status: h?.status ?? 'unmonitored',
-      lastError: h?.metadata?.last_error ?? null,
+      status: h.health_status,
       lastSuccess: h?.last_success ?? null,
       credentials: vendors[s] ?? [],
     };
@@ -462,8 +424,8 @@ async function audit() {
   const failed = Object.entries(perSource).filter(([, v]) => v.status === 'failed');
   for (const [s, v] of failed) {
     const sinceSuccess = v.lastSuccess ? daysBetween(v.lastSuccess.slice(0, 10), TODAY) : null;
-    add('amber', 'source', `${s} failed (${pct(v.weight)} of the index)`,
-      `last_error: ${v.lastError || 'unknown'} · last success ${v.lastSuccess?.slice(0, 10) || 'never'}${
+    add('amber', 'source', `${s} failed (${pct(v.weight)} of completeness weight)`,
+      `Last success ${v.lastSuccess?.slice(0, 10) || 'never'}${
         sinceSuccess !== null ? ` (${sinceSuccess}d ago)` : ''
       }`);
   }
@@ -483,8 +445,8 @@ async function audit() {
     add('amber', 'source', `${s} attested success today but wrote nothing`,
       `data_source_health.last_success = ${TODAY}; newest signal row ${v.lastSignal || 'never'}${
         v.staleDays !== null ? ` (${v.staleDays}d ago)` : ''
-      } · ${pct(v.weight)} of the index`,
-      'Health is attributed from the collector success flag before the empty/outlier drops. Attribute it from persisted rows (supabase/functions/ingest-signals/index.ts).');
+      } · ${pct(v.weight)} of completeness weight`,
+      'Reconcile the stored observations and check timestamps before accepting the collection receipt.');
   }
 
   // Healthy-but-silent: the case a status column can never catch, because a
@@ -493,16 +455,16 @@ async function audit() {
   const silent = Object.entries(perSource).filter(
     ([s, v]) =>
       !attestedEmptySources.has(s) &&
-      v.status !== 'failed' && v.staleDays !== null && v.staleDays > 2 * v.cadenceDays,
+      v.status !== 'failed' && v.staleDays !== null && v.staleDays > staleAfter(s),
   );
   for (const [s, v] of silent) {
     add('amber', 'source', `${s} is marked ${v.status} but has not delivered in ${v.staleDays}d`,
-      `inferred cadence ${v.cadenceDays}d, so this is ${(v.staleDays / v.cadenceDays).toFixed(1)}× overdue · ${pct(v.weight)} of the index`);
+      `Allowed ${staleAfter(s)} days · ${pct(v.weight)} of completeness weight`);
   }
 
   // Rotting in the denominator: down long enough that it is now a permanent tax.
   const rotting = Object.entries(perSource).filter(
-    ([s, v]) => intended.includes(s) && v.staleDays !== null && v.staleDays > 14,
+    ([s, v]) => intended.includes(s) && v.staleDays !== null && v.staleDays > Math.max(14, staleAfter(s)),
   );
   const neverDelivered = intended.filter((s) => perSource[s].lastSignal === null);
   if (rotting.length || neverDelivered.length) {
@@ -520,47 +482,45 @@ async function audit() {
   const concentration = Object.entries(byCredential)
     .map(([cred, srcs]) => {
       const w = srcs.reduce((sum, s) => sum + (weights[s] ?? 0), 0);
-      const down = srcs.filter((s) => perSource[s].status === 'failed' || (perSource[s].staleDays ?? 0) > 2 * perSource[s].cadenceDays);
+      const down = srcs.filter((s) => perSource[s].status === 'failed' || (perSource[s].staleDays ?? Infinity) > staleAfter(s));
       return { credential: cred, sources: srcs, weight: w, share: w / totalWeight, down };
     })
     .sort((a, b) => b.weight - a.weight);
 
   for (const c of concentration) {
     if (c.down.length >= 2 && c.down.length === c.sources.length) {
-      add('amber', 'source', `Single root cause: every source on ${c.credential} is down`,
+      add('amber', 'source', `Check the shared provider. Every source on ${c.credential} is down`,
         `${c.down.join(', ')} — one credential, ${pct(c.weight)} of the index.`,
         `Treat as one incident: check the ${c.credential} account quota/plan/key rather than debugging ${c.down.length} sources.`);
     }
   }
   const topConcentration = concentration[0];
   if (topConcentration && topConcentration.share > 0.2) {
-    add('info', 'commercial', `Vendor concentration: ${topConcentration.credential} controls ${pct(topConcentration.weight)} of the index`,
+    add('info', 'commercial', `Vendor concentration: ${topConcentration.credential} controls ${pct(topConcentration.weight)} of completeness weight`,
       `${topConcentration.sources.join(', ')}`,
       'One account suspension takes a fifth of the index with it. This is the structural risk behind most completeness drops.');
   }
 
   // --- E. Composite quality ----------------------------------------------
-  const todayScore = scores.find((s) => s.date === TODAY) || scores[scores.length - 1];
-  const confidence = todayScore.confidence;
-  const sourcesToday = todayScore.metadata?.sources?.length ?? null;
+  const todayScore = days.current;
+  const confidence = todayScore?.confidence ?? null;
+  const sourcesToday = todayScore ? measuredCoverage(todayScore).length : null;
 
-  if (confidence < thresholds.completeness) {
+  if (confidence === null) add('red', 'quality', 'No verified coverage for the day due', TODAY);
+  else if (confidence < thresholds.completeness) {
     add('red', 'quality', `Completeness ${confidence} is below the alert threshold ${thresholds.completeness}`,
       `${sourcesToday ?? '?'} sources contributed on ${todayScore.date}.`);
   } else if (confidence < thresholds.target) {
     add('amber', 'quality', `Completeness ${confidence} is below the ${thresholds.target} target`,
       `${sourcesToday ?? '?'} sources contributed on ${todayScore.date}.`);
   }
-  const minHealthy = todayScore.date >= '2026-10-26' ? thresholds.minHealthySourcesV2 : thresholds.minHealthySources;
+  const minHealthy = TODAY >= '2026-10-26' ? thresholds.minHealthySourcesV2 : thresholds.minHealthySources;
   if (sourcesToday !== null && sourcesToday < minHealthy) {
-    add('red', 'quality', `Only ${sourcesToday} healthy sources (minimum ${minHealthy})`,
+    add('red', 'quality', `Only ${sourcesToday} fresh inputs (minimum ${minHealthy})`,
       `Configured: ${intended.length}.`);
   }
 
-  const last7 = scores.slice(-7).map((s) => s.confidence);
-  const prev7 = scores.slice(-14, -7).map((s) => s.confidence);
-  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-  const trend = { last7: mean(last7), prior7: mean(prev7) };
+  const trend = days.trend;
   if (trend.last7 !== null && trend.prior7 !== null && trend.prior7 - trend.last7 > 0.1) {
     add('amber', 'quality', `Completeness fell ${((trend.prior7 - trend.last7) * 100).toFixed(0)} points week over week`,
       `${trend.prior7.toFixed(2)} → ${trend.last7.toFixed(2)}. A sharp drop is usually one vendor account taking several sources with it.`);
@@ -575,7 +535,7 @@ async function audit() {
 
   const provenance = {};
   const fabricatedDays = [];
-  const absentDays = [];
+  const absentDays = [], overlapDays = [];
   const unrecognised = {};
   const absentButStored = [];
 
@@ -601,7 +561,10 @@ async function audit() {
       }
     }
     if (fabricated) fabricatedDays.push(row.date);
-    else if (absent) absentDays.push(row.date);
+    if (absent && (row.supply_score === null || row.momentum_score === null)) {
+      if (fabricated) overlapDays.push(row.date);
+      else absentDays.push(row.date);
+    }
   }
 
   if (Object.keys(unrecognised).length) {
@@ -616,43 +579,37 @@ async function audit() {
   }
 
   const baseline = existsSync(BASELINE_PATH) ? JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) : null;
-  const baselineCount = baseline?.provenance?.fabricatedDayCount ?? null;
-  if (baselineCount === null) {
-    add('info', 'integrity', 'No committed baseline to compare against',
-      `${fabricatedDays.length} estimated day(s) found.`,
-      'Run `npm run audit:baseline` once, review the file, and commit it. Without it a backfill cannot be detected.');
-  } else if (fabricatedDays.length > baselineCount) {
-    add('red', 'integrity', `Estimated-day count rose from ${baselineCount} to ${fabricatedDays.length}`,
-      `New estimated days: ${fabricatedDays.filter((d) => !(baseline.provenance.days || []).includes(d)).join(', ')}`,
-      'Someone ran a backfill or an estimation script against published history. This is an incident: establish who, why, and whether it was published.');
-  } else if (fabricatedDays.length < baselineCount) {
-    add('info', 'integrity', `Estimated-day count fell from ${baselineCount} to ${fabricatedDays.length}`,
-      'Days were recomputed from measured data or removed. Confirm this was intended, then refresh the baseline.');
+  const change = changedEstimates(fabricatedDays, baseline);
+  if (!change) {
+    add('amber', 'integrity', 'No consistent baseline to compare against',
+      'Review docs/audit-baseline.json. An approved set of dates is needed to detect backfills.');
+  } else {
+    if (change.added.length) add('red', 'integrity', 'Estimated readings appear on new dates', change.added.join(', '),
+      'Preserve the receipts. Check the correction history with the owner before any further publication.');
+    if (change.removed.length) add('amber', 'integrity', 'Estimated dates disappeared from the baseline comparison',
+      change.removed.join(', '), 'Check for intentional corrections, deleted dates or missing evidence.');
   }
 
-  // Now the surfacing check: pull a known non-measured day through every public
-  // surface. Each one must say it is estimated. A number that is modelled and
-  // presented as measured is the failure this product cannot survive.
-  // A surface is only judged on days it actually carries. The feed and the MCP
-  // tool publish the current reading, so they can only be judged when today is
-  // itself estimated — reporting them as passing on a day they never showed
-  // would be exactly the false assurance this audit exists to prevent.
-  const probeDate = fabricatedDays[fabricatedDays.length - 1] || null;
-  const anyDisclosure = (text) => FABRICATED.test(text) || /data_?quality|provenance/i.test(text);
+  const probeDate = fabricatedDays.at(-1);
+  const anyDisclosure = text => /simulated[_ ](?:supply|estimate)/i.test(text);
   const surfaces = [];
   if (probeDate) {
-    const monthsBack = Math.ceil(daysBetween(probeDate, TODAY) / 30) + 1;
-
-    const hist = await probe(`${SB.url}/functions/v1/fwi-api/history?months=${monthsBack}`);
-    let histPoint = null;
-    try {
-      histPoint = (JSON.parse(hist.text).history || []).find((p) => p.date === probeDate) ?? null;
-    } catch { /* reported via carries:false */ }
+    const hist = await probe(`${SB.url}/functions/v1/fwi-api/history?months=12`);
+    let history;
+    try { if (hist.ok) history = JSON.parse(hist.text).history; } catch { /* Missing public rows are reported below. */ }
+    const disclosure = historyDisclosure(history, days.rows, fabricatedDays, now.toISOString().slice(0, 10));
+    const missing = disclosure.missing.length;
+    if (missing) add('amber', 'integrity', 'Public history cannot confirm all estimated dates',
+      disclosure.missing.join(', '), 'Check the 12-month range, duplicate days and publication health.');
+    if (disclosure.mismatched.length) add('red', 'integrity', 'Historical values differ between the archive and public API',
+      disclosure.mismatched.join(', '));
+    if (disclosure.undisclosed.length) add('red', 'integrity', 'Public history omits the simulated supply disclosure',
+      disclosure.undisclosed.join(', '));
     surfaces.push({
-      surface: 'fwi-api /history',
-      carries: !!histPoint,
-      discloses: histPoint ? anyDisclosure(JSON.stringify(histPoint)) : null,
-      sample: histPoint ? JSON.stringify(histPoint) : hist.text.slice(0, 120),
+      surface: 'fwi-api /history', ...disclosure,
+      carries: disclosure.expected > missing,
+      discloses: disclosure.undisclosed.length ? false : missing || !disclosure.expected ? null : true,
+      sample: `${disclosure.expected - missing}/${disclosure.expected} dates present in the latest year`,
     });
 
     const todayEstimated = fabricatedDays.includes(TODAY);
@@ -668,7 +625,8 @@ async function audit() {
         }),
       })],
     ]) {
-      const carries = res.text.includes(probeDate) || todayEstimated;
+      if (!res.ok) add('amber', 'surface', 'Could not confirm ' + name, `HTTP ${res.status}`);
+      const carries = res.ok && (res.text.includes(probeDate) || todayEstimated);
       surfaces.push({
         surface: name,
         carries,
@@ -677,11 +635,11 @@ async function audit() {
       });
     }
 
-    const leaking = surfaces.filter((s) => s.carries && s.discloses === false);
-    const unassessable = surfaces.filter((s) => !s.carries);
+    const leaking = surfaces.slice(1).filter((s) => s.carries && s.discloses === false);
+    const unassessable = surfaces.slice(1).filter((s) => !s.carries);
     if (leaking.length) {
       add('red', 'integrity',
-        `${fabricatedDays.length} estimated day(s) are published as measured on ${leaking.length} public surface(s)`,
+        `An estimated date lacks a disclosure on ${leaking.length} public surface(s)`,
         `Probe day ${probeDate} carries no provenance marker on: ${leaking.map((s) => s.surface).join(', ')}. ` +
         `Estimated days are ${((fabricatedDays.length / scores.length) * 100).toFixed(0)}% of the published history ` +
         `(${fabricatedDays[0]} → ${fabricatedDays[fabricatedDays.length - 1]}).`,
@@ -698,15 +656,10 @@ async function audit() {
   const hadIncident = findings.some((f) => f.severity === 'red' && ['quality', 'schedule'].includes(f.area));
   const alertReachesAuditor = alertCfg.primaryTo.length > 0;
   if (hadIncident) {
-    add('info', 'alerting', 'This week had an incident — verify an alert email actually exists',
-      `Search both senders: from:${alertCfg.primaryFrom} OR from:${alertCfg.fallbackFrom}. ` +
-      `Primary delivers to ${alertCfg.primaryTo.join(', ') || 'nobody'}; the fallback delivers only to ${alertCfg.fallbackTo.join(', ') || 'nobody'}.`,
-      'An incident with no alert email means the alert path is broken, regardless of what the pipeline reports.');
+    add('info', 'alerting', 'Check for a received alert following this incident',
+      'Reconcile the incident time, provider acceptance and recipient inbox. Do not retransmit on ambiguous evidence.');
   }
-  // Which address actually delivered, read from the recorded alert runs rather
-  // than assumed from a comment in the source. Before this, the audit asserted
-  // every week that the primary domain was unverified because a note in
-  // send-pipeline-alert said so; that note was six weeks out of date.
+
   // pipeline_runs is closed to the public key; the audit reads the narrow
   // pipeline_run_status view (migration 020). If that view is missing or
   // unreadable the answer is "unreadable", never "no alerts recorded".
@@ -717,26 +670,21 @@ async function audit() {
     );
   } catch { alertRuns = null; }
   const lastAlert = alertRuns?.[0];
-  if (alertRuns === null) {
-    add('info', 'alerting', 'The alert path could not be read',
-      'pipeline_run_status is not readable (migration 020 not applied, or the request failed). This is not evidence that no alert fired.',
-      'Apply migration 020, then this check reports the real sender.');
+  if (!Array.isArray(alertRuns)) {
+    add('amber', 'alerting', 'Could not verify the alert receipt',
+      'The public status view was unavailable. Check migration 020 and its read policy.');
   } else if (lastAlert) {
-    const d = lastAlert.delivered_by;
-    if (d === 'fallback') {
-      add('amber', 'alerting', 'The last alert was delivered by the fallback sender',
-        `${lastAlert.started_at.slice(0, 10)}: sent from the fallback address, which reaches only ${alertCfg.fallbackTo.join(', ') || 'nobody'} — ` +
-        `not the primary list (${alertCfg.primaryTo.join(', ') || 'none'}).`,
-        'The primary sending domain was refused by Resend. Check it at resend.com/domains.');
-    } else if (d === 'primary') {
-      add('info', 'alerting', 'Alerts are delivering from the primary sender',
-        `last alert ${lastAlert.started_at.slice(0, 10)} to ${alertCfg.primaryTo.join(', ') || 'nobody'}.`);
+    const route = lastAlert.delivered_by;
+    if (lastAlert.status !== 'success' || !['primary', 'fallback'].includes(route)) {
+      add('amber', 'alerting', 'Latest alert acceptance is unconfirmed',
+        'Reconcile the receipt and recipient inbox before any new send.');
+    } else {
+      add(route === 'primary' ? 'info' : 'amber', 'alerting', `Last alert accepted through the ${route} sender`,
+        'Provider acceptance cannot establish mailbox delivery. Confirm the intended recipients received it.');
     }
-  } else if (alertCfg.fallbackTo.length && !alertCfg.fallbackTo.some((a) => alertCfg.primaryTo.includes(a))) {
-    add('info', 'alerting', 'The alert path has never been observed delivering',
-      `The run table was readable and holds no pipeline-alert run, so which of ${alertCfg.primaryFrom} / ${alertCfg.fallbackFrom} delivers is unproven. ` +
-      `The fallback reaches ${alertCfg.fallbackTo.join(', ') || 'nobody'}, who is not on the primary list.`,
-      'Unproven is not broken and not working. The next alert records which sender delivered.');
+  } else {
+    add('info', 'alerting', 'No earlier alert receipt is available',
+      'This leaves both acceptance and delivery unverified.');
   }
   if (!alertReachesAuditor) {
     add('amber', 'alerting', 'No primary alert recipients configured', 'ALERT_EMAILS resolves to an empty list.');
@@ -744,21 +692,12 @@ async function audit() {
 
   // --- H. Public surface --------------------------------------------------
   const api = await probe(`${SB.url}/functions/v1/fwi-api/current`);
-  let apiMeta = null;
-  try { apiMeta = JSON.parse(api.text).meta; } catch { /* reported below */ }
-  if (!api.ok || !apiMeta) {
-    add('red', 'surface', `Public API is down (HTTP ${api.status})`, api.text.slice(0, 200));
-  } else {
-    if (apiMeta.asOf !== TODAY && apiMeta.asOf !== shift(TODAY, -1)) {
-      add('red', 'surface', `Public API is serving stale data (asOf ${apiMeta.asOf})`, `today is ${TODAY}`);
-    }
-    if (typeof apiMeta.dataCompleteness === 'number' && Math.abs(apiMeta.dataCompleteness - confidence) > 0.01) {
-      add('amber', 'surface', 'Public API completeness disagrees with the database',
-        `API says ${apiMeta.dataCompleteness}, DB says ${confidence}.`);
-    }
-  }
+  let current = null;
+  try { current = JSON.parse(api.text); } catch { /* reported below */ }
+  const consistent = api.ok && consistentPublicReading(current, todayScore, now);
+  if (!consistent) add('red', 'surface', 'Public API does not match the verified reading',
+    `Expected the dated reading for ${TODAY}. HTTP ${api.status}. Compare the band, votes and completeness.`);
 
-  // Sitemap: every URL resolves and carries its own title.
   const sitemapPath = join(ROOT, 'public', 'sitemap.xml');
   const urls = existsSync(sitemapPath)
     ? [...readFileSync(sitemapPath, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
@@ -784,15 +723,12 @@ async function audit() {
   const home = [...titles.keys()].find((u) => new URL(u).pathname === '/');
   if (home) {
     const t = titles.get(home) || '';
-    const baked = t.match(/([0-9]+\.[0-9])/)?.[1];
-    if (baked && Math.abs(Number(baked) - todayScore.overall_score) > 0.05) {
-      add('amber', 'surface', `Pre-rendered page shows ${baked} but the database says ${todayScore.overall_score}`,
-        'The static build is stale.',
-        'Check the pulse-daily-redeploy pg_cron job (supabase/migrations/009_redeploy_cron.sql).');
+    if (consistent && !displaysReading(t, current)) {
+      add('amber', 'surface', 'Pre-rendered title differs from the verified reading',
+        `Recheck the score and band for ${TODAY}.`, 'Inspect the last rebuild and its publication receipt.');
     }
   }
 
-  // --- Verdict ------------------------------------------------------------
   const verdict = findings.some((f) => f.severity === 'red')
     ? 'RED'
     : findings.some((f) => f.severity === 'amber')
@@ -800,15 +736,6 @@ async function audit() {
       : 'GREEN';
 
   // The receipt: one state per intended input, from the same reads.
-  const lastReadingBy = {};
-  for (const r of signals) if (!lastReadingBy[r.source] || r.date > lastReadingBy[r.source]) lastReadingBy[r.source] = r.date;
-  const healthBy = Object.fromEntries(health.map((h) => [h.source, h]));
-  const receiptSources = intended.map((source) => {
-    const h = !healthRead ? undefined : (healthBy[source] ?? null);
-    return { source, weight: weights[source], last_reading: lastReadingBy[source] ?? null,
-      last_success: h?.last_success ?? null, health_status: h?.status ?? null,
-      ...sourceState({ today: TODAY, source, health: h, lastReading: lastReadingBy[source] ?? null }) };
-  });
   const receipt = buildReceipt({ kind: 'pipeline-audit', date: TODAY, sources: receiptSources, runUrl: process.env.RUN_URL || null,
     extra: { verdict, health_scoped_to_fwi: healthScoped, findings: findings.map((f) => ({ severity: f.severity, area: f.area, title: f.title })) } });
 
@@ -819,12 +746,17 @@ async function audit() {
     summary: {
       date: TODAY,
       sourcesConfigured: intended.length,
-      sourcesDelivering: delivering.length,
+      sourcesDelivering: readings.delivered.length,
+      otherStoredSources: readings.outside,
+      eligibleRowsLast30d: readings.window.length,
+      lastDailyWrite: readings.latest,
+      missingReadings: days.missing,
+      freshInputs: sourcesToday,
       sourcesFailed: failed.map(([s]) => s),
       // Attested-but-empty sources belong in the headline "sources down" count
       // too: they are delivering nothing, whatever their status column claims.
       sourcesSilent: [...attestedEmpty.map(([s]) => s), ...silent.map(([s]) => s)],
-      signalRowsLast30d: recent.length,
+      signalRowsLast30d: readings.count,
       missingDays,
       completeness: confidence,
       completenessTrend: trend,
@@ -833,11 +765,13 @@ async function audit() {
       fabricatedDayCount: fabricatedDays.length,
       fabricatedDays,
       absentDayCount: absentDays.length,
+      partlyUnmeasuredDays: absentDays.length + overlapDays.length,
+      estimatedAndUnmeasured: overlapDays.length,
       unrecognisedProvenance: unrecognised,
       provenanceVocabulary: provenance,
       provenanceSurfaces: surfaces,
       concentration: concentration.slice(0, 3).map((c) => ({ credential: c.credential, share: c.share, sources: c.sources })),
-      alertConfig: alertCfg,
+      alertConfig: { primaryRecipients: alertCfg.primaryTo.length, fallbackRecipients: alertCfg.fallbackTo.length },
       perSource,
     },
   };
@@ -855,10 +789,11 @@ function report(result) {
   out.push(`${EMOJI[verdict]} ${verdict} — Pulse pipeline audit ${s.date}`);
   out.push('');
   // The five lines the runbook asks for.
-  out.push(`Source coverage   ${s.sourcesDelivering}/${s.sourcesConfigured} delivering · completeness ${s.completeness} (threshold ${s.thresholds.completeness}, target ${s.thresholds.target})`);
+  out.push(`Source coverage   ${s.sourcesDelivering}/${s.sourcesConfigured} delivered at least once in 30 days · ${s.otherStoredSources.length} other sources stored separately`);
+  out.push(`Reading           ${s.freshInputs ?? 'Unknown'}/${s.sourcesConfigured} fresh inputs · completeness ${s.completeness ?? 'unavailable'} (threshold ${s.thresholds.completeness}, target ${s.thresholds.target})`);
   out.push(`Sources down      ${[...s.sourcesFailed, ...s.sourcesSilent].join(', ') || 'none'}`);
-  out.push(`Rows written      ${s.signalRowsLast30d} signals/30d · ${s.missingDays.length} missing day(s) · history ${s.historyDepthDays} days`);
-  out.push(`Estimated days    ${s.fabricatedDayCount} of ${s.historyDepthDays} carry an invented value · ${s.absentDayCount} are honestly unmeasured`);
+  out.push(`Rows written      ${s.eligibleRowsLast30d} measured rows of ${s.signalRowsLast30d} in 30 days · ${s.missingDays.length} days without a daily voter · ${s.missingReadings.length} unverified readings · history ${s.historyDepthDays} days`);
+  out.push(`Estimated days    ${s.fabricatedDayCount} of ${s.historyDepthDays} · ${s.partlyUnmeasuredDays} with an unmeasured pillar · ${s.estimatedAndUnmeasured} in both groups`);
   out.push(`Needs a decision  ${findings.filter((f) => f.severity !== 'info').length} item(s)`);
   out.push('');
 
@@ -879,8 +814,8 @@ function report(result) {
     out.push('');
     out.push('PROVENANCE THROUGH PUBLIC SURFACES');
     for (const p of s.provenanceSurfaces) {
-      const mark = !p.carries ? '–' : p.discloses ? '✓' : '✗';
-      const note = !p.carries ? ' (does not carry the probe day — unverified)' : p.discloses ? '' : '  ← publishes it as measured';
+      const mark = !p.carries || p.discloses === null ? '–' : p.discloses ? '✓' : '✗';
+      const note = !p.carries || p.discloses === null ? ' (disclosure unverified)' : p.discloses ? '' : ' (missing disclosure)';
       out.push(`  ${mark} ${p.surface}${note}`);
     }
   }
@@ -899,8 +834,9 @@ try {
   const result = await audit();
 
   if (UPDATE_BASELINE) {
+    if (!result.receipt || result.verdict === 'RED') throw new Error('A red or incomplete audit cannot update the baseline');
     const baseline = {
-      updated: TODAY,
+      updated: result.summary.date,
       note: 'Committed baseline for the weekly audit. fabricatedDayCount must never increase without a deliberate, recorded decision — an increase means an estimation or backfill script was run against published history, which the runbook treats as a same-day escalation.',
       provenance: {
         fabricatedDayCount: result.summary.fabricatedDayCount,

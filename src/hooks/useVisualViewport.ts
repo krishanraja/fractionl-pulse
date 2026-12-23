@@ -5,30 +5,30 @@ export interface VisualViewportMetrics {
   offsetTop: number;
 }
 
-/**
- * Keeps portal-rendered mobile surfaces inside the part of the page that is
- * actually visible when an on-screen keyboard is open. Dynamic viewport units
- * are the fallback for browsers that do not expose VisualViewport.
- */
-export const useVisualViewport = (active: boolean) => {
-  const [metrics, setMetrics] = useState<VisualViewportMetrics>({ height: null, offsetTop: 0 });
+const inactive = { height: null, offsetTop: 0 };
 
+function measure(): VisualViewportMetrics {
+  if (typeof window === 'undefined') return inactive;
+  const viewport = window.visualViewport;
+  return { height: viewport?.height ?? window.innerHeight, offsetTop: viewport?.offsetTop ?? 0 };
+}
+
+/** Keep portal controls within the space left by a software keyboard. */
+export const useVisualViewport = (active: boolean) => {
+  const [metrics, setMetrics] = useState(() => active ? measure() : inactive);
   useEffect(() => {
     if (!active) return;
-
-    if (!window.visualViewport) {
-      setMetrics({ height: window.innerHeight, offsetTop: 0 });
-      return;
-    }
-
-    const viewport = window.visualViewport;
+    const viewport = window.visualViewport ?? window;
     const root = document.documentElement;
+    let previous: VisualViewportMetrics = inactive;
     const update = () => {
-      setMetrics({ height: viewport.height, offsetTop: viewport.offsetTop });
-      root.style.setProperty('--pulse-visual-height', `${viewport.height}px`);
-      root.style.setProperty('--pulse-visual-offset-top', `${viewport.offsetTop}px`);
+      const next = measure();
+      if (previous.height === next.height && previous.offsetTop === next.offsetTop) return;
+      previous = next;
+      setMetrics(current => current.height === next.height && current.offsetTop === next.offsetTop ? current : next);
+      root.style.setProperty('--pulse-visual-height', `${next.height}px`);
+      root.style.setProperty('--pulse-visual-offset-top', `${next.offsetTop}px`);
     };
-
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
@@ -38,9 +38,9 @@ export const useVisualViewport = (active: boolean) => {
       viewport.removeEventListener('scroll', update);
       root.style.removeProperty('--pulse-visual-height');
       root.style.removeProperty('--pulse-visual-offset-top');
-      setMetrics({ height: null, offsetTop: 0 });
+      setMetrics(inactive);
     };
   }, [active]);
 
-  return metrics;
+  return active ? metrics : inactive;
 };

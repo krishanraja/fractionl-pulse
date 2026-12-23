@@ -81,6 +81,24 @@ const EMPTY_TOUCH: FirstTouch = {
   landing_path: null, captured_at: null,
 };
 
+// Keep campaign fields separate from paths. Neither a return code in a
+// callback nor the previous page's query string belongs in attribution.
+export function publicTouch(touch: Partial<FirstTouch>): FirstTouch {
+  const safe = { ...EMPTY_TOUCH };
+  for (const k of Object.keys(safe) as Array<keyof FirstTouch>) {
+    const value = touch[k];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    if (k === 'landing_path') safe[k] = value.split(/[?#]/, 1)[0] || '/';
+    else if (k === 'referrer') {
+      try {
+        const url = new URL(value);
+        if (/^https?:$/.test(url.protocol)) safe[k] = url.origin;
+      } catch { /* Discard malformed referrers. */ }
+    } else safe[k] = value.slice(0, 200);
+  }
+  return safe;
+}
+
 /**
  * Capture first-touch attribution exactly once. On the first visit that carries
  * UTM params (or any visit if none stored yet) we persist the source and never
@@ -91,7 +109,10 @@ export function captureFirstTouch(): FirstTouch {
     const existing = localStorage.getItem(FIRST_TOUCH_KEY);
     if (existing) {
       try {
-        return { ...EMPTY_TOUCH, ...(JSON.parse(existing) as Partial<FirstTouch>) };
+        const clean = publicTouch(JSON.parse(existing) as Partial<FirstTouch>);
+        const serialized = JSON.stringify(clean);
+        if (serialized !== existing) localStorage.setItem(FIRST_TOUCH_KEY, serialized);
+        return clean;
       } catch {
         // corrupted; recapture below
       }
@@ -99,7 +120,7 @@ export function captureFirstTouch(): FirstTouch {
 
     const params = new URLSearchParams(window.location.search);
     const get = (k: string) => params.get(k) || null;
-    const touch: FirstTouch = {
+    const touch = publicTouch({
       utm_source: get('utm_source'),
       utm_medium: get('utm_medium'),
       utm_campaign: get('utm_campaign'),
@@ -108,9 +129,9 @@ export function captureFirstTouch(): FirstTouch {
       campaign_id: get('campaign_id') || get('cid'),
       agent: get('agent') || get('fleet_agent'),
       referrer: document.referrer || null,
-      landing_path: window.location.pathname + window.location.search,
+      landing_path: window.location.pathname,
       captured_at: new Date().toISOString(),
-    };
+    });
     localStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(touch));
     return touch;
   } catch {
@@ -118,7 +139,7 @@ export function captureFirstTouch(): FirstTouch {
   }
 }
 
-const EMIT_URL = (import.meta.env.VITE_ATTRIBUTION_EMIT_URL as string | undefined) || '';
+const EMIT_URL = (import.meta.env?.VITE_ATTRIBUTION_EMIT_URL as string | undefined) || '';
 
 /** A stable-per-(event,day,anon) idempotency key so retries do not double-count. */
 function dedupeKey(event: LifecycleEvent, anonymousId: string): string {

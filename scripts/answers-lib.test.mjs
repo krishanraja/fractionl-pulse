@@ -93,7 +93,8 @@ test('renderer escapes HTML and renders tables, code and links', () => {
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /<strong>bold<\/strong>/);
   assert.match(html, /<a href="https:\/\/x.y" rel="noopener">l<\/a>/);
-  assert.match(html, /<th>a<\/th>.*<td>2<\/td>/s);
+  assert.match(html, /class="tablewrap" tabindex="0" role="region" aria-label="Table · a, b"/);
+  assert.match(html, /<th scope="col">a<\/th>.*<td>2<\/td>/s);
   assert.match(html, /<pre><code>&lt;raw&gt;<\/code><\/pre>/);
 });
 

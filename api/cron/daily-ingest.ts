@@ -1,301 +1,180 @@
 import type { VercelRequest, VercelResponse } from '../_types.js';
-// .js extension required — see the note in api/health.ts ("type": "module").
 import { loadConfig } from '../_config.js';
+import { readRuns, scheduledIssues } from '../_runs.js';
 import { cronAllowed } from '../_cron-auth.js';
+import { WEIGHTED_INPUTS } from '../_release.js';
+import { interpretationReceipt } from '../../supabase/functions/_shared/interpretation.js';
+import { collectionReceipt, count, type IngestResult } from '../../supabase/functions/_shared/collection-receipt.js';
+import { fraction } from '../../supabase/functions/_shared/reading.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const CRON_SECRET = process.env.CRON_SECRET || '';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const threshold = Number(process.env.COMPLETENESS_ALERT_THRESHOLD || '0.75');
+const floor = Number(process.env.MIN_HEALTHY_SOURCES_V2 || '10');
 
-const MAX_RETRIES = 2;
-const RETRY_DELAY_MS = 5000;
+interface Call<T> { ok: boolean; status?: number; result?: T; error?: string; attempts: number }
+interface Alert { accepted: boolean; recorded: boolean; severity: string }
 
-// Degradation thresholds (docs/DATA_SOURCES_ROADMAP.md §6). Overridable via env
-// so tightening them doesn't need a code change.
-const COMPLETENESS_ALERT_THRESHOLD = Number(process.env.COMPLETENESS_ALERT_THRESHOLD || '0.75');
-const MIN_HEALTHY_SOURCES = Number(process.env.MIN_HEALTHY_SOURCES || '14');
-// From the 2026-10-26 seam (FWI method v2) about 15 sources are collected
-// instead of 21, so the v1 floor of 14 would raise a "degraded" alert whenever
-// one failed. An alert that fires daily stops being read.
-const MIN_HEALTHY_SOURCES_V2 = Number(process.env.MIN_HEALTHY_SOURCES_V2 || '10');
-const METHOD_V2_EFFECTIVE = '2026-10-26';
-
-interface IngestResult {
-  signals_collected?: number;
-  confidence?: number;
-  sources_healthy?: number;
-  skipped?: boolean;
-  reason?: string;
-  fwi_result?: { overall_score?: number; error?: string };
-}
-
-interface CallResult<T> {
-  ok: boolean;
-  result?: T;
-  error?: string;
-  attempts: number;
-}
-
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
-
-async function callWithRetry<T = IngestResult>(
-  url: string,
-  headers: Record<string, string>,
-  label: string,
-  retries = MAX_RETRIES,
-): Promise<CallResult<T>> {
-  for (let attempt = 1; attempt <= retries + 1; attempt++) {
+// Retries are only for a transient failure before ingest has acknowledged its
+// durable claim. Never repeat an ambiguous metered insights call or an email.
+async function call<T>(url: string, headers: Record<string, string>, ingest = false): Promise<Call<T>> {
+  const max = ingest ? 3 : 1;
+  // Reserve time for the outcome, receipt and any alert in a 300 s worker.
+  const deadline = Date.now() + (ingest ? 210000 : 30000);
+  for (let attempt = 1; attempt <= max; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return { ok: false, error: 'No response before deadline', attempts: attempt - 1 };
+    let response: Response;
     try {
-      const res = await fetch(url, { method: 'POST', headers });
-      if (res.ok) {
-        return { ok: true, result: await res.json() as T, attempts: attempt };
-      }
-      const errText = await res.text();
-      if (attempt <= retries) {
-        console.warn(`[Cron] ${label} attempt ${attempt} failed (${res.status}), retrying in ${RETRY_DELAY_MS}ms...`);
-        await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt));
-        continue;
-      }
-      return { ok: false, error: `${label} failed after ${attempt} attempts: ${res.status} ${errText}`, attempts: attempt };
-    } catch (err: unknown) {
-      const message = errorMessage(err);
-      if (attempt <= retries) {
-        console.warn(`[Cron] ${label} attempt ${attempt} threw: ${message}, retrying...`);
-        await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt));
-        continue;
-      }
-      return { ok: false, error: `${label} threw after ${attempt} attempts: ${message}`, attempts: attempt };
-    }
-  }
-  return { ok: false, error: `${label}: exhausted retries`, attempts: MAX_RETRIES + 1 };
-}
-
-async function fetchFailedSources(): Promise<string> {
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/data_source_health?status=eq.failed&pipeline=eq.fwi&select=source,last_success,metadata`,
-      {
-        headers: {
-          'apikey': SUPABASE_SERVICE_ROLE_KEY,
-          'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        },
-      },
-    );
-    if (!res.ok) return 'unavailable';
-    const rows = await res.json() as Array<{
-      source: string;
-      last_success: string | null;
-      metadata?: { last_error?: string };
-    }>;
-    if (rows.length === 0) return 'none';
-    return rows
-      .map(r => `${r.source} (${r.metadata?.last_error || 'unknown error'}; last success ${r.last_success?.slice(0, 10) || 'never'})`)
-      .join(', ');
-  } catch {
-    return 'unavailable';
-  }
-}
-
-async function sendAlert(
-  severity: 'critical' | 'warning',
-  subject: string,
-  details: Record<string, unknown>,
-) {
-  try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/send-pipeline-alert`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ severity, subject, details }),
-    });
-
-    // Record which address actually delivered. The weekly audit previously had
-    // to infer the alert path by parsing this repo's source and a hand-written
-    // comment about domain verification; that comment was six weeks stale. A row
-    // per alert makes the delivering address an observed fact.
-    let delivery: Record<string, unknown> = { ok: res.ok };
-    if (res.ok) {
-      try {
-        const body = await res.json() as { from?: string; id?: string };
-        delivery = { ok: true, from: body.from ?? null, message_id: body.id ?? null };
-        console.log(`[Alert] Delivered from ${body.from ?? 'unknown'}`);
-      } catch {
-        delivery = { ok: true, from: null };
-      }
-    } else {
-      const errText = await res.text();
-      console.error('[Alert] Edge function failed:', res.status, errText);
-      delivery = { ok: false, status: res.status, error: errText.slice(0, 500) };
-    }
-    try {
-      await fetch(`${SUPABASE_URL}/rest/v1/pipeline_runs`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-          'Content-Type': 'application/json',
-          'apikey': SUPABASE_SERVICE_ROLE_KEY,
-          'Prefer': 'return=minimal',
-        },
-        body: JSON.stringify({
-          source: 'pipeline-alert',
-          started_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
-          status: delivery.ok ? 'success' : 'error',
-          records_inserted: 0,
-          metadata: { severity, subject, ...delivery },
-        }),
-      });
+      response = await fetch(url, { method: 'POST', headers, signal: AbortSignal.timeout(Math.min(85000, remaining)) });
     } catch {
-      // Alert-path logging is best-effort and must never fail the alert.
+      if (attempt === max) return { ok: false, error: 'No response before deadline', attempts: attempt };
+      await new Promise(resolve => setTimeout(resolve, 5000 * attempt));
+      continue;
     }
-  } catch (err: unknown) {
-    console.error('[Alert] Send error:', errorMessage(err));
+    const body = await response.json().catch(() => null);
+    if (response.ok) {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Invalid response', attempts: attempt };
+      return { ok: true, status: response.status, result: body as T, attempts: attempt };
+    }
+    if (body?.retry_suppressed || attempt === max || (response.status !== 429 && response.status < 500)) {
+      return { ok: false, error: `HTTP ${response.status}${body?.retry_suppressed ? ', retry suppressed' : ''}`, attempts: attempt };
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000 * attempt));
   }
+  return { ok: false, error: 'No valid response', attempts: max };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!cronAllowed(req.headers, CRON_SECRET, 6)) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
-  // Fail named and immediately. Without this the run dies on a URL-parse error
-  // and so does the alert that would have reported it.
+  if (!cronAllowed(req.headers, CRON_SECRET)) return res.status(401).json({ error: 'Unauthorized' });
   const config = loadConfig();
-  if (!config.ok) {
-    return res.status(500).json({ error: 'misconfigured', missing: config.missing, message: config.message });
+  if (!config.ok || !fraction(threshold) || !count(floor) || floor > WEIGHTED_INPUTS.length) {
+    return res.status(500).json({ error: 'misconfigured', missing: config.missing, message: config.message || 'Invalid coverage thresholds' });
   }
-
-  const today = new Date().toISOString().slice(0, 10);
-  const headers = {
-    'Authorization': `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-    'Content-Type': 'application/json',
+  const start = new Date().toISOString();
+  const cycle = crypto.randomUUID();
+  const today = start.slice(0, 10);
+  const headers = { Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' };
+  const rest = { ...headers, apikey: config.serviceKey };
+  const base = config.supabaseUrl;
+  const record = async (row: Record<string, unknown>) => {
+    try {
+      const response = await fetch(`${base}/rest/v1/pipeline_runs`, {
+        method: 'POST', headers: { ...rest, Prefer: 'return=minimal' },
+        body: JSON.stringify(row), signal: AbortSignal.timeout(5000),
+      });
+      if (response.ok) return true;
+    } catch { /* Caller reports the unconfirmed receipt. */ }
+    console.error('[Cron] Unconfirmed receipt for', row.source);
+    return false;
   };
 
-  const ingest = await callWithRetry(
-    `${SUPABASE_URL}/functions/v1/ingest-signals?date=${today}`,
-    headers,
-    'ingest-signals',
-  );
-
-  // ingest-signals collects once per calendar day; a second caller is answered
-  // with skipped:true rather than a second round of paid provider calls. Nothing
-  // changed, so there is nothing to regenerate and nothing to alert about.
-  const skipped = ingest.ok && ingest.result?.skipped === true;
-  if (skipped) {
-    console.log(`[Cron] ${today} already collected (${ingest.result?.reason}); nothing to do.`);
-    return res.status(200).json({
-      ok: true, skipped: true, reason: ingest.result?.reason ?? 'already_collected_today', date: today,
-    });
-  }
-
-  let insights: CallResult<unknown> = { ok: false, attempts: 0 };
-  if (ingest.ok) {
-    insights = await callWithRetry(
-      `${SUPABASE_URL}/functions/v1/generate-pulse-insights`,
-      headers,
-      'generate-pulse-insights',
-      1,
-    );
-  }
-
-  // Record the pipeline run result for health monitoring
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/pipeline_runs`, {
-      method: 'POST',
-      headers: {
-        ...headers,
-        'apikey': SUPABASE_SERVICE_ROLE_KEY,
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({
-        source: 'daily-cron',
-        started_at: new Date().toISOString(),
-        completed_at: new Date().toISOString(),
-        status: ingest.ok ? 'success' : 'error',
-        records_inserted: ingest.result?.signals_collected ?? 0,
-        confidence: ingest.result?.confidence ?? null,
-        error: ingest.error || null,
-        metadata: {
-          date: today,
-          ingest_attempts: ingest.attempts,
-          insights_generated: insights.ok,
-          insights_attempts: insights.attempts,
-        },
-      }),
-    });
-  } catch {
-    // Pipeline run logging is best-effort
-  }
-
-  // Send email alerts on failure via Supabase Edge Function (uses RESEND_API_KEY from Supabase secrets)
-  if (!ingest.ok) {
-    await sendAlert('critical', `Daily ingest failed for ${today}`, {
-      'Date': today,
-      'Error': ingest.error || 'Unknown',
-      'Attempts': String(ingest.attempts),
-      'Insights attempted': 'No (ingest failed first)',
-    });
-  } else {
-    // The collection can succeed while the index calculation fails: ingest
-    // returns success with fwi_result.error, and until 2026-10-23 nothing
-    // alerted, so a day could publish no reading silently. That is the failure
-    // the 2026-10-26 v2 seam would produce if its link measurement broke.
-    const fwiError = ingest.result?.fwi_result?.error;
-    if (fwiError || typeof ingest.result?.fwi_result?.overall_score !== 'number') {
-      await sendAlert('critical', `Index calculation failed for ${today}: no reading published`, {
-        'Date': today,
-        'Signals collected': String(ingest.result?.signals_collected ?? 'Unknown'),
-        'Calculation error': fwiError || 'No overall score returned',
-        'Method': today >= METHOD_V2_EFFECTIVE ? 'v2 (from the 2026-10-26 seam)' : 'v1',
+  async function alert(severity: 'warning' | 'critical', subject: string, details: Record<string, unknown>): Promise<Alert> {
+    const started = new Date().toISOString();
+    let ack: { id?: unknown; from?: unknown; ok?: unknown } | null = null;
+    let status = 0;
+    try {
+      const response = await fetch(`${base}/functions/v1/send-pipeline-alert`, {
+        method: 'POST', headers, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ severity, subject, details }),
       });
-    }
-    if (!insights.ok) {
-      await sendAlert('warning', `Insights generation failed for ${today}`, {
-        'Date': today,
-        'Signals collected': String(ingest.result?.signals_collected ?? 'Unknown'),
-        'FWI score': String(ingest.result?.fwi_result?.overall_score ?? 'Unknown'),
-        'Insights error': 'Generation failed after ingest succeeded',
-        'Insights attempts': String(insights.attempts),
-      });
-    }
-
-    // A "successful" run can still be degraded: individual sources fail silently
-    // (429s, expired keys) while the composite keeps publishing on a thinner mix.
-    const confidence = ingest.result?.confidence;
-    const sourcesHealthy = ingest.result?.sources_healthy;
-    const lowConfidence = typeof confidence === 'number' && confidence < COMPLETENESS_ALERT_THRESHOLD;
-    const minHealthy = today >= METHOD_V2_EFFECTIVE ? MIN_HEALTHY_SOURCES_V2 : MIN_HEALTHY_SOURCES;
-    const lowCoverage = typeof sourcesHealthy === 'number' && sourcesHealthy < minHealthy;
-    if (lowConfidence || lowCoverage) {
-      await sendAlert('warning', `Pipeline degraded for ${today}: source failures are thinning the index`, {
-        'Date': today,
-        'Data completeness': String(confidence ?? 'Unknown'),
-        'Completeness alert threshold': String(COMPLETENESS_ALERT_THRESHOLD),
-        'Healthy sources this run': String(sourcesHealthy ?? 'Unknown'),
-        'Minimum healthy sources': String(minHealthy),
-        'Failing sources': await fetchFailedSources(),
-      });
-    }
+      status = response.status;
+      if (response.ok) ack = await response.json();
+    } catch { /* Ambiguous acceptance. Record it without sending twice. */ }
+    const accepted = ack?.ok === true && typeof ack.id === 'string' && !!ack.id.trim() &&
+      typeof ack.from === 'string' && !!ack.from.trim();
+    const recorded = await record({
+      source: 'pipeline-alert', started_at: started, completed_at: new Date().toISOString(),
+      status: accepted ? 'success' : 'error', records_inserted: 0,
+      error: accepted ? null : 'Provider acceptance unconfirmed',
+      metadata: { date: today, incident_id: cycle, severity, subject, ok: accepted, status, ...(accepted ? { from: ack?.from, message_id: ack?.id } : {}) },
+    });
+    return { accepted, recorded, severity };
   }
 
-  const status = ingest.ok ? 200 : 500;
-  return res.status(status).json({
-    success: ingest.ok,
-    date: today,
+  const ingest = await call<IngestResult>(`${base}/functions/v1/ingest-signals?date=${today}&caller=vercel_daily`,
+    { ...headers, 'X-Pulse-Cycle': cycle }, true);
+  const result = ingest.result;
+  if (ingest.ok && !collectionReceipt(result, today, ingest.status)) {
+    ingest.ok = false;
+    ingest.error = 'Invalid collection or calculation receipt';
+  }
+  if (ingest.ok && result?.skipped === true) {
+    const skipped = { skipped: true, reason: result.reason, date: today };
+    if (result.reason === 'collection_in_flight') return res.status(202).json({ ...skipped, ok: true });
+    const runs = await readRuns(base, rest, today);
+    const issues = scheduledIssues(runs, today, new Date(), true);
+    if (!issues.length) return res.status(200).json({ ...skipped, ok: true, verified: true });
+    // A second caller may see the committed score before the first parent
+    // finishes. Do not duplicate its paid work or incident notification.
+    const recorded = await record({
+      source: 'daily-cron', started_at: start, completed_at: new Date().toISOString(), status: 'skipped',
+      records_inserted: 0, error: 'Daily cycle unconfirmed',
+      metadata: { ...skipped, cycle_id: cycle, ingest_attempts: ingest.attempts, issues },
+    });
+    return res.status(503).json({ ...skipped, ok: false, retry_suppressed: true, issues, recorded });
+  }
+  const kept = !!result?.fwi_result?.kept;
+  let insights: Call<unknown> = { ok: false, attempts: 0 };
+  if (ingest.ok && !kept) {
+    insights = await call<unknown>(`${base}/functions/v1/generate-pulse-insights?date=${today}`, headers);
+    insights.ok = insights.ok && interpretationReceipt(insights.result, result!.fwi_result!);
+  }
+
+  // Report partial delivery even above the existing email thresholds.
+  const degraded = ingest.ok && (result!.degraded === true || result!.confidence! < 1 ||
+    result!.sources_healthy! < WEIGHTED_INPUTS.length || result!.fwi_result!.confidence < 1);
+  const low = ingest.ok && (result!.confidence! < threshold || result!.sources_healthy! < floor);
+  const missingInsights = ingest.ok && !kept && !insights.ok;
+  const problem = ingest.error ?? (missingInsights ? 'Insights unavailable' : null);
+  const expected = !ingest.ok || missingInsights || low ? {
+    incident_id: cycle, severity: ingest.ok ? 'warning' : 'critical',
+    subject: `${ingest.ok ? 'Pipeline degraded' : 'Daily ingest failed'} for ${today}`,
+  } as const : undefined;
+  const recorded = await record({
+    source: 'daily-cron', started_at: start, completed_at: new Date().toISOString(),
+    status: problem ? 'error' : 'success',
+    records_inserted: ingest.ok ? result?.records_inserted ?? result?.signals_collected : 0,
+    confidence: ingest.ok ? result?.confidence : null,
+    error: problem,
+    metadata: {
+      date: today, cycle_id: cycle, resumed: result?.resumed === true, alert_expected: expected,
+      ingest_attempts: ingest.attempts, insights_generated: insights.ok,
+      insights_attempts: insights.attempts, kept, low_coverage: low, degraded,
+    },
+  });
+
+  let warning: Alert | null = null;
+  if (expected || !recorded) {
+    const details: Record<string, unknown> = {
+      Date: today, Attempts: ingest.attempts, Error: problem || 'None',
+      'Run recorded': recorded, 'Insights attempted': insights.attempts,
+    };
+    if (low) {
+      details.Completeness = result?.confidence;
+      details['Healthy sources'] = result?.sources_healthy;
+      try {
+        const response = await fetch(`${base}/rest/v1/data_source_health?status=in.(failed,degraded)&pipeline=eq.fwi&select=source`,
+          { headers: rest, signal: AbortSignal.timeout(4000) });
+        const rows = response.ok ? await response.json() : null;
+        details['Affected sources'] = Array.isArray(rows)
+          ? rows.map(r => r?.source).filter(s => WEIGHTED_INPUTS.includes(s)).join(', ') || 'Unconfirmed'
+          : 'Unavailable';
+      } catch { details['Affected sources'] = 'Unavailable'; }
+    }
+    warning = recorded && expected
+      ? await alert(expected.severity, expected.subject, details)
+      : await alert('critical', `Missing daily receipt for ${today}`, details);
+  }
+  const observed = recorded && (!warning || (warning.accepted && warning.recorded));
+  const success = ingest.ok && observed;
+  return res.status(success ? 200 : 500).json({
+    success, date: today, status: !success ? 'error' : warning || degraded ? 'degraded' : 'healthy',
     ingest: {
-      ok: ingest.ok,
-      attempts: ingest.attempts,
-      signals_collected: ingest.result?.signals_collected,
-      confidence: ingest.result?.confidence,
-      fwi_score: ingest.result?.fwi_result?.overall_score,
-      error: ingest.error,
+      ok: ingest.ok, attempts: ingest.attempts, signals_collected: result?.signals_collected,
+      confidence: result?.confidence, fwi_score: ingest.ok ? result?.fwi_result?.overall_score : undefined, error: ingest.error,
     },
-    insights: {
-      ok: insights.ok,
-      attempts: insights.attempts,
-    },
-    triggered_at: new Date().toISOString(),
+    insights_generated: insights.ok,
+    insights: { ok: insights.ok, attempts: insights.attempts, skipped: kept },
+    recorded, alert: warning, triggered_at: start,
   });
 }

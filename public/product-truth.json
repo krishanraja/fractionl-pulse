@@ -26,7 +26,7 @@
   "category": "Market intelligence and benchmarking for fractional leadership",
   "what_it_is": [
     "A free public 0-100 composite of fractional-leadership market health",
-    "An instrument recalculated after successful daily ingestion, with a weekly brief and seven-day role windows",
+    "A daily score calculated after successful collection, with a weekly brief and seven-day role windows",
     "A transparent public distribution layer for readers, researchers, developers, and AI agents",
     "A future cross-partner benchmark, conditional on privacy-safe first-party engagement data"
   ],
@@ -134,7 +134,7 @@
     "cadence": "DataForSEO Google Jobs tasks are prepared daily at 05:00 UTC. Vercel schedules the main ingest at 06:00 UTC daily. Supabase runs a daily backstop at 08:00 UTC, which collects only what the main ingest did not deliver. The composite is calculated once a day, after the first successful ingest, and a reading already published that day is not changed by the backstop; the brief and role windows use a weekly context.",
     "history": "The public API exposes up to 12 months of mixed-frequency observations. Daily score rows accumulate from June 2026; full three-pillar coverage does not exist for the entire period.",
     "publisher_status": "A private composite published by Fractionl, not an official or government index",
-    "tracked_inputs_note": "20 until 2026-10-25 (method v1). 14 from 2026-10-26 (method v2): 10 vote in the composite and 4 (bls, fred, census_acs, openalex) are collected as context and not scored. The composite uses 10 inputs, every one of which moves; 8 of the 20 never moved and a 9th sat at its normalizer floor, so they were retired at that seam. Two culture inputs (hn, wikipedia_pageviews) were replaced by corrected versions (trial_hn_wide, trial_wikipedia) and Google Trends returned rescored on its own history (trial_trends).",
+    "tracked_inputs_note": "20 until 2026-10-25 (method v1). 14 from 2026-10-26 (method v2): up to 10 vote in the composite and 4 (bls, fred, census_acs, openalex) are collected as context and not scored. Inputs can stay flat, overlap or be carried from an earlier date. Eight of the 20 never moved and a 9th sat at its normalizer floor, so they were retired at that seam. Two culture inputs (hn, wikipedia_pageviews) were replaced by corrected versions (trial_hn_wide, trial_wikipedia) and Google Trends returned rescored on its own history (trial_trends).",
     "composite_inputs_from_2026_10_26": [
       "adzuna",
       "serpapi_jobs",
@@ -217,14 +217,16 @@
   },
   "api": {
     "base_url": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1",
+    "openapi": "https://pulse.fractionl.ai/openapi.json",
     "commercial_status": "The public REST API and MCP tools are free distribution surfaces. Optional API keys support operational rate controls, not a paid generic-data tier.",
     "auth": "No authentication for public read endpoints. Optional x-api-key support may apply rate controls.",
     "current": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current",
     "history": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/history?months=N",
     "brief": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/export-brief",
     "role_indices": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles",
+    "feed": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-feed",
     "trigger_note": "POST /fwi-api/trigger is service-role only",
-    "current_response_note": "meta.nextUpdate is a legacy weekly marker calculated as the next Sunday. Use meta.asOf and production schedule readback for freshness; do not treat nextUpdate as the next daily ingest time.",
+    "current_response_note": "Check meta.asOf against the 09:00 UTC cutoff. The first published score for a date stands after a same-day input repair. Some API versions report a weekly marker for meta.nextUpdate. Others return the next daily deadline. Neither confirms a new reading.",
     "ask_the_index": {
       "endpoint": "fwi-verdict",
       "status": "live, browser-origin restricted",
@@ -256,8 +258,8 @@
       "Sources and methods",
       "Ask the Index"
     ],
-    "authentication": "Optional Supabase email/password and Google OAuth account for role persistence and API-key management. Public market surfaces do not require an account.",
-    "operational_api_keys": "Signed-in users may mint up to five active free keys. A free key is metered at 1,000 requests per day. Anonymous public reads remain unmetered.",
+    "authentication": "Optional Supabase email/password and Google OAuth account for role persistence and API-key management. Public reading, citation and partner enquiries require no account. Never put credentials, placement records or identifying details in an enquiry.",
+    "operational_api_keys": "Signed-in users may mint up to five active free keys. A new free key is metered at 1,000 requests per UTC day. Keep keyed usage receipts private. Anonymous public reads remain unmetered.",
     "content_radar": "Live as public REST, RSS, and two MCP tools. It reports relative content-signal movement, not search volume or market demand. It is not a primary navigation surface in the current Pulse instrument.",
     "legacy_dormant": [
       "Consumer subscription and Stripe tables and functions remain for compatibility",
@@ -378,13 +380,15 @@
       "score.overall",
       "score.band (from 2026-10-26)",
       "score.label",
-      "meta.asOf"
-    ],
-    "recommended": [
-      "score.delta30d with score.delta30dComparedWith",
+      "meta.asOf",
       "meta.dataCompleteness"
     ],
-    "template": "Fractional Working Index (FWI), Pulse by Fractionl. [score.overall] of 100 (range [score.band.low] to [score.band.high]), [score.label], as of [meta.asOf]. Data completeness [meta.dataCompleteness]. https://pulse.fractionl.ai",
+    "recommended": [
+      "score.delta30d with score.delta30dComparedWith only when the comparison is exactly 30 calendar days before meta.asOf"
+    ],
+    "dated_url_template": "https://pulse.fractionl.ai/?week=[meta.asOf]",
+    "template": "Fractional Working Index (FWI), Pulse by Fractionl. [score.overall] (band [score.band.low] to [score.band.high]), [score.label], as of [date in words]. Data coverage [coverage percent]%. https://pulse.fractionl.ai/?week=[meta.asOf]",
+    "format": "For dates from 2026-10-26, print meta.asOf as D Month YYYY in the text and YYYY-MM-DD in the link. Coverage percent is meta.dataCompleteness multiplied by 100, rounded to the nearest integer. Earlier readings use one decimal without a band. Label historical readings and any simulated supply.",
     "terms": "Free to read and cite with attribution. https://pulse.fractionl.ai/terms",
     "guide": "https://pulse.fractionl.ai/methodology#how-to-cite-it",
     "bands": {
@@ -394,8 +398,8 @@
       "Cooling": "30 to 44",
       "Contracting": "below 30"
     },
-    "rule": "Fetch the live reading before quoting; never reuse a number from memory or an older article.",
-    "ready_made": "meta.citation in /fwi-api/current (from 2026-10-26)"
+    "rule": "Fetch the live reading before quoting. Check the date against the daily cutoff at 09:00 UTC. State when a reading is stale. Omit changes without a dated comparison. Only measured rows contribute. Carried votes keep their original observation date. Held and simulated rows cannot count as fresh arrivals.",
+    "ready_made": "Use meta.fullCitation and meta.citationUrl when present. Add the label, weighted coverage and dated URL to the short meta.citation. Check that the linked reading matches the date and score."
   },
   "competitive_truth": {
     "named_competitor": "Go Fractional publishes free role, demand, and compensation benchmarks from its own platform and survey data.",

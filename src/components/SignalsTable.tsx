@@ -1,4 +1,4 @@
-import { Briefcase, Megaphone, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { Briefcase, Megaphone, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Mover } from '@/lib/types';
 
@@ -17,7 +17,7 @@ const sanitizeSkillName = (skill: string) => {
     'Supply Intent': 'Supply Search Interest',
     'Self-Employment Rate': 'Self-Employment',
   };
-  return nameMap[skill] || skill;
+  return Object.prototype.hasOwnProperty.call(nameMap, skill) ? nameMap[skill] : skill;
 };
 
 const sanitizeNote = (note: string) =>
@@ -31,7 +31,7 @@ const TYPE_CONFIG: Record<string, { label: string; tone: string; icon: LucideIco
 
 const SignalsTable = ({ movers }: SignalsTableProps) => {
   if (movers.length === 0) {
-    return <div className="pulse-register-empty"><p>No significant changes this week. New readings will appear after the next pipeline run.</p></div>;
+    return <div className="pulse-register-empty"><p>No role comparisons were published for this reading. We cannot tell whether demand changed.</p></div>;
   }
 
   return (
@@ -40,7 +40,7 @@ const SignalsTable = ({ movers }: SignalsTableProps) => {
         {movers.map((mover, index) => {
           const config = TYPE_CONFIG[mover.type] || TYPE_CONFIG.demand;
           const Icon = config.icon;
-          const direction = mover.change_pct >= 0 ? 'is-up' : 'is-down';
+          const direction = mover.change_pct > 0 ? 'is-up' : mover.change_pct < 0 ? 'is-down' : 'is-flat';
           return (
             <article key={index} className={`pulse-signal-card ${config.tone}`}>
               <header>
@@ -50,8 +50,7 @@ const SignalsTable = ({ movers }: SignalsTableProps) => {
                   <span>{config.label}</span>
                 </div>
                 <span className={`pulse-signal-change ${direction}`}>
-                  {mover.change_pct >= 0 ? <TrendingUp aria-hidden="true" /> : <TrendingDown aria-hidden="true" />}
-                  {mover.change_pct >= 0 ? '+' : ''}{mover.change_pct}%
+                  {mover.change_pct > 0 ? '+' : ''}{mover.change_pct}%
                 </span>
               </header>
               <p>{sanitizeNote(mover.note)}</p>
@@ -61,26 +60,26 @@ const SignalsTable = ({ movers }: SignalsTableProps) => {
       </div>
 
       <table className="pulse-signal-table">
+        <caption className="sr-only">Reported signals compared with the daily mean</caption>
         <thead>
           <tr>
-            <th>Signal</th>
-            <th>What it measures</th>
-            <th>Vs. current average</th>
-            <th>What changed</th>
+            <th scope="col">Signal</th>
+            <th scope="col">What it measures</th>
+            <th scope="col">Vs. daily mean</th>
+            <th scope="col">Evidence</th>
           </tr>
         </thead>
         <tbody>
           {movers.map((mover, index) => {
             const config = TYPE_CONFIG[mover.type] || TYPE_CONFIG.demand;
-            const direction = mover.change_pct >= 0 ? 'is-up' : 'is-down';
+            const direction = mover.change_pct > 0 ? 'is-up' : mover.change_pct < 0 ? 'is-down' : 'is-flat';
             return (
               <tr key={index}>
                 <td><strong>{sanitizeSkillName(mover.skill)}</strong></td>
                 <td><span className={`pulse-signal-category ${config.tone}`}>{config.label}</span></td>
                 <td>
                   <span className={`pulse-signal-change ${direction}`}>
-                    {mover.change_pct >= 0 ? <TrendingUp aria-hidden="true" /> : <TrendingDown aria-hidden="true" />}
-                    {mover.change_pct >= 0 ? '+' : ''}{mover.change_pct}%
+                    {mover.change_pct > 0 ? '+' : ''}{mover.change_pct}%
                   </span>
                 </td>
                 <td>{sanitizeNote(mover.note)}</td>

@@ -31,7 +31,7 @@ The pilot fee is credited to the first annual plan. The public API and MCP tools
 
 The first economic buyer is the founder, CEO, managing director, or COO of a specialist fractional-executive marketplace, placement firm, or collective with at least 50 engagements per year and structured engagement data.
 
-They pay to:
+The proposed reasons to pay still need testing.
 
 - Compare their pipeline and placements with the market
 - Price retainers, rates, and fees using more than their own book
@@ -56,11 +56,11 @@ Stop or redesign the paid offer if fewer than five of 25 qualified firms pay, if
 
 ## Price anchors
 
-- [Staffing Industry Metrics](https://www.staffingindustrymetrics.com/packages.html) lists benchmarking membership at £1,800 or US$1,800 annually.
-- [TechServe Alliance](https://techservealliance.org/updated-membership-dues/) lists annual dues from US$1,495 to US$14,495 by revenue tier.
-- [Bolster](https://www.bolster.com/pricing) lists executive-talent fees far above the proposed benchmark membership, confirming that repeated executive placements carry material economics.
+**Evidence reviewed on 22 December 2026.**
 
-These anchors make the tests plausible. They do not validate Pulse's prices.
+See the [evidence and limitations](CORPORATE_STRATEGY.md#pricing-evidence-and-limits) before quoting a comparator. Staffing Industry Metrics advertises a UK starting price of £1,800 per year for one location. TechServe's dated dues bundle several services. Bolster wound down full-scale operations in 2025. Remove its former placement fees from current comparisons.
+
+JobAdder already offers placement-speed comparisons in select regions. Test how a buyer would decide using their current tools. Establish the budget, the cost of delivery and the extra value of a matched cohort. A listed price or demonstration establishes none of these.
 
 ## Revenue recognition rules
 

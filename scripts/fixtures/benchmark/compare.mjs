@@ -1,13 +1,8 @@
 // A deterministic fixture evaluator, deliberately outside the app graph.
 // There is no real-data mode, file parser, export endpoint or account lookup.
+import { calendarDay } from '../../../supabase/functions/_shared/reading.ts';
 import { addDays } from '../../../supabase/functions/_shared/fwi-method.ts';
 import { buyer, mode, reviewDay, selections, fixture } from './fixtures.mjs';
-
-function calendarDay(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const time = Date.parse(value);
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
-}
 
 const has = (object, key) => Object.hasOwn(object, key);
 const safeObject = value => !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;

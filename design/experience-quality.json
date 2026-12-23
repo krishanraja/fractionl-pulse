@@ -1,0 +1,44 @@
+{
+  "state": "docs/DESIGN_SYSTEM.md",
+  "feedback": "design/feedback.json",
+  "owners": {
+    "product": "Pulse founder",
+    "implementation": "Pulse maintainer",
+    "continuity": "Design reviewer",
+    "data": "Method owner",
+    "approval": "Pulse founder"
+  },
+  "surfaces": {
+    "public": ["/", "/?view=role", "/?view=signals", "/?view=insights", "/?view=data", "/pricing", "/login"],
+    "evidence": ["/methodology", "/answers/how-to-cite-the-fractional-working-index", "/changelog", "/fractional-cfo"],
+    "isolated": ["Synthetic partner comparison"]
+  },
+  "coverage": [
+    "truth", "story", "navigation", "conversion", "craft", "design-system", "device",
+    "motion", "accessibility", "content", "recovery", "responsive", "reliability", "originality", "provenance"
+  ],
+  "readiness": [
+    "identity", "offline", "controls", "viewport", "typography", "brand", "contrast", "semantics",
+    "keyboard", "targets", "motion", "forward", "reverse", "shallow", "zoom", "copy", "suppression", "recovery"
+  ],
+  "continuity": ["source", "scope", "outcome", "evidence", "status"],
+  "feedbackFields": [
+    "exact", "source", "surface", "section", "device", "element", "classification", "outcome",
+    "acceptance", "status", "resolution", "evidence"
+  ],
+  "blind": {
+    "decision": ["truth", "story", "navigation", "conversion", "content", "recovery", "provenance"],
+    "interaction": ["craft", "design-system", "device", "motion", "accessibility", "responsive", "reliability", "originality"]
+  },
+  "widths": [320, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920],
+  "releaseDevices": [
+    "Chromium", "Firefox", "WebKit", "Physical iPhone Safari with VoiceOver",
+    "Physical Android Chrome with TalkBack and Samsung Keyboard"
+  ],
+  "commands": {
+    "checks": "npm run test",
+    "browser": "npm run test:e2e",
+    "readiness": "npm run review:inspect",
+    "presentation": "npm run review:present"
+  }
+}

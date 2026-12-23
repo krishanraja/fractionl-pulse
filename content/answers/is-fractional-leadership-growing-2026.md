@@ -2,9 +2,9 @@
 title: Is fractional leadership growing in 2026?
 slug: is-fractional-leadership-growing-2026
 description: What the published evidence says about fractional and interim C-suite growth in 2026, and how to read whether demand is expanding right now.
-answer: Published provider data points to growth: Heidrick & Struggles reports interim C-suite demand up 151% since 2021 and 14% year over year on its own platform. Whether demand is expanding this week is what the Fractional Working Index measures, so read its live band and 30-day change rather than a frozen figure.
+answer: Published provider data points to growth: Heidrick & Struggles reports interim C-suite demand up 151% since 2021 and 14% year over year on its own platform. The Fractional Working Index tracks US market signals. Check its dated band, coverage and any available 30-day change before drawing a conclusion about current conditions.
 datePublished: 2026-10-21
-dateModified: 2026-10-23
+dateModified: 2026-12-22
 related: what-is-the-fractional-working-index, which-fractional-c-suite-roles-are-in-demand, how-to-cite-the-fractional-working-index
 keywords: fractional leadership growth, fractional executives 2026, interim C-suite demand, fractional CFO demand
 ---
@@ -36,15 +36,15 @@ curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current
 Then read four fields together:
 
 - `score.label` is the band: Surging (75 and above), Growing (60 to 74), Stable (45 to 59), Cooling (30 to 44) or Contracting (below 30).
-- `score.delta30d` is the change against the observation about 30 days earlier, and `score.delta30dComparedWith` names that date.
+- Quote `score.delta30d` only when `score.delta30dComparedWith` is exactly 30 days before `meta.asOf`. If the observation is missing, the direction is unknown.
 - `meta.asOf` is the date of the reading.
 - `meta.dataCompleteness` says how much of the weighted evidence base arrived for that reading. It is not a prediction-accuracy score.
 
-A fair one-line reading is the band, the direction of the 30-day change and the date, for example "the FWI was in its Stable band and up on the month as of a given date". The band is the level; the 30-day change is the direction. Quote both, with the date.
+A fair one-line reading is the band, the direction of the 30-day change and the date, for example "the FWI was in its Stable band and up on the month as of a given date". The label describes the level. The numeric range shows sensitivity to the sources used. A verified comparison tells you the direction. Give the date for each figure.
 
 ## What the index can and cannot tell you
 
-The FWI blends its inputs into three pillars: demand (50%), supply (20%) and culture (30%); from 26 October 2026 there are ten inputs, every one of which moves, and each reading carries a band. Demand is mainly job postings that name six roles: fractional CFO, CMO, CTO, COO, CRO and interim CEO. The score is recalculated after each successful daily ingest and read through a weekly brief and seven-day role windows.
+The FWI normally weights demand at 50%, supply at 20% and culture at 30%. From 26 October 2026 up to ten inputs can vote and each reading carries a band. Demand is mainly job postings that name six roles: fractional CFO, CMO, CTO, COO, CRO and interim CEO. A daily score, weekly brief and seven-day role windows show different periods.
 
 It cannot see fractional work won by referral rather than by a posting, and a large share of engagements never reach a job board. The role-demand collectors are US-scoped, so it is not a UK benchmark. It is a private composite, not an official statistic, and it is not a forecast.
 
@@ -64,7 +64,7 @@ Pulse does not publish a UK market benchmark. Its role-demand collectors are US-
 
 ### Does the Fractional Working Index predict future demand?
 
-No. It describes measured conditions after each successful daily ingest. It has not been backtested and carries no predictive-accuracy claim.
+No. It describes conditions at the date of the reading. It has not been backtested and carries no predictive-accuracy claim.
 
 ### Which role is growing fastest?
 
@@ -72,4 +72,4 @@ That changes week to week. Read the per-role demand pages or the free per-role e
 
 ### Why not just quote the latest score?
 
-Because it moves. A score without its date and band is easy to misread, and one copied into an article is out of date within a day. Quote the band, the 30-day direction and the as-of date, and link to the live index.
+Because it moves. A score without its date and band is easy to misread, and one copied into an article is out of date within a day. Quote the band and as-of date. Add the 30-day direction when available and link to the live index.
