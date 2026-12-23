@@ -2,7 +2,7 @@
 title: How the Fractional Working Index is made
 slug: methodology
 description: The method behind the Fractional Working Index, as the code runs it: inputs, pillars, the band, the 2026-10-26 seam, validation and limits.
-dateModified: 2026-10-23
+dateModified: 2026-12-22
 ---
 The Fractional Working Index (FWI) is a private composite from 0 to 100 that reads whether demand for fractional C-suite leadership in the United States is expanding or contracting. It is published daily by Fractionl as Pulse. It is not an official statistic, not a forecast, and it has **not been validated** against any external measure (see "Validation" below). This page describes the method as the code runs it, and every change to it is dated on the [changelog](/changelog).
 
@@ -26,11 +26,13 @@ Three pillars, each the mean of one vote per source:
 |---|---|---|
 | Demand | 50% | Adzuna US job postings naming each of six roles; Google Jobs results for the same six roles (via DataForSEO); SEC Form D technology filings over 90 days (financing context) |
 | Supply | 20% | Census Business Formation Statistics applications in professional services (NAICS 54, seasonally adjusted, monthly); BLS incorporated self-employed (year-over-year change, monthly); Google's result count for LinkedIn profiles naming four fractional roles (via DataForSEO) |
-| Culture | 30% | NewsAPI article count over 28 days; Hacker News stories and comments naming fractional and interim executive roles over 30 days; Wikipedia pageviews of the interim management and fractional executive articles (7-day average, to the latest day Wikimedia has published, normally the day before); Google Trends search interest, scored against its own trailing 28 days |
+| Culture | 30% | NewsAPI article count over 28 days; Hacker News stories and comments naming fractional and interim executive roles over 30 days; Wikipedia pageviews of the interim management and fractional executive articles (7-day average, to the latest day Wikimedia has published: normally the day before, at most two days earlier); Google Trends search interest, scored against its own trailing 28 days |
 
 **One vote per source.** A source that writes several rows (one per role) is averaged to one value before its pillar is averaged, so its influence does not depend on how many rows it writes.
 
 **A missing source holds its last vote for up to 7 days**, then drops out. This stops the pillar jumping because a provider failed for a day.
+
+**A published reading does not change that day.** The reading is calculated once, after the 06:00 UTC collection. An input that stored nothing then is asked for once more at 08:00 UTC; a late value is stored under its own date and counts only towards later days. A reading is calculated at 08:00 only when the day has none.
 
 **The LinkedIn profile count votes the median of its last 14 days.** The underlying Google estimate can move from about 50 to over 100,000 for the same query on consecutive days, so a single day is not trusted.
 

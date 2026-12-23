@@ -31,3 +31,20 @@ export function missingInputs(rowsToday: StoredRow[]): string[] {
 
 /** The scored input a collected row belongs to. */
 export const scoredSource = (source: string): string => (source === 'trial_trends_raw' ? 'trial_trends' : source);
+
+/**
+ * Whether a run may write the day's score. A reading is public the moment it is
+ * stored: the API serves it at once and the site is rebuilt at 06:40. So a day
+ * that already has a score keeps it, and an input the backstop collects at
+ * 08:00 counts only towards later days (the seven-day hold and the trailing
+ * windows). ?force=true is a person's deliberate recalculation.
+ *
+ * `scored` is null when the stored score could not be read. A first run then
+ * calculates, or the day would have no reading; a run that knows an earlier run
+ * finished does not, because it would be guessing with a published number.
+ */
+export function mayWriteScore(o: { force: boolean; scored: boolean | null; earlierRunFinished: boolean }): boolean {
+  if (o.force) return true;
+  if (o.scored === null) return !o.earlierRunFinished;
+  return !o.scored;
+}

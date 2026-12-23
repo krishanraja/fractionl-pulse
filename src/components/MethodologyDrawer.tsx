@@ -121,7 +121,7 @@ const MethodologyContent = ({ weights }: { weights: MethodologyDrawerProps['weig
         <details>
           <summary>Update schedule and missing data <ChevronDown aria-hidden="true" /></summary>
           <div>
-            <p>The pipeline runs every morning at 6am UTC, with a backstop run at 8am if the first fails. A source outage can lower data coverage or delay a reading.</p>
+            <p>The pipeline runs every morning at 6am UTC. At 8am a second run asks once more for any input that stored nothing. It never changes a reading already published that day, and calculates one only when the day has none. A source outage can lower data coverage or delay a reading.</p>
             <p>Historical coverage may include clearly identified backfilled estimates. The current headline score does not invent a missing component.</p>
           </div>
         </details>

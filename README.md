@@ -14,7 +14,7 @@ Pulse covers fractional CFO, CMO, CTO, COO, CRO, and interim CEO roles. Current 
 FWI = (Demand × 0.50) + (Supply × 0.20) + (Culture × 0.30)
 ```
 
-Pulse recalculates after each successful scheduled ingest. DataForSEO job tasks are prepared at 05:00 UTC, Vercel calls the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only if the first run did not. Weekly describes the briefing cycle and the seven-day role windows, not the score calculation frequency. Pulse is a private composite published by Fractionl, not an official or government index. It is not real-time, peer-reviewed, academically validated, backtested, or a promise of future market performance.
+Pulse recalculates after each successful scheduled ingest. DataForSEO job tasks are prepared at 05:00 UTC, Vercel calls the main ingest at 06:00 UTC daily, and a Supabase backstop at 08:00 UTC collects only what the first run did not deliver, without changing a reading already published that day. Weekly describes the briefing cycle and the seven-day role windows, not the score calculation frequency. Pulse is a private composite published by Fractionl, not an official or government index. It is not real-time, peer-reviewed, academically validated, backtested, or a promise of future market performance.
 
 ## Who it serves
 
