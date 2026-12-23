@@ -251,6 +251,8 @@ npm run citability
 node scripts/publication-check.mjs --json
 ```
 
+For an approved live check without a paid question, run `npm run smoke:release -- --skip-metered`. This checks public pages, data, agent tools and request validation. It skips only the streamed answer. Use `npm run smoke:local` to exercise that answer with simulated services.
+
 **Reserve `npm run smoke:release` for an explicitly authorised live release.** It sends requests to real functions, including a metered Ask question when the current reading verifies. `--skip-site` skips the site pages only. `PULSE_URL` changes the site target and browser origin, while the functions stay live. A completed check cannot establish mailbox delivery.
 
 ## Documentation map

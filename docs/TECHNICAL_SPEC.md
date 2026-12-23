@@ -2,7 +2,7 @@
 
 **Status**  Engineering reference. The [operations guide](PULSE_OPERATIONS.md) covers release checks, migration ordering, rollback and recovery.
 
-**Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. The schedule, caching and instrument notes were reconciled to the local candidate on 2026-12-22. The schedule still needs a host readback and the production readbacks elsewhere in this document are dated 11 August 2026.
+**Last reconciled:** 21 September 2026 against `main` at `c319148`. Section 3 (views) and section 4 (LinkedIn proxy guard) were updated 2026-10-18 from the `68967f1` diff only; the lazy-route list in Performance was updated 2026-10-19 from the `43948c4` diff. The 23 December 2026 [release record](PULSE_OPERATIONS.md#23-december-2026-release-record) covers the hosted migrations, service permissions, edge versions and public checks. The Supabase job times in section 1 were checked against active schedules. Other historical production observations retain their original dates.
 
 _Source of truth for the system as it ships today. Ten composite inputs and four context inputs, core and supporting edge functions, Supabase and Vercel scheduling, and an agent-native API. Generated from the live codebase; see commit history for last update._
 

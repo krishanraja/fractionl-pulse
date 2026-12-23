@@ -53,7 +53,7 @@ function built(path) {
 }
 
 function model() {
-  const delta = { content:'INTERPRETATION: Your enquiries may differ from national signals.\nACTION: Check your recent proposals.' };
+  const delta = { content:JSON.stringify({interpretation:'Your enquiries may differ from national signals.',action:'Check your recent proposals.'}) };
   const packet = JSON.stringify({ choices:[{ index:0, delta, finish_reason:'stop' }] });
   return new Response('data: '+packet+'\n\ndata: [DONE]\n\n', { headers:{ 'Content-Type':'text/event-stream' } });
 }
@@ -129,6 +129,15 @@ test('offline release rehearsal with the built pages, Edge handlers and syntheti
   assert.equal(calls.model, 1);
   assert.equal(calls.allowance, 1);
   assert.ok(calls.site >= 10);
+
+  const unmetered = await releaseChecks({
+    fetch: edge.fetch, functions: origin+'/functions/v1', site, skipMetered: true, log: { log() {}, error() {} },
+  });
+  assert.deepEqual(unmetered.filter(r => !r.ok), []);
+  assert.deepEqual(unmetered.map(r => r.name),
+    results.map(r => r.name).filter(name => name !== 'Ask Pulse streams an evidence-bounded answer'));
+  assert.equal(calls.model, 1, 'Skipping the paid question must avoid provider calls');
+  assert.equal(calls.allowance, 1, 'Skipping the paid question must preserve the allowance');
 
   // Keep the rehearsal sensitive to the original failures. A successful
   // HTTP response alone does not verify the document or a completed stream.

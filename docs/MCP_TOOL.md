@@ -2,7 +2,7 @@
 
 Connect a Streamable HTTP client to `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/mcp`. Public reads need no key or account. Do not send credentials, candidate records, partner data or private questions through these tools.
 
-**Release boundary, 22 December 2026.** Public `server/discover` and `tools/list` returned HTTP 200 without a key. The local checks below cover stricter routing, evidence checks and error handling. Verify the target installation before depending on those behaviours.
+**Verified 23 December 2026.** The live checks passed discovery, the legacy handshake, the four-tool list, a current reading request and invalid-input handling. Recheck an installation with `npm run smoke:release -- --skip-metered` after deployment. The command contacts production and omits the paid Ask question.
 
 ## Choose the evidence
 

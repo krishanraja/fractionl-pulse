@@ -138,6 +138,32 @@ A missing date, duplicate, truncated line or inconsistent total needs investigat
 
 ## Release and rollback boundary
 
+### 23 December 2026 release record
+
+[Release #133](https://github.com/krishanraja/fractionl-pulse/pull/133) landed at `27468e5`. [CI](https://github.com/krishanraja/fractionl-pulse/actions/runs/51451823064) passed 1,134 tests, 31 browser journeys, navigation without JavaScript and the built-site rehearsal. The database had a completed backup from 08:56 UTC. No writer or scheduled job was active at migration time.
+
+| Production migration | Supabase version | Verification |
+| --- | --- | --- |
+| 029 daily publication | `20261223222156` | Checked collection indexes and publication access |
+| 030 key limit | `20261223222158` | Active key trigger enabled |
+| 031 revision evidence | `20261223222200` | Three write-order triggers enabled |
+| 032 daily interpretation | `20261223222202` | One reservation per date |
+| 033 export receipts | `20261223222204` | Service read returned the previous checkpoint |
+
+The migration preserved 340 scores, 617 revisions and 17 prior receipts. The latest revision ID and receiver checkpoint both read 618. The previous pull covered 23 measured revisions, comprising 22 raw and 23 normalized values. The receiver logged 45 inserts and zero refusals. No prior receipt was marked checked retroactively. Do not infer the number of measurements from a gap between revision IDs.
+
+The first edge job stopped before deployment because it ran tests without installing the locked dependencies. [Repair #137](https://github.com/krishanraja/fractionl-pulse/pull/137) restored the installation step and made workflow repairs recheck pending functions. Use the [deployment readback](https://github.com/krishanraja/fractionl-pulse/actions/runs/51453033458) to identify the versions actually served.
+
+For routine verification run `npm run smoke:release -- --skip-metered`, `node scripts/publication-check.mjs --json` and `node scripts/citability.mjs --json`. The first command checks the live installation, including rejected requests and public tools. Only omit `--skip-metered` when explicitly authorised to send one model question. Never retry an uncertain model response automatically.
+
+All 18 planned functions advanced to active versions. Gateway settings matched the repository. The live health endpoint was healthy, all 23 publication checks passed and citability measured 9.5/10. The remaining half point depends on input continuity. The release did not modify the daily record.
+
+The live smoke run passed 19 checks. The single authorised Ask question ended before the second evidence read. HTTP 200 alone does not indicate completion. The original handler recorded no failure stage, so the exact cause remains unknown. The follow-up requires two structured provider fields and checks their content before assembling the public answer. An incomplete stream must still withhold completion. Verify with synthetic responses until a new paid check is authorised.
+
+If this recurs, look for `Ask Pulse incomplete` in the function log. Check the provider termination for `provider_stream`, JSON shape for `advice_shape`, and prohibited claims for `advice_content`. For `evidence_refresh` or `evidence_changed`, recheck the public reading and roles. For `client_stream`, `cancelled` or `aborted`, check the connection and timeout. Never log a reader’s question, provider response or network address.
+
+On the next ordinary cycle, verify the new daily reservation and revision, compare the posted raw and normalized counts against the acknowledgement, then check the saved citability line. Avoid forcing an extra ingest or backdating receipts.
+
 ### Rehearse on an empty branch
 
 Check that the branch reference differs from production before any write. Inspect scheduled jobs immediately, disable them on the branch and verify the run history. Do not copy provider credentials or customer rows. The legacy bootstrap can stop at 013 because it secures a historical backup that a fresh project lacks. Never run 001 against production to repair a branch.
