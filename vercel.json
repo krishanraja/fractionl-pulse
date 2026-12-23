@@ -30,7 +30,16 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "query", "key": "week" }],
+      "destination": "/reading",
+      "permanent": false
+    }
+  ],
   "rewrites": [
+    { "source": "/reading", "destination": "/api/reading" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/feed.xml", "destination": "https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-feed" }
   ]

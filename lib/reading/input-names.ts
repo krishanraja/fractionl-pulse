@@ -1,0 +1,16 @@
+export const inputNames: Record<string, string> = {
+  adzuna: 'Adzuna US jobs',
+  serpapi_jobs: 'Google Jobs via DataForSEO',
+  sec_edgar: 'SEC Form D technology filings',
+  serpapi_linkedin: 'LinkedIn profile estimate · 14-day median',
+  census_bfs_pbs: 'Census professional services applications',
+  bls_incorporated: 'BLS incorporated self-employment',
+  newsapi: 'NewsAPI articles',
+  trial_hn_wide: 'Hacker News stories and comments',
+  trial_wikipedia: 'Wikipedia pageviews',
+  trial_trends: 'Google Trends via DataForSEO',
+  fred: 'FRED jobless claims',
+  census_acs: 'Census ACS self-employment',
+  bls: 'BLS openings and wages',
+  openalex: 'OpenAlex research',
+};
