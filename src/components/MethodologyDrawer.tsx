@@ -113,7 +113,7 @@ const MethodologyContent = ({ weights }: { weights: MethodologyDrawerProps['weig
         <details>
           <summary>Data quality checks and limitations <ChevronDown aria-hidden="true" /></summary>
           <div>
-            <p>Pulse rejects a signal more than three standard deviations from that source's recent readings, so an API error cannot distort the index. Each source gets one vote in its pillar; a source missing for a day holds its last vote for up to seven days.</p>
+            <p>Pulse holds a signal more than three standard deviations from that source's recent readings for a day, and scores it only if the next reading confirms it, so a one-off API error does not move the index. Each source gets one vote in its pillar; a source missing for a day holds its last vote for up to seven days.</p>
             <p>The band beside the score shows how much the reading depends on which sources voted. Data coverage shows the weighted share of inputs that arrived. Neither shows prediction accuracy.</p>
             <p>Role comparisons use current hiring demand. Other movement compares the latest reading with the previous observed reading.</p>
           </div>

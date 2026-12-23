@@ -4,7 +4,7 @@ slug: how-reliable-is-the-fractional-working-index
 description: What backs a Fractional Working Index reading: its band, completeness, how much independent evidence it rests on, its guards, and its failed validation.
 answer: Treat it as a transparent, directional instrument, not an official statistic. From 26 October 2026 every reading is a whole number with a band, built from ten inputs that all move. Its inputs measured 4.4 effective independent signals, and the index has not been validated: a pre-registered test against Indeed postings failed.
 datePublished: 2026-10-21
-dateModified: 2026-10-23
+dateModified: 2026-12-23
 related: what-is-the-fractional-working-index, how-to-cite-the-fractional-working-index, is-fractional-leadership-growing-2026
 keywords: Fractional Working Index methodology, FWI reliability, data completeness, fractional market data quality
 ---
@@ -24,7 +24,7 @@ The nine inputs that never moved, including a search-interest series stuck at it
 
 ## Guards against bad data
 
-- **Anomaly guard.** A new reading more than three standard deviations from its source's recent readings is rejected rather than written into the index.
+- **Anomaly guard.** A new reading more than three standard deviations from its source's recent readings is held for a day, stored visibly and not scored, then accepted if the next reading confirms it.
 - **One vote per source, missing sources carried.** From 26 October 2026 each source gets one vote in its pillar, and a source missing for a day holds its last vote for up to seven days, so a provider outage no longer moves the number.
 - **Median on volatile counts.** A supply proxy built on a search engine's estimated result count can swing between about 50 and over 100,000 for the same role. From 26 October 2026 it votes the median of its last 14 days, and a reading more than ten times from that median is treated as missing.
 - **Health from persisted rows.** Since September 2026 a source counts as healthy only when its readings were actually stored, not merely because the collector reported success.

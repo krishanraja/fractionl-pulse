@@ -410,7 +410,7 @@ Confidence is **not** a prediction-accuracy metric — it surfaces in API respon
 
 ### Anomaly guard
 
-For each successful signal, the ingest function fetches the last 8 weeks of values for `(source, category)`. If `|value − mean| / stddev > 3`, the signal is rejected from the upsert (logged to console for observability). Rejection requires at least 3 historical points and `stddev > 1`.
+Each new value is compared with the last eight stored readings for `(source, category)`. If `|value − mean| / stddev > 3`, it is held for a day: stored as a `guard_held` row and not scored. If the next reading sits at the held level, the change is accepted. Holding requires at least 3 historical points and `stddev > 1`. From the reading of 2026-12-24 `trial_trends` is judged on a `stddev` of at least 10, its own unit (`Z_SCORED_MIN_SD` in `_shared/outlier.ts`).
 
 ---
 

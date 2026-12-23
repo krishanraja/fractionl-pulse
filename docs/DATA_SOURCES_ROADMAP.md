@@ -159,7 +159,7 @@ Weights reflect signal quality and uniqueness, not raw volume. They affect repor
 
 ### Anomaly guard
 
-For every successful signal, the ingest function fetches the last 8 weeks of values for `(source, category)`. If `|value − rolling_mean| / rolling_stddev > 3` (and the history has at least 3 points with `stddev > 1`), the signal is **rejected** from the upsert and logged. The composite is never contaminated by an outlier from a single buggy source.
+A reading more than three standard deviations from its last eight stored readings is **held** for a day, stored but not scored, and accepted only if the next reading confirms it. The rule and its limits are in [the technical specification](TECHNICAL_SPEC.md#anomaly-guard).
 
 ### Cross-source triangulation
 
@@ -320,7 +320,7 @@ This is the actual operating cost behind the FWI — useful when prospects ask w
 | Scenario | Detection | Response |
 |----------|-----------|----------|
 | Single source rate-limited | `data_source_health.status = 'failed'` | Add to `SKIP_SOURCES` env, monitor; composite continues |
-| Single source returns garbage | Anomaly guard rejects in next run | Investigate metadata; if persistent, add to `SKIP_SOURCES` |
+| Single source returns garbage | Anomaly guard holds it for a day | Investigate metadata; if persistent, add to `SKIP_SOURCES` |
 | Two sources in same pillar fail | Pillar score still computed from remaining; confidence drops | Review within 24h, source replacement plan |
 | All supply sources fail | Supply weight redistributes to demand + culture | Surfaced in API response; fix within 48h |
 | Anomalous WoW delta (>15 points) | Manual review on `pipeline_runs.metadata` | Compare against priors, possibly reject + recompute |

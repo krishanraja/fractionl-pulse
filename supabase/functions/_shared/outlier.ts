@@ -58,9 +58,10 @@ export type AnomalyDecision =
 // scores can happen to sit closer together than that: on 2026-12-17 they had an
 // sd of 2.4 and an ordinary reading (43, 0.7 sd below its month) was held as
 // "3.1 sd". A source scored that way is never judged on a spread narrower than
-// its own unit. The jumps the guard exists for (31 October, 28 November, 19 and
-// 21 December, when Google rescaled the series) stay held; outlier.test.ts
-// replays all five days.
+// its own unit. The largest jumps (31 October, 28 November, 19 and 21 December)
+// stay held. A jump of under 3 units now counts the same day: 77 on 22 December
+// would have, one day before the old rule confirmed it. outlier.test.ts replays
+// all six days. (Ruling, Krish, 2026-12-23; from the reading of 2026-12-24.)
 export const Z_SCORED_MIN_SD: Record<string, number> = { trial_trends: 10 };
 
 export function anomalyDecision(value: number, history: number[], heldYesterday: number | null = null, minSd = 0): AnomalyDecision {
