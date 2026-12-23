@@ -205,6 +205,12 @@ CRON_SECRET
 
 See [.env.example](.env.example) for the complete integration list. Never commit private keys or service-role credentials.
 
+### Checkpoints placement exercise
+
+Use the [Checkpoints guide](scripts/fixtures/benchmark/README.md) to compare client acceptance by days 7, 14 and 30 for a simulated US or UK placement desk. The example runs locally and uses invented searches. It has no intake, account or payment route and does not contribute to the public index.
+
+Run `npm run benchmark:verify` with Node 22.24 or 24, then `npm run benchmark:local`. Open `http://127.0.0.1:3630/`. The terminal prints the command to reopen the same journal. For a disposable copy, run `npm run --silent benchmark:offline > Pulse-Checkpoints.html` and open the file in a browser.
+
 ## Verification
 
 ```bash

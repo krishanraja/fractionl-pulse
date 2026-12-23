@@ -1,0 +1,3 @@
+Status: Checkpoints is ready for local evaluation with invented placement records. The guide in scripts/fixtures/benchmark/README.md covers verification, correction, suppression, withdrawal and restart. The public reader and collection schedules are unchanged by this increment. The recorded 23 December score is 9.5 with zero perfect days.
+Next: Verify the 31 October commercial decision against qualified conversations, signed letters, cleared payments and usable records before any offer. Rehearse the separate publication changes against a hosted copy before releasing them.
+North Star check (2026-12-23): holds.
