@@ -554,7 +554,8 @@ CRON_SECRET                 # asserted in /api/cron handlers
 ## 9. Deployment
 
 - **Frontend:** Vercel auto-deploy on push to `main` → `pulse.fractionl.ai`.
-- **Edge functions:** `supabase functions deploy <name>` per function. Service role key must be set as a function secret.
+- **Edge functions** deploy through [GitHub Actions](../.github/workflows/deploy-functions.yml). The job installs locked test dependencies, runs the suite, computes affected functions since the last successful push and reads back deployed versions. Workflow repairs also run that comparison. A successful site build does not confirm an edge rollout. Check the deployment job separately.
+- **Database** changes precede dependent edge deployments. Use the [release runbook](PULSE_OPERATIONS.md#release-and-rollback-boundary) for rehearsal, migration order and recovery.
 - **Database:** Supabase Postgres. Migrations live in `supabase/migrations/` and are applied via Supabase CLI or Supabase Management API.
 - **Cron:** declared in `vercel.json`. Vercel manages execution; alerting routes through `send-pipeline-alert` → Resend.
 
