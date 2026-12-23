@@ -138,6 +138,20 @@ A missing date, duplicate, truncated line or inconsistent total needs investigat
 
 ## Release and rollback boundary
 
+### Record the release decision
+
+Record the candidate commit, UTC check time, operator, result and a link to restricted evidence for each row in the deployment record. Keep raw rows, credentials and recipient identifiers out of public logs. A green preview proves the web route can read the existing archive. The disposable SQL tests start from selected schema objects. Neither establishes the state of the hosted database.
+
+| Step | Evidence to keep | Hold the release if |
+| --- | --- | --- |
+| Web preview | Status, score, band and date for the homepage, one historical reading and a restatement. Include a repeated date and an absent day. | A date silently changes, the band differs or estimated supply loses its label. |
+| Hosted rehearsal | Confirm the project, restore point, isolated copy, job isolation and deployed versions. Run 029 through 033 in order. Rehearse the reverses with callers stopped. | A backup, grant, index, dependency or recovery check remains unverified. |
+| Receiver | With pulls paused, compare the saved cursor, last receipt and highest committed revision with the destination. Record agreement and outstanding refusals. | A cursor or tally differs, a refusal remains unexplained or a pull is still running. |
+| Production | Drain writers. Record each applied migration and service-only permission check. Verify the approved workflow permissions before merging the dependent handlers. | Any check fails. Keep callers paused and follow the applicable rollback section below. |
+| First ordinary cycle | Compare the dated page, API, feed, revision and recipient readback. Record the scheduled publication result and the committed citability entry separately. | Delivery remains uncertain or any public surface quotes a different edition. |
+
+Keep the last verified date visible during recovery. A dry run never counts toward the published streak.
+
 **This is a proposed sequence, not an executed change.** A merge can deploy the site and functions automatically. The function workflow does not apply migrations. Separate approval is required before any remote schema, workflow permission, deployment, message, purchase or correction.
 
 1. Rebase the proposed change on the destination revision and re-run all local checks. Compare the deployed method, service-only access, applied 017, 020, 022, 024 and 026 objects, existing jobs, function versions, environment names and scheduler timeouts. Verify the backups, pre-change nullability, grants and date-specific receipt counts without exporting raw credentials or partner data.
