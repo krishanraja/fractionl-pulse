@@ -209,6 +209,8 @@ See [.env.example](.env.example) for the complete integration list. Never commit
 
 A link such as [26 October 2026](https://pulse.fractionl.ai/?week=2026-10-26) takes a temporary redirect to `/reading?week=2026-10-26`. The server reads one public archive date and returns uncached HTML that works without JavaScript. The number is the latest verified version for that date. Save the quote and retrieval date if you need a particular edition.
 
+When quoting the current API response, keep the complete `meta.citation` including its dated link. The date must match `meta.asOf`, even if publication is late. Open the link and confirm the number before quoting it.
+
 Run `node --test scripts/dated-page.test.mjs` on Node 22.24 or 24. On a hosted deployment, check the date, score, band and citation against the archive. Check that a plain `/` still opens the latest reading. An invalid, repeated or future date returns 400. A missing day returns 404. A failed lookup or inconsistent evidence returns 503. Never substitute the current score for a missing day.
 
 The handler needs `VITE_SUPABASE_URL` and the matching public `VITE_SUPABASE_ANON_KEY` or `VITE_SUPABASE_PUBLISHABLE_KEY` at runtime. Keep service keys out of this route. If a link returns 503, check the variable names, anonymous read policy and archived evidence before retrying. If a release serves the wrong day, suspend affected citations and restore the last verified handler and routing rules together.

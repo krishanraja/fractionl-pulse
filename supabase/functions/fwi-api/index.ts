@@ -138,7 +138,7 @@ async function handleCurrentFWI(): Promise<Response> {
       methodologyUrl: `${SITE}/methodology`,
       changelogUrl: `${SITE}/changelog`,
       validation: { status: 'not validated', detail: 'No held-out measure tested so far supports the index; results with their n are on the methodology page.', url: `${SITE}/methodology#validation` },
-      citation: `Fractional Working Index (FWI), Pulse by Fractionl: ${display} on ${fmtDate}. ${SITE}`,
+      citation: `Fractional Working Index (FWI), Pulse by Fractionl: ${display} on ${fmtDate}. ${SITE}/?week=${latest.date}`,
       asOf: latest.date,
       methodology: v2
         ? `FWI = (Demand × ${weights.demand}) + (Supply × ${weights.supply}) + (Culture × ${weights.culture}) + ${md.method!.link_offset} (link fixed at the ${md.method!.effective} seam), rounded to a whole number`
