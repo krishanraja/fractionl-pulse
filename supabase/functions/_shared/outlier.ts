@@ -53,12 +53,24 @@ export type AnomalyDecision =
   | { action: 'confirm'; z: number; held: number }
   | { action: 'hold'; z: number; mean: number; sd: number };
 
-export function anomalyDecision(value: number, history: number[], heldYesterday: number | null = null): AnomalyDecision {
+// trial_trends is stored as 50 + 10 per standard deviation from its own trailing
+// 28 readings, so 10 is one standard deviation in its own units. Its last eight
+// scores can happen to sit closer together than that: on 2026-12-17 they had an
+// sd of 2.4 and an ordinary reading (43, 0.7 sd below its month) was held as
+// "3.1 sd". A source scored that way is never judged on a spread narrower than
+// its own unit. The largest jumps (31 October, 28 November, 19 and 21 December)
+// stay held. A jump of under 3 units now counts the same day: 77 on 22 December
+// would have, one day before the old rule confirmed it. outlier.test.ts replays
+// all six days. (Ruling, Krish, 2026-12-23; from the reading of 2026-12-24.)
+export const Z_SCORED_MIN_SD: Record<string, number> = { trial_trends: 10 };
+
+export function anomalyDecision(value: number, history: number[], heldYesterday: number | null = null, minSd = 0): AnomalyDecision {
   const h = history.filter((v) => Number.isFinite(v));
   if (h.length < ANOMALY_MIN_HISTORY) return { action: 'accept', reason: 'no-history' };
   const mean = h.reduce((a, b) => a + b, 0) / h.length;
-  const sd = Math.sqrt(h.reduce((s, v) => s + (v - mean) ** 2, 0) / h.length);
-  if (sd < ANOMALY_MIN_SD) return { action: 'accept', reason: 'low-variance' };
+  const spread = Math.sqrt(h.reduce((s, v) => s + (v - mean) ** 2, 0) / h.length);
+  if (spread < ANOMALY_MIN_SD) return { action: 'accept', reason: 'low-variance' };
+  const sd = Math.max(spread, minSd);
   const z = Math.abs(value - mean) / sd;
   if (z <= ANOMALY_Z) return { action: 'accept', reason: 'in-range' };
   // Same tolerance as the guard itself: the new reading confirms the held one

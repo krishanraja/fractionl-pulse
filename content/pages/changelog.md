@@ -2,9 +2,17 @@
 title: Fractional Working Index changelog
 slug: changelog
 description: Every change to what the Fractional Working Index means, with its effective date and measured impact. Published readings are not restated.
-dateModified: 2026-12-22
+dateModified: 2026-12-23
 ---
 Every change to what the Fractional Working Index measures or how it is computed is listed here with its effective date and, where it was measured, its impact. The rule since 23 October 2026: **a change takes effect from a dated seam and never restates a published reading.** Two entries from June 2026, below, predate that rule and did change published history; they are disclosed rather than hidden. Method: [how the index is made](/methodology). Corrections: [hello@krishraja.com](mailto:hello@krishraja.com).
+
+## 24 December 2026: Google Trends is judged on its own scale
+
+**Effective from the reading of 24 December 2026. Readings before it are unchanged.** Ruled by Krish Raja on 23 December 2026.
+
+- **What changes.** The anomaly guard holds a reading more than three standard deviations from its source's last eight. Google Trends is already scored in standard deviations of its own month, 10 points to each. When its last eight scores sat close together, an ordinary day failed the test. The guard now never takes the Google Trends spread as narrower than 10 points. Every other input is judged as before.
+- **Impact, replayed on the six Google Trends readings held from 26 October to 22 December 2026.** Two would have been scored on the day: 17 December (43 against a recent mean of 50) and 22 December (77 against 51). Four would still be held: 31 October, 28 November, 19 December and 21 December.
+- **The trade.** A smaller jump can now count a day earlier. The 22 December reading followed a doubling in the underlying search figure the day before, and the old rule accepted that level one day later, on 23 December. The effect on the headline was not measured.
 
 ## 22 December 2026: late Wikipedia days, and a second try for a missing input
 
