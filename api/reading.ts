@@ -8,7 +8,7 @@ import { inputNames } from '../supabase/functions/_shared/input-names.ts';
 
 const fields = 'date,overall_score,demand_score,supply_score,momentum_score,confidence,weights,metadata';
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-type Settings = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string };
+type Settings = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; VITE_SUPABASE_PUBLISHABLE_KEY?: string };
 
 function documentFor(day: string | null, row: ArchiveRow | null, status: number, now: Date) {
   const band = row?.metadata?.band;
@@ -79,7 +79,8 @@ export async function datedPage(request: Request, settings: Settings, transport 
     return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
   if (!day) return respond(400);
-  const { VITE_SUPABASE_URL: base, VITE_SUPABASE_ANON_KEY: key } = settings;
+  const base = settings.VITE_SUPABASE_URL;
+  const key = settings.VITE_SUPABASE_ANON_KEY || settings.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (!base || !key) return respond(503);
   try {
     const url = new URL('/rest/v1/fwi_scores', base);
@@ -105,6 +106,7 @@ export default {
     return datedPage(request, {
       VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
       VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY,
+      VITE_SUPABASE_PUBLISHABLE_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     });
   },
 };

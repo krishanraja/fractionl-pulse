@@ -115,3 +115,12 @@ test('only GET and HEAD are accepted, and a HEAD response has no body', async()=
   assert.equal(head.status,200);
   assert.equal(await head.text(),'');
 });
+
+test('a hosted date can use the publishable key without an anonymous JWT', async () => {
+  const config = { VITE_SUPABASE_URL: settings.VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: 'synthetic-public' };
+  const result = await datedPage(request(), config, async (_, options) => {
+    assert.deepEqual(options.headers, { apikey: config.VITE_SUPABASE_PUBLISHABLE_KEY });
+    return Response.json([reading(date)]);
+  }, now);
+  assert.equal(result.status, 200);
+});
