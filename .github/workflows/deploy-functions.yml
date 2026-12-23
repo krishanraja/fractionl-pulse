@@ -28,7 +28,8 @@ name: Deploy edge functions
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/**', 'supabase/config.toml']
+    # A workflow repair must also pick up the changes since a failed push.
+    paths: ['supabase/functions/**', 'supabase/config.toml', '.github/workflows/deploy-functions.yml']
   workflow_dispatch:
     inputs:
       functions:
@@ -56,6 +57,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Install locked test dependencies
+        run: npm ci --ignore-scripts
 
       - name: Unit tests for the shared method and collectors
         # Every test file, so a new one cannot be left off a list here.
