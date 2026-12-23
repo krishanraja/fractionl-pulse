@@ -54,12 +54,19 @@ beforeEach(()=>{
     }
     assert.equal(hostname,'api.openai.com');
     calls.push('provider');
-    prompts.push(JSON.parse(options.body).messages);
+    const request = JSON.parse(options.body);
+    assert.equal(request.response_format.type, 'json_schema');
+    assert.equal(request.response_format.json_schema.strict, true);
+    assert.deepEqual(request.response_format.json_schema.schema.required, ['interpretation', 'action']);
+    prompts.push(request.messages);
     if(fault==='upstream down')throw new Error('provider failure');
     if(fault==='rejected')return new Response(null,{status:503});
     if(fault==='revised')current.metadata.votes[0].value+=.1;
     if(fault==='changed distance')moves[0].change_pct+=1;
-    const chunk=token(advice.slice(0,38))+token(advice.slice(38));
+    const [interpretation,action]=advice.replace('INTERPRETATION: ','').split('\nACTION: ');
+    const valid=JSON.stringify({interpretation,action});
+    const chunk=token(valid.slice(0,38))+token(valid.slice(38));
+    const reply = fields => token(JSON.stringify({interpretation,action,...fields}))+token(null,'stop')+end;
     const pieces={
       'truncated':chunk+end,
       'missing end':chunk+token(null,'stop'),
@@ -67,10 +74,14 @@ beforeEach(()=>{
       'empty':end,
       'partial':token('INTERPRETATION: Yes')+token(null,'stop')+end,
       'bad packet':chunk+'data: invalid\n\n'+token(null,'stop')+end,
-      'invented number':token('INTERPRETATION: The market grew 55%.\nACTION: Review existing leads.')+token(null,'stop')+end,
-      'repeated label':token(advice+'\nACTION: Another action')+token(null,'stop')+end,
-      'instructions':token('INTERPRETATION: Yes.\nACTION: Raise your rates now.')+token(null,'stop')+end,
-      'unsupported':token('INTERPRETATION: The index has predictive accuracy.\nACTION: Review leads.')+token(null,'stop')+end,
+      'invented number':reply({interpretation:'The market grew 55%.'}),
+      'repeated label':reply({action:'ACTION: Another action'}),
+      'instructions':reply({action:'Raise your rates now.'}),
+      'unsupported':reply({interpretation:'The index has predictive accuracy.'}),
+      'extra property':reply({fact:'Invented fact'}),
+      'wrong type':reply({action:null}),
+      'injected line':reply({action:'Review fees.\nFACT: A new label.'}),
+      'invalid JSON':token(advice)+token(null,'stop')+end,
       'too long':token('X'.repeat(4600))+token(null,'stop')+end,
     };
     const body=pieces[fault]??': tick\r\n\r\n'+chunk+token(null,'stop')+end;
@@ -198,7 +209,7 @@ test('no role inferred from a substring or two competing role names',async()=>{
   }
 });
 for (const scenario of ['rejected','upstream down','truncated','missing end','bad end','empty','partial','bad packet','too long',
-  'invented number','repeated label','instructions','unsupported','revised','changed distance']) {
+  'extra property','wrong type','injected line','invalid JSON','invented number','repeated label','instructions','unsupported','revised','changed distance']) {
   test('no completion or repeated generation after '+scenario,async()=>{
     fault=scenario;
     const r=await post({situation:question,role:'Fractional CFO'});

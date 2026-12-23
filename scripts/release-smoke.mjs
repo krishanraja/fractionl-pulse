@@ -13,7 +13,7 @@ import { checkedAdvice, readAnswerStream } from '../supabase/functions/_shared/v
 
 // Keep live endpoints out of the local rehearsal. The caller must supply
 // both the transport and the two origins, including for nested checks.
-export async function releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, skipSite: SKIP_SITE = false, log = console }) {
+export async function releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, skipSite: SKIP_SITE = false, skipMetered = false, log = console }) {
   const results = [];
   let current;
 
@@ -186,7 +186,7 @@ export async function releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, s
     assert.equal(invalid.status, 400);
   });
 
-  await check('Ask Pulse streams an evidence-bounded answer', async () => {
+  if (!skipMetered) await check('Ask Pulse streams an evidence-bounded answer', async () => {
     assert.ok(current, 'No verified reading. Skipping the metered question.');
     const currentDate = current.meta.asOf, currentOverall = current.score.overall;
     // An incomplete reply may already have been charged. Do not resubmit.
@@ -278,11 +278,14 @@ export async function releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, s
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.warn('Live release check. Includes one metered Ask request. Use npm run smoke:local for a rehearsal.');
+  const skipMetered = process.argv.includes('--skip-metered');
+  console.warn(skipMetered
+    ? 'Live release check. Skipping the metered Ask question.'
+    : 'Live release check. Includes one metered Ask request. Use npm run smoke:local for a rehearsal.');
   const FUNCTIONS = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1';
   const SITE = process.env.PULSE_URL || 'https://pulse.fractionl.ai';
   const SKIP_SITE = process.env.SKIP_SITE === '1' || process.argv.includes('--skip-site');
-  const results = await releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, skipSite: SKIP_SITE });
+  const results = await releaseChecks({ fetch, functions: FUNCTIONS, site: SITE, skipSite: SKIP_SITE, skipMetered });
   const failed = results.filter(result => !result.ok);
   console.log(`\n${results.length - failed.length}/${results.length} release smoke checks passed for ${SITE}`);
   if (failed.length) process.exitCode = 1;
