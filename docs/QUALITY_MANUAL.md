@@ -31,7 +31,7 @@ Pick one part, from the top unless you have a reason. Read its entry. Follow [Th
 - **Check.** Blocks the merge: `npm test` runs `supabase/functions/_shared/fwi-method.test.ts` and `scripts/reading-evidence.test.mjs`. They prove the sums. They cannot say whether the index tracks the market. Run by hand: `npm run validate:weekly`, which reads public series.
 - **Judge.** An official series kept out of the index for good. Nobody here can move it.
 - **Last result.** Not validated: three comparisons recorded by 23 October 2026 gave r = -0.53, -0.04 and 0.65 on 18 or 19 weeks. The third was found by scanning and is not claimed.
-- **Raise it.** Run the two tests already written down and now due. The first was due at 24 weeks, about 21 November: `node scripts/validate-anchor-weekly-20261001.mjs`. The second uses only the ten weeks after 10 October. No result for either is recorded. Say in the write-up that both cross the method change of 26 October.
+- **Raise it.** Run the two tests already written down in [DATA_QUALITY_STRATEGY.md](DATA_QUALITY_STRATEGY.md) section 1 and record both results there. The first is overdue: it was to be read at 24 weeks, about 21 November, with `node scripts/validate-anchor-weekly-20261001.mjs`. The second needs ten new weeks after 10 October, and the tenth ended on 19 December. No script runs it alone: `scripts/validate-anchor-weekly.mjs` always starts on 1 June, so give it a start date first. Say in the write-up that both cross the method change of 26 October.
 - **Stop when.** One test fixed in advance passes. If the next two fail as well, stop calling it a measure of demand and take that to Krish.
 
 ### The guard on odd readings
@@ -77,6 +77,17 @@ Pick one part, from the top unless you have a reason. Read its entry. Follow [Th
 - **Last result.** 23 December 2026: 19 live checks passed ([PULSE_OPERATIONS.md](PULSE_OPERATIONS.md)).
 - **Raise it.** Give three different assistants only the site's address, ask each for today's reading with its date and band, and record what each got wrong. Fix the wording in the file it read.
 - **Stop when.** All three quote it correctly in two different weeks.
+
+### Accounts and API keys
+
+- **Bar.** Reading and quoting need no account. A developer who wants a key can sign up, make one, use it and delete it without help. The key is shown once, and a count that could not be confirmed says so.
+- **Good.** One account cannot hold a sixth key, even when the count the function read was out of date (`scripts/key-management.test.mjs`).
+- **Bad.** Until 30 May 2026 every new sign-up failed on the live site, because the database wrote to a table that did not exist. It was found by hand, by making a test account (9623e2c).
+- **Check.** Blocks the merge: `npm test` runs `scripts/key-management.test.mjs`, `scripts/key-list.test.mjs` and `scripts/auth-flow.test.mjs` on a local database and made-up accounts. None of them signs anyone up, so a fault like the one in May would pass.
+- **Judge.** A developer who has never used it.
+- **Last result.** 24 December 2026: passes. No live sign-up is recorded since the repair of May.
+- **Raise it.** On Krish's yes, sign up on the live site with a test address, make a key, read the index with it and delete the key. It costs nothing. The test account stays until Krish removes it.
+- **Stop when.** That works once after each release that touches accounts. A key unlocks nothing, so add no more to it.
 
 ### The method page and the changelog
 
@@ -155,7 +166,7 @@ Pick one part, from the top unless you have a reason. Read its entry. Follow [Th
 ## Focus on
 
 - The scale of the profile-count input. It alone stops the 30-day streak. If it moves and no input misses again, the streak can start on 16 January 2027 and end on 14 February, one day before the deadline ([log](citability-log.jsonl), 23 December 2026).
-- Proof from outside. One test failed and two are overdue ([DATA_QUALITY_STRATEGY.md](DATA_QUALITY_STRATEGY.md) section 1).
+- Proof from outside. One test failed, one is overdue and one is now due ([DATA_QUALITY_STRATEGY.md](DATA_QUALITY_STRATEGY.md) section 1).
 - The weekly improvement step. Its last recorded result was committed on 15 November 2026, for the week of 22 October (5a45c17).
 - Collection. Point 2, the inputs, lost marks on every one of the 57 days in the [log](citability-log.jsonl).
 
