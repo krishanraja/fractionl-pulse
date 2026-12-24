@@ -15,7 +15,7 @@ The credibility and value of the FWI depend entirely on the quality, breadth, an
 | **Culture** | 30% | NewsAPI (`newsapi`), Hacker News (`trial_hn_wide`), Wikipedia pageviews (`trial_wikipedia`), Google Trends on its own trailing 28 days (`trial_trends`) |
 | **Context** | none | BLS (`bls`), FRED (`fred`), Census ACS (`census_acs`), OpenAlex (`openalex`) |
 
-**What to fix first:** `serpapi_linkedin` has read a constant 100 for 28 days, because its scale tops out at 10,000 profiles and every role now counts more. It holds the citability streak at zero; the repair is the `Next` line in [`NOW.md`](../NOW.md).
+**What to fix first:** `serpapi_linkedin` has read a constant 100 for 28 days, because its scale tops out at 10,000 profiles and every role now counts more. It holds the citability streak at zero. The [quality manual](QUALITY_MANUAL.md#the-ten-scored-inputs) says how to work on it, and [`NOW.md`](../NOW.md) lists the rulings that wait for Krish.
 
 ### Method v1 inventory, until 2026-10-25 (history)
 
@@ -103,7 +103,7 @@ scores published before a retirement are not restated.
 
 ## 2. Source-Confidence Weights
 
-Each source has a domain-weighted contribution to the data-completeness score, baked into `SOURCE_CONFIDENCE_WEIGHTS` in `supabase/functions/ingest-signals/index.ts` (that constant is authoritative; this table mirrors it as of 2026-12-21, method v2):
+Each source has a domain-weighted contribution to the data-completeness score. The owner is `COMPLETENESS_WEIGHTS_V2` in `supabase/functions/_shared/fwi-method.ts`. `SOURCE_CONFIDENCE_WEIGHTS` in `supabase/functions/ingest-signals/index.ts` is a copy of it, so change both together. This table matched both on 2026-12-24, method v2:
 
 | Source | Weight |
 |--------|--------|
@@ -125,7 +125,7 @@ Each source has a domain-weighted contribution to the data-completeness score, b
 Total: **0.69**. The table is a denominator, not the pillar weights — a source's
 share of completeness is its weight over that total, so `adzuna` is 17.4% of the
 evidence base, not 12%. The pillar weights (Demand 50%, Supply 20%, Culture 30%)
-live in `supabase/functions/calculate-fwi/index.ts` and are a separate thing.
+are `PILLAR_WEIGHTS` in `supabase/functions/_shared/fwi-method.ts` and are a separate thing.
 
 **Retired 2026-09-21: `serpapi_supply_trends` (was 0.03).** Krish's decision. It
 measured four supply-intent search terms — "become fractional executive",
@@ -187,9 +187,9 @@ DataForSEO Google Jobs uses a two-stage ledger. `prepare-dataforseo-jobs` submit
 
 `send-pipeline-alert` fires Resend transactional emails to `ALERT_EMAILS` (env, comma-separated) on:
 
-- **critical** — the whole daily ingest failed after retries
+- **critical** — the daily ingest failed after retries, or its daily receipt is missing
 - **warning** — insights generation failed after a successful ingest
-- **warning** — the run "succeeded" but is degraded: data completeness below `COMPLETENESS_ALERT_THRESHOLD` (default 0.75) or healthy sources below `MIN_HEALTHY_SOURCES` (default 14). The email names each failing source with its last error and last-success date, so partial outages (quota 429s, expired keys) can no longer fail silently.
+- **warning** — the run "succeeded" but is degraded: data completeness below `COMPLETENESS_ALERT_THRESHOLD` (default 0.75) or fewer than ten of the 14 tracked inputs healthy (the default in `api/cron/daily-ingest.ts`). The email names the affected inputs. Read `data_source_health` for the last error and last success. The rules for each alert are in [Pulse operations](PULSE_OPERATIONS.md#notifications-and-closeout).
 
 Deliverability: sends go from `ALERT_FROM` (default `alerts@fractionl.ai`). The 2026-08-07 note that fractionl.ai was not a verified domain on the Pulse Resend account was six weeks stale: as of 2026-09-21 the domain carries the full Resend DNS set (DKIM at `resend._domainkey`, SPF and the feedback-smtp MX at `send.`, and DMARC). Rather than assert the primary path now delivers, every alert records which address actually delivered it, and the weekly audit reads that record instead of the domain-verification comment; `onboarding@resend.dev` (`ALERT_FALLBACK_TO`, default `hello@krishraja.com`) remains the last-resort path when the primary send is refused.
 
@@ -200,7 +200,7 @@ Deliverability: sends go from `ALERT_FROM` (default `alerts@fractionl.ai`). The 
 ### Live now
 
 - 🟢 **Public no-auth REST API** — as of 2026-05-30, `supabase/config.toml` sets `verify_jwt=false` for `fwi-api` and `export-brief`, and `fwi-api` was redeployed. The documented bare curl now returns HTTP 200 (previously 401 `UNAUTHORIZED_NO_AUTH_HEADER` from the gateway). The agent-native, query-in-two-minutes, no-auth claim is now true.
-  - `GET /fwi-api/current` (no auth): latest score observation, components, weights, delta30d, top movers, source breakdown, and meta fields. `meta.nextUpdate` is a legacy next-Sunday marker, not the daily ingest time. Returns `Cache-Control` and `X-FWI-Score` / `X-FWI-Label` headers.
+  - `GET /fwi-api/current` (no auth): latest score observation, components, weights, delta30d, top movers, source breakdown, and meta fields. `meta.nextUpdate` is the next 09:00 UTC cutoff. Returns `Cache-Control` and `X-FWI-Score` / `X-FWI-Label` headers.
   - `GET /fwi-api/history?months=N` (no auth, N clamped 1–12) — observed score rows across the requested period.
   - `GET /export-brief` (no auth) — `?format=markdown` (default, downloadable .md) or `?format=json`.
   - `POST /fwi-api/trigger` — service-role bearer only (NOT public).
@@ -263,14 +263,16 @@ Currently 6 C-suite roles (CFO, CMO, CTO, COO, CRO, CEO). Candidates for a futur
 | Metric | Target | Alert Threshold |
 |--------|--------|-----------------|
 | Daily pipeline success rate | > 98% | < 95% over rolling 7d |
-| Source freshness (composite) | < 24h | > 48h triggers `is_stale` flag |
-| Source coverage per run | ≥ 17 / 21 | < 14 |
+| Source freshness (composite) | < 24h | > 48h sets `is_stale` in the SQL function `check_data_freshness` (migration 002) |
+| Source coverage per run | No target set for method v2 (v1: ≥ 17 / 21) | < 10 of 14 healthy |
 | Anomaly rejection rate | < 5% of signals | > 15% |
 | Data completeness | > 0.85 | < 0.75 |
 
 ---
 
 ## 7. Cost Model
+
+**Measured on 2026-08-11 under method v1.** It includes collectors that retired on 2026-10-26 (`RETIRED_AT_V2` in `supabase/functions/_shared/fwi-method.ts`). No total for method v2 is recorded here. Read current usage live in each provider's account.
 
 ### Variable per-run costs
 
@@ -323,13 +325,15 @@ This is the actual operating cost behind the FWI — useful when prospects ask w
 | Single source returns garbage | Anomaly guard holds it for a day | Investigate metadata; if persistent, add to `SKIP_SOURCES` |
 | Two sources in same pillar fail | Pillar score still computed from remaining; confidence drops | Review within 24h, source replacement plan |
 | All supply sources fail | Supply weight redistributes to demand + culture | Surfaced in API response; fix within 48h |
-| Anomalous WoW delta (>15 points) | Manual review on `pipeline_runs.metadata` | Compare against priors, possibly reject + recompute |
-| API schema change | Edge function logs error | Hotfix function, redeploy via `supabase functions deploy` |
+| Anomalous WoW delta (>15 points) | Manual review on `pipeline_runs.metadata` | Compare against priors, and keep the published reading. A correction needs its own approval ([Pulse operations](PULSE_OPERATIONS.md)) |
+| API schema change | Edge function logs error | Fix the function in a pull request. A merge to `main` deploys it (`.github/workflows/deploy-functions.yml`) |
 | Provider retires a pinned build tag or adds a required run option | `data_source_health.status = 'failed'` with the same HTTP 4xx error type on the run request for weeks, while the pipeline run itself reports success | Read the provider's current defaults, drop the pin, add the option, redeploy. GoFractional, 2026-07-03 to 2026-08-29, is the case |
 
 ---
 
 ## 9. Legal & Terms-of-Service
+
+The table keeps retired sources, because their past readings are still stored. Section 1 lists what is collected now.
 
 | Source | Use type | Notes |
 |--------|----------|-------|

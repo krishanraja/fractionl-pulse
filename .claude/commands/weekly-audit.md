@@ -20,9 +20,9 @@ retired week over week, and the script discovers them dynamically.
    being published as a market reading — say so); whether anyone cited the index
    publicly; whether the sales-facing claims still hold.
 
-3. If the week had an incident, verify an alert email actually exists. The script
-   prints the exact Gmail search, with both senders — do not use a remembered
-   address.
+3. If the week had an incident, verify an alert email actually exists, as §3 of the runbook
+   describes. The audit reports which sender the last alert used. Do not use a
+   remembered address.
 
 4. Report as §4 requires: verdict first, then the five lines, then incidents with
    root cause and concrete fix ordered by index impact, then deltas vs last week,

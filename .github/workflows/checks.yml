@@ -35,6 +35,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Needs only Node, so it runs before the install.
+      - name: Quality manual
+        run: |
+          node scripts/check-quality-manual.mjs --self-test
+          node scripts/check-quality-manual.mjs
       - run: npm ci
       - name: Type check, app
         run: npx tsc --noEmit -p tsconfig.app.json
@@ -47,8 +52,9 @@ jobs:
       - run: npm run lint
       - name: Unit tests
         run: npm test
-      # Use the runner's installed Chrome. Visual baselines are checked separately
-      # against the reviewed Linux renderer to avoid different system fonts.
+      # Use the runner's installed Chrome. Every file in e2e/ runs, without the
+      # picture comparisons: those need the reviewed Linux renderer's fonts and
+      # stay a check by hand (npm run test:e2e).
       - name: Check isolated reader journeys and accessibility
         run: |
           export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
