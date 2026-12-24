@@ -16,6 +16,8 @@ This repository's North Star is [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md): an a
 
 Read `NOW.md` first.
 
+Before you change or judge any one part, read its entry in `docs/QUALITY_MANUAL.md`.
+
 Rules: `docs/AGENT_BRIEFING.md`, `docs/DOCUMENTATION_GOVERNANCE.md`.
 
 <!-- krish-canon:start release=v2026.12.12.2 sha=11da2c2f0ee3 rendered=2026-12-15 -->
