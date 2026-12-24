@@ -41,7 +41,7 @@
     "review:inspect": "node scripts/experience.mjs inspect",
     "review:present": "node scripts/experience.mjs present",
     "test:e2e": "playwright test",
-    "test:journeys": "playwright test e2e/index-availability.spec.ts e2e/reading-journeys.spec.ts e2e/evidence-access.spec.ts --reporter=list --retries=0",
+    "test:journeys": "playwright test --ignore-snapshots --reporter=list --retries=0",
     "test:references": "node --test scripts/fixtures/reference-navigation.mjs",
     "test:e2e:update": "playwright test --update-snapshots",
     "backfill:supply-simulated": "npx tsx scripts/simulate-supply-backfill.ts",
