@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   dataForSeoGet,
   dataForSeoPost,
+  TRENDS_TIMEOUT_MS,
   depthReceipt,
   JOBS_REQUEST,
   parseOrganicCount,
@@ -587,6 +588,7 @@ async function collectDataForSeoTrendsSignal(date: string): Promise<SignalResult
         item_types: ['google_trends_graph'],
       }],
       { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
+      { timeoutMs: TRENDS_TIMEOUT_MS },
     );
     const timeline = parseTrendsSeries(tasks[0]);
     if (timeline.length === 0) throw new Error('DataForSEO Trends returned no graph data');

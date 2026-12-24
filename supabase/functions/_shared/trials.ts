@@ -120,3 +120,17 @@ export function latestCompleteWindow(byDate: Record<string, number>, end: string
   }
   return null;
 }
+
+export interface BraveResponse {
+  type?: string; results?: unknown; web?: { results?: unknown };
+  query?: { original?: string; more_results_available?: boolean };
+}
+// Brave leaves `web` out of a web answer that found nothing. An answer that
+// identifies itself and echoes the query is a measured zero; anything else
+// without a list is unreadable and returns null.
+export function braveItems(j: BraveResponse | null): Array<{ url?: string }> | null {
+  const items = j?.results ?? j?.web?.results;
+  if (Array.isArray(items)) return items;
+  const empty = j?.type === 'search' && typeof j.query?.original === 'string' && j.web === undefined && j.results === undefined;
+  return empty ? [] : null;
+}

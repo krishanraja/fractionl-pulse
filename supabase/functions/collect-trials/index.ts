@@ -21,13 +21,14 @@
 // addresses (it refused the sprint container on 2026-10-23).
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { dataForSeoGet, JOBS_REQUEST, TRIAL_DEPTH, depthReceipt } from '../_shared/dataforseo.ts';
+import { dataForSeoGet, DEEP_JOBS_TIMEOUT_MS, JOBS_REQUEST, TRIAL_DEPTH, depthReceipt } from '../_shared/dataforseo.ts';
 import { METHOD_V2_EFFECTIVE, addDays } from '../_shared/fwi-method.ts';
 import { FREE_PROMOTED, freeMeasurements } from '../_shared/free-inputs.ts';
 import { trendsHistory, guardPromoted, persistFree, writePromotedHealth } from '../_shared/promoted.ts';
 import { OPENALEX_PHRASES, openAlexHeaders, openAlexUrl } from '../_shared/openalex.ts';
 import {
-  BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, logScale, trailingZScore,
+  BRAVE_ROLE_TERMS, GUARDIAN_TRIAL_QUERY, HN_TRIAL_PHRASES, PROMOTED, SCALE_FULL, TRIAL_SOURCES, braveItems, logScale, trailingZScore,
+  type BraveResponse,
 } from '../_shared/trials.ts';
 import { fetchWithRetry } from '../_shared/fetch-retry.ts';
 import { trialWindow } from '../_shared/collection-window.ts';
@@ -59,7 +60,7 @@ async function googleJobs(date: string): Promise<Row[]> {
   if (error || !tasks) throw new Error(`no verified depth-100 trial tasks for ${date}`);
   const rows: Row[] = [];
   for (const t of tasks) {
-    const res = await dataForSeoGet<Record<string, unknown>>(`/serp/google/jobs/task_get/advanced/${encodeURIComponent(t.id)}`, DATAFORSEO);
+    const res = await dataForSeoGet<Record<string, unknown>>(`/serp/google/jobs/task_get/advanced/${encodeURIComponent(t.id)}`, DATAFORSEO, { timeoutMs: DEEP_JOBS_TIMEOUT_MS });
     const count = jobResults(res, t, date, true).length;
     rows.push(row(date, 'trial_google_jobs', t.category, count, logScale(count, SCALE_FULL.trial_google_jobs), {
       task_id: t.id, phrase: t.phrase, query: t.phrase, ...JOBS_REQUEST, depth: TRIAL_DEPTH, ...depthReceipt(TRIAL_DEPTH, count),
@@ -93,9 +94,9 @@ async function braveCount(path: string, q: string, freshness: string, pageSize: 
   for (let offset = 0; offset < 5; offset++) {
     await new Promise((r) => setTimeout(r, 1200));
     const j = await getJson(`https://api.search.brave.com/res/v1/${path}?q=${encodeURIComponent(q)}&count=${pageSize}&offset=${offset}&freshness=${freshness}${path === 'web/search' ? '&result_filter=web' : ''}`,
-      { headers: { 'X-Subscription-Token': BRAVE, Accept: 'application/json' } }, 2) as { results?: unknown[]; web?: { results?: unknown[] }; query?: { more_results_available?: boolean } };
-    const items = (j.results ?? j.web?.results) as Array<{ url?: string }>;
-    if (!Array.isArray(items)) throw new Error('Missing search results');
+      { headers: { 'X-Subscription-Token': BRAVE, Accept: 'application/json' } }, 2) as BraveResponse;
+    const items = braveItems(j);
+    if (!items) throw new Error('Missing search results');
     const got = items.length;
     count += got;
     for (const it of items) { try { hosts.push(new URL(it.url || '').hostname.replace(/^www\./, '')); } catch { /* no url */ } }
