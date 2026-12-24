@@ -4,6 +4,36 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-24 (steward)
+
+- reconciled at `a71e291`: `NOW.md` re-stamped. Product commits since `cd8e740` are the 23 December releases (#128, #132 to #138), already recorded by the closeout folds; the 2026-12-23 line (9.5/10, reading 49 with band 44 to 54) moves `serpapi_linkedin` to 18 of 30 days (read from the log). The five stale stamps in the digest were not re-read.
+- fixed: audit finding `where_too_many`; the dated bullets of "Where it is right now" rolled below into their own days.
+
+## 2026-12-23
+
+- rolled from NOW.md: All 18 planned functions deployed. Health and 23 publication checks passed. Citability measured 9.5/10. One live Ask stream stopped early. Structured output and incomplete-stream handling passed synthetic checks without another paid request. (2026-12-23)
+- rolled from NOW.md: Production migrations 029–033 passed readback. The first edge job stopped before deployment because its test step lacked dependencies. The workflow now installs the locked packages and retries pending functions on a workflow repair. (2026-12-23)
+- rolled from NOW.md: Rehearsed migrations 029–033, reversal and reapplication on isolated Supabase with synthetic records. Verified the existing receiver checkpoint. Checkpoints stays separate from the public index. (2026-12-23)
+- rolled from NOW.md: The current API citation points to the verified archive date. No score, method, source or schema changed. (2026-12-23)
+- rolled from NOW.md: Added a read-only dated citation route and archive checks so a past link cannot silently show the latest score. (2026-12-23)
+- rolled from NOW.md: Checkpoints is ready for local evaluation with invented placement records. The guide in scripts/fixtures/benchmark/README.md covers verification, correction, suppression, withdrawal and restart. The public reader and collection schedules are unchanged by this increment. The recorded 23 December score is 9.5 with zero perfect days. (2026-12-23)
+- rolled from NOW.md: Krish approved the Google Trends guard change on 2026-12-23. From the reading of 24 December 2026 the anomaly guard judges Google Trends on no spread narrower than its own unit, 10 points. Replayed on six held days, two would have been scored (17 and 22 December) and four stay held. (2026-12-23)
+
+## 2026-12-22
+
+- rolled from NOW.md: The 22 December reading published at 06:00 UTC behind the service-role guard (49, band 44 to 54, 10 of 10 publication checks), and the 05:40 trial collection arrived too. The daily publication check now ends red when any of its reporting steps fails. (2026-12-22)
+- rolled from NOW.md: The 22 December rule changes are on `/changelog` and `/methodology`, and the 08:00 backstop can no longer change a reading already published that day; it calculates one only when the day has none. (2026-12-22)
+- rolled from NOW.md: Every function that spends money or sends an alert refuses any caller but the service role; the 08:00 backstop collects only the scored inputs the 06:00 run missed; a late Wikimedia day no longer costs a day; and pull requests run both type checks, lint, all unit tests, the content and docs checks and the build. (2026-12-22)
+
+## 2026-12-21
+
+- rolled from NOW.md: `trial_wikipedia` asks each page up to three times on a 429, a 5xx or a dropped connection before it gives up; any other answer is still taken as given. (2026-12-21)
+- rolled from NOW.md: `/answers`, `/methodology` and `/changelog` are live, and the Markdown copies read back (`/methodology.md` and one answer) answer 200 as `text/markdown` (read 2026-12-21). `middleware.ts` counts AI crawler visits only once `AEO_CRAWLER_TOKEN` is set; whether it is set is unverified. (2026-12-21)
+
+## 2026-12-20
+
+- rolled from NOW.md: Desktop and mobile dashboard checks now cover missing evidence and recovery to a dated reading. These checks used fixtures, not the live pipeline. (2026-12-20)
+
 ## 2026-12-19 (steward)
 
 - reconciled at `15f3033`: `NOW.md` re-stamped. Product commits since `4969b78` are the false-green sweep (#118, already recorded by the closeout fold) and daily citability lines; the 2026-12-19 line (9.5/10, reading 50, band 45 to 54) shows `trial_trends` slipping to 24 of 30, so the earliest streak start moves to 2027-01-04 (inferred from the log, not re-run). The five stale stamps in the digest were not re-read.
@@ -11,6 +41,7 @@ describes current behaviour; NOW.md and the state doc do.
 - rolled from NOW.md: 2026-11-18 An index input whose provider rejects Pulse's account now opens an issue assigned to Krish on day one, and any input missing two days in a row opens one too (PR #78, merged 2026-11-19). DataForSEO's login had been rejected for six days with no issue opened, because the daily check only raised one on a publication failure or a drop from 10.
 - rolled from NOW.md: 2026-11-18 Ruling (Krish, 2026-11-18): all Podchaser attention goes to growth-mindmake and growth-makeyourmindup. The trial spent about 1,200 of the shared 25,000 monthly Podchaser points a day (82% of November's) to read 3 every day. This replaces the earlier ruling that brought a Podchaser input in on 2026-11-23. Pulse no longer calls Podchaser (trial input dropped, Monday harvest no longer reads it); no published FWI input changed.
 - no moves.
+- rolled from NOW.md: The daily check, the scorer and the weekly audit judge the day whose reading is due (from 09:00 UTC, `scripts/publication-day.mjs`), so a late run no longer costs a point. Deploys diff from the last successful deploy and fail instead of rolling production back. All 23 repository functions were deployed from main on 2026-12-08 (`docs/history/LOG.md`) and the Radar set again on 2026-12-14 (run 49354684517). (2026-12-19)
 
 ## 2026-12-15 (steward)
 
