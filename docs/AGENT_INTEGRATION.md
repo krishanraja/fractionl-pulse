@@ -70,7 +70,7 @@ Before 26 October 2026, levels use one decimal and have no band. On some older d
 
 ### Demand by role
 
-The local API and dashboard use adjacent seven-day windows ending on the latest verified market date. They average measured days within a source and then average the available sources. Postings can overlap between Adzuna and Google Jobs. Google Jobs covers only the first page. Never add the raw counts.
+The API and dashboard use adjacent seven-day windows ending on the latest verified market date. They average measured days within a source and then average the available sources. Postings can overlap between Adzuna and Google Jobs. Google Jobs covers only the first page. Never add the raw counts.
 
 For each of CFO, CMO, CTO, COO, CRO and interim CEO, inspect `observedDays`, `priorObservedDays`, both source lists and `sourceMixChanged`. A missing level has no rank. Ties share rank. The API can return `change7d` when both windows have a level. Avoid a directional claim if a window has just one observed day or the source set changed. Role levels measure advertised US demand. They cannot establish agreed rates, role-level supply or UK demand.
 
@@ -86,11 +86,11 @@ The feed returns up to 26 dated readings, newest first. Look at `freshness` and 
 
 ## Refresh and recovery
 
-Read response headers and the date in the body. The older deployed `meta.nextUpdate` pointed to Sunday. This candidate reports the next 09:00 UTC deadline. Neither value confirms a delivery. Re-fetch before citing.
+Read response headers and the date in the body. Since the release of 23 December 2026 `meta.nextUpdate` gives the next 09:00 UTC deadline. Responses saved before that point to a Sunday. Neither value confirms a delivery. Re-fetch before citing.
 
 - A fresh public score may be cached for up to five minutes, bounded by the next deadline. Honour shorter lifetimes. The current reading, roles, history and feed use `no-store` when overdue. The history query also expires at midnight when its date range changes. Brief responses use `no-store`.
 - A failed read is not evidence that a level was zero. On 400 check the query. On 404 report that the reading is unavailable. On a timeout or 5xx, limit retries, keep the last verified date visible and label it as historical. Check the [operations guide](PULSE_OPERATIONS.md) for persistent discrepancies.
-- Use GET. The local current and history routes accept HEAD for metadata. A HEAD request cannot supply citation evidence. Other verbs on the read routes receive 405. There is no public webhook registration endpoint.
+- Use GET. The current and history routes accept HEAD for metadata. A HEAD request cannot supply citation evidence. Other verbs on the read routes receive 405. There is no public webhook registration endpoint.
 - The public description excludes administrative triggers. They require a service credential, may incur supplier charges and must never be used as a read retry.
 
 ## Optional key accounting

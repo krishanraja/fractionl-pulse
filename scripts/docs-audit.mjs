@@ -1,29 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, extname, relative, resolve } from "node:path";
 
 import { assertDiscovery } from "./agent-discovery.mjs";
 import { TRACKED, VOTERS } from "../supabase/functions/_shared/source-health.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const documentationFiles = [
-  "README.md",
-  "docs/AGENT_BRIEFING.md",
-  "docs/AGENT_INTEGRATION.md",
-  "docs/ANSWER_HUB.md",
-  "docs/AUTONOMOUS_GTM_PLAYBOOK.md",
-  "docs/CORPORATE_STRATEGY.md",
-  "docs/DATA_SOURCES_ROADMAP.md",
-  "docs/DESIGN_SYSTEM.md",
-  "docs/DOCUMENTATION_GOVERNANCE.md",
-  "docs/FLEET_WIRING.md",
-  "docs/MCP_TOOL.md",
-  "docs/MONETIZATION_STRATEGY.md",
-  "docs/NORTH_STAR.md",
-  "docs/SALES_PLAYBOOK.md",
-  "docs/TECHNICAL_SPEC.md",
-  "docs/WEEKLY_PIPELINE_AUDIT.md",
-  "public/llms.txt",
-];
+// Every current guide is a Markdown file directly in docs/. Read the folder, so
+// a new guide cannot miss these checks. Retired documents live in docs/history/.
+const guides = readdirSync(resolve(root, "docs")).filter((name) => name.endsWith(".md")).sort().map((name) => `docs/${name}`);
+const documentationFiles = ["README.md", ...guides, "public/llms.txt"];
 
 const failures = [];
 const contentByFile = new Map();
@@ -48,6 +33,29 @@ for (const relativePath of documentationFiles) {
         failures.push(`${relativePath}: broken relative link ${match[1]}`);
       }
     }
+  }
+}
+
+// A newcomer finds the guides through these two indexes. Each must link to every
+// current guide, and to nothing in docs/history/ except the log itself.
+const indexes = [
+  ["README.md", "## Documentation map"],
+  ["docs/DOCUMENTATION_GOVERNANCE.md", "## Document ownership map"],
+];
+for (const [relativePath, heading] of indexes) {
+  const section = (contentByFile.get(relativePath) ?? "").split(`\n${heading}\n`)[1]?.split("\n## ")[0];
+  if (section === undefined) {
+    failures.push(`${relativePath}: missing "${heading}"`);
+    continue;
+  }
+  const base = dirname(resolve(root, relativePath));
+  const linked = new Set([...section.matchAll(/\]\(([^)#\s]+)/g)].filter(([, target]) => !/^[a-z]+:/i.test(target))
+    .map(([, target]) => relative(root, resolve(base, target)).replaceAll("\\", "/")));
+  for (const guide of guides) {
+    if (guide !== relativePath && !linked.has(guide)) failures.push(`${relativePath}: "${heading.slice(3)}" does not link to ${guide}`);
+  }
+  for (const target of linked) {
+    if (target.startsWith("docs/history/") && target !== "docs/history/LOG.md") failures.push(`${relativePath}: "${heading.slice(3)}" links to the retired ${target}`);
   }
 }
 
@@ -124,4 +132,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`Documentation audit passed: ${documentationFiles.length} required files, relative links, machine contracts, and stale-claim guards.`);
+console.log(`Documentation audit passed: ${documentationFiles.length} files, relative links, both document indexes, machine contracts, and stale-claim guards.`);
