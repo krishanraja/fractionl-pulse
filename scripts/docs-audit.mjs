@@ -20,7 +20,7 @@ for (const relativePath of documentationFiles) {
     continue;
   }
 
-  const content = readFileSync(absolutePath, "utf8");
+  const content = readFileSync(absolutePath, "utf8").replaceAll("\r\n", "\n");
   contentByFile.set(relativePath, content);
 
   if (extname(relativePath) === ".md") {
