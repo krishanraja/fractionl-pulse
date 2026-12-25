@@ -1,3 +1,0 @@
-Status: Two more inputs failed on 24 and 25 December after the 23 December release. Wikipedia: Wikimedia leaves out a day on which a page had no views, and the new common-week rule read that gap as unmeasured. A gap before a page's newest reading now counts as zero; days after it stay unknown. Daily interpretation: the reason was not kept, so its cause is not established. The likeliest is an annotated citation, which the new exact-ID check refuses, so the model now picks from the measured IDs and the run's receipt names why an answer was not used.
-Next: Read the first scheduled run after this deploys. If the interpretation fails again, `metadata.cause` on its `daily-interpretation` run says why.
-North Star check (2026-12-25): holds.
