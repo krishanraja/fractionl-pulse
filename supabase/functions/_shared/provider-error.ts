@@ -8,6 +8,7 @@ const fixed = new Set([
   'Provider credentials rejected', 'Provider credentials are not configured', 'Provider connection failed',
   'Incomplete OpenAlex results', 'NewsAPI rejected query', 'Missing household counts', 'Invalid household counts',
   'BLS daily threshold reached', 'BLS rejected the request', 'Invalid BLS series value', 'Insufficient, stale or constant monthly series', 'Missing search results',
+  'Wikimedia has no complete 7-day window ending in the last three days',
   'No complete public reading on the second attempt', 'Anomaly evidence unavailable',
   'Some observations were unavailable or held', 'Held by the anomaly guard',
   'Google Jobs result does not match its prepared request', 'Google Jobs returned more items than the requested depth',

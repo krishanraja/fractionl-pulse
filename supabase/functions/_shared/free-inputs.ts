@@ -28,15 +28,15 @@ async function wikiDaily(from: string, to: string, signal: AbortSignal): Promise
       if (!calendarDay(d) || readings.has(d)) throw new Error(`Invalid or duplicate date for ${page}`);
       if (d >= from && d <= to) readings.set(d, it.views);
     }
-    // Use the intersection. One late page must never depress the total.
-    if (i === 0) {
-      for (const [d, views] of readings) byDate[d] = views;
-    } else {
-      for (const d of Object.keys(byDate)) {
-        if (readings.has(d)) byDate[d] += readings.get(d)!;
-        else delete byDate[d];
-      }
+    // Wikimedia leaves out a day on which a page had no views, so a gap before
+    // the page's newest reading is a measured zero. Days after it stay unknown:
+    // one late page must never depress the total.
+    const newest = [...readings.keys()].sort().at(-1);
+    for (let d = from; newest && d <= newest; d = addDays(d, 1)) {
+      if (i === 0) byDate[d] = readings.get(d) ?? 0;
+      else if (d in byDate) byDate[d] += readings.get(d) ?? 0;
     }
+    for (const d of Object.keys(byDate)) if (!newest || d > newest) delete byDate[d];
   }
   return byDate;
 }

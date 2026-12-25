@@ -69,6 +69,35 @@ beforeEach(() => {
   };
 });
 
+test('a quiet Wikipedia page counts zero on the days it leaves out, and a late page never does', async () => {
+  const { freeMeasurements } = await import('../supabase/functions/_shared/free-inputs.ts');
+  const shift = (date, n) => iso(ms(date) + n * day);
+  const real = globalThis.fetch;
+  const read = async (views) => {
+    globalThis.fetch = async (url) => {
+      const [page, , from, to] = new URL(url).pathname.split('/').slice(-4);
+      const items = [];
+      for (let t = ms(from); t <= ms(to); t += day) {
+        const n = views(page, iso(t));
+        if (n) items.push({ timestamp: iso(t).replaceAll('-', '') + '00', views: n });
+      }
+      return Response.json({ items });
+    };
+    try { return await freeMeasurements('trial_wikipedia', [today]); } finally { globalThis.fetch = real; }
+  };
+  const quiet = page => page === 'Fractional_executive';
+  // Two silent days inside the week: 7 x 20 + 5 x 7, over seven days.
+  const gaps = [shift(today, -3), shift(today, -5)];
+  const [row] = await read((page, d) => quiet(page) ? (gaps.includes(d) ? 0 : 7) : 10);
+  assert.equal(row.raw_value, 25);
+  assert.equal(row.metadata.window_end, shift(today, -1));
+  // Nothing yet for the last two days: unknown, so the week ends before them.
+  const [late] = await read((page, d) => quiet(page) ? (d > shift(today, -3) ? 0 : 7) : 10);
+  assert.equal(late.raw_value, 27);
+  assert.equal(late.metadata.window_end, shift(today, -3));
+  await assert.rejects(read((page, d) => quiet(page) ? (d > shift(today, -4) ? 0 : 7) : 10), /no complete 7-day window/);
+});
+
 test('05:00 rejects unauthorized or invalid job dates before querying a provider', async () => {
   assert.equal((await prepare('', null, {})).code, 403);
   assert.equal((await prepare('?date=2026-02-29')).code, 400);
