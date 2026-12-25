@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { V2_SOURCES } from './fwi-method.ts';
-import { FRACTIONAL_WORK, TRIALS, logScale } from './trials.ts';
+import { FRACTIONAL_WORK, TRIALS, braveItems, logScale } from './trials.ts';
 
 test('no trial is a composite input or a held-out anchor', () => {
   const anchors = ['bls', 'fred', 'census_acs', 'sec_exec_transitions'];
@@ -57,4 +57,16 @@ test('a pageview window moves back when the last day is not published yet, and s
   // A gap inside the series is a gap, not a late last day: nothing complete, nothing stored.
   delete views['2026-12-16'];
   assert.equal(latestCompleteWindow(views, '2026-12-20', 7, 2), null);
+});
+
+test('a Brave answer that found nothing is a measured zero, an unreadable one is not', () => {
+  const found = [{ url: 'https://example.com' }];
+  assert.deepEqual(braveItems({ type: 'search', query: { original: 'q' }, web: { results: found } }), found);
+  assert.deepEqual(braveItems({ type: 'news', query: { original: 'q' }, results: [] }), []);
+  // Brave omits `web` when the web search has no result (trial_reddit, 2026-12-24).
+  assert.deepEqual(braveItems({ type: 'search', query: { original: 'q' } }), []);
+  for (const bad of [null, {}, { type: 'search' }, { type: 'ErrorResponse' }, { type: 'news', query: { original: 'q' } },
+    { type: 'search', query: { original: 'q' }, web: {} }, { type: 'search', query: { original: 'q' }, web: { results: 'x' } }]) {
+    assert.equal(braveItems(bad as never), null, JSON.stringify(bad));
+  }
 });

@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   DataForSeoError,
+  DEEP_JOBS_TIMEOUT_MS,
+  TRENDS_TIMEOUT_MS,
+  dataForSeoGet,
   dataForSeoPost,
   parseGoogleJobs,
   parseOrganicCount,
@@ -154,4 +158,23 @@ test('vendor failure messages keep a checked numeric status only', () => {
         });
     }
   }
+});
+
+test('slow DataForSEO reads get the time they need, inside the ingest budget', async (t) => {
+  const asked: number[] = [];
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => { asked.push(ms); return new AbortController().signal; });
+  const login = { login: 'a', password: 'b' };
+  const fetchImpl = (async () => Response.json({ status_code: 20000, tasks: [{ status_code: 20000, result: [] }] })) as typeof fetch;
+  await dataForSeoPost('/x', [{}], login, { fetchImpl });
+  await dataForSeoPost('/x', [{}], login, { fetchImpl, timeoutMs: TRENDS_TIMEOUT_MS });
+  await dataForSeoGet('/x', login, { fetchImpl });
+  await dataForSeoGet('/x', login, { fetchImpl, timeoutMs: DEEP_JOBS_TIMEOUT_MS });
+  assert.deepEqual(asked, [25000, TRENDS_TIMEOUT_MS, 15000, DEEP_JOBS_TIMEOUT_MS]);
+
+  const source = (name: string) => readFileSync(new URL(`../${name}/index.ts`, import.meta.url), 'utf8');
+  const ingest = source('ingest-signals');
+  const budget = Number(ingest.match(/PER_COLLECTOR_MS = ([\d_]+)/)?.[1].replaceAll('_', ''));
+  assert.ok(TRENDS_TIMEOUT_MS > 25000 && TRENDS_TIMEOUT_MS < budget, `trends ${TRENDS_TIMEOUT_MS}, budget ${budget}`);
+  assert.match(ingest, /google_trends\/explore\/live'[\s\S]{0,600}timeoutMs: TRENDS_TIMEOUT_MS/);
+  assert.match(source('collect-trials'), /task_get\/advanced[^\n]*timeoutMs: DEEP_JOBS_TIMEOUT_MS/);
 });

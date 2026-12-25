@@ -102,17 +102,24 @@ async function parseResponse<T>(response: Response, onTaskIds?: (ids: string[]) 
   return body;
 }
 
+// A live Google Trends request is answered in one paid call that often takes
+// longer than 25 seconds: cut off at 25.1 s on 2026-12-24, it lost the day's
+// reading and could not be retried. Ingest gives each source 55 seconds, so
+// this stays below that. A depth-100 jobs result is a free read, but large.
+export const TRENDS_TIMEOUT_MS = 50000;
+export const DEEP_JOBS_TIMEOUT_MS = 30000;
+
 export async function dataForSeoPost<T>(
   path: string,
   tasks: Array<Record<string, unknown>>,
   credentials: { login: string; password: string },
-  options: { acceptedTaskCodes?: number[]; fetchImpl?: typeof fetch; onTaskIds?: (ids: string[]) => void } = {},
+  options: { acceptedTaskCodes?: number[]; fetchImpl?: typeof fetch; onTaskIds?: (ids: string[]) => void; timeoutMs?: number } = {},
 ): Promise<Array<DataForSeoTask<T>>> {
   const fetchImpl = options.fetchImpl || fetch;
   // Paid POSTs are intentionally attempted once. An ambiguous response must be
   // reconciled using the caller's idempotency ledger before any resubmission.
   const response = await fetchImpl(`${DATAFORSEO_API_BASE}${path}`, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 25000),
     headers: {
       Authorization: dataForSeoAuthHeader(credentials.login, credentials.password),
       'Content-Type': 'application/json',
@@ -125,12 +132,12 @@ export async function dataForSeoPost<T>(
 export async function dataForSeoGet<T>(
   path: string,
   credentials: { login: string; password: string },
-  options: { fetchImpl?: typeof fetch } = {},
+  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<Array<DataForSeoTask<T>>> {
   const fetchImpl = options.fetchImpl || fetch;
   const response = await fetchImpl(`${DATAFORSEO_API_BASE}${path}`, {
     headers: { Authorization: dataForSeoAuthHeader(credentials.login, credentials.password) },
-    redirect: 'error', signal: AbortSignal.timeout(15000),
+    redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
   });
   return validateDataForSeoEnvelope(await parseResponse<T>(response));
 }
