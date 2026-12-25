@@ -35,6 +35,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-24, is 9.5/10 (reading 48, band 42 to 53); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 19 of 30 days (clears 2027-01-03), `trial_wikipedia` 25 (2026-12-31), `trial_trends` 21 (2027-01-18). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-18 at the earliest and reaches 30 days on 2027-02-16 (computed from the log).
 
+- The North Star file now names the goal of Krish's that this repository serves, and says in one line what the repository is there to do. Its North Star, number, target and date are unchanged. (2026-12-25)
 - **Lifecycle: live.** The index has a reading for every one of the last 30 days, completeness 0.84 on 2026-12-21 against a 0.85 target. **Live surfaces:** the public FWI with its three pillars, six US-scoped role pages, the weekly brief, Ask the Index, public REST endpoints, four hosted MCP tools, `/answers`, `/methodology`, `/changelog` (Markdown copies read back 2026-12-21; `middleware.ts` counts AI crawler visits only once `AEO_CRAWLER_TOKEN` is set, unverified), discovery files, optional accounts and free operational API keys.
 - **Watching:** issue #61, "Pulse status (rewritten daily)", is the live status; an incident files its own issue and one bounded Claude investigation. No scheduled Claude session exists for Pulse (scheduled tasks listed 2026-12-21). Schedule (readback 2026-09-21): Vercel ingest 06:00 UTC, Supabase backstop 08:00, trial collection 05:40 and 06:30, daily publication check.
 - **Inputs:** ten in the composite since 2026-10-26; nine that never moved were retired at that seam. `trial_brave_news`, `trial_brave_web` and `trial_reddit` pass gate checks 0 to 5 and are ready for a ruling (weekly audit, issue #122). `sec_exec_transitions` and the JOLTS anchor are collected at zero weight.
@@ -58,7 +59,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-24): Verify the first scheduled publication and receiver receipt against the release record in docs/PULSE_OPERATIONS.md.
+- Next (2026-12-25): Verify the first scheduled publication and receiver receipt against the release record in docs/PULSE_OPERATIONS.md.
 - Hold: the dashboard fix of 2026-12-20 (#121) was tested on fixtures only. Cleared by opening https://pulse.fractionl.ai and checking that its score and date match `/fwi-api/current`; any session with a browser can do it.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
@@ -66,7 +67,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the commercial gate of 31 October 2026 (`docs/CORPORATE_STRATEGY.md` section 8) passed with no result recorded here: 25 conversations, 10 letters of intent, 5 paid pilots. The strategy says to reposition or stop the paid benchmark if it fails. Krish records the counts, sets a new gate, or stops the offer.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-24): holds.
+- North Star check (2026-12-25): holds.
 
 ## Read next
 
