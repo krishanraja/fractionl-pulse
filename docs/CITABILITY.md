@@ -33,7 +33,7 @@ For point 9 the suggested URL must identify a date. The check reads `https://pul
 
 These checks enforce the published requirements below. Replaying a stricter check locally cannot change an earlier recorded point or confer a streak day. Before activating changes to the scorer, Krish reviews the old and new observations and confirms the public routes are ready.
 
-For Wikipedia the observed series sums Interim management, Fractional executive and Interim executive. All 144 public `trial_wikipedia` observations from 25 July through 22 December 2026 list exactly those three pages, with `Fractional_CFO` missing. The local collector requests that same set and takes a common complete week. A missing measured article makes the observation unavailable. Review any proposed change to the measured article set as a method decision. An empty Google Jobs list counts as zero only if the provider did not report a contradictory item count.
+For Wikipedia the observed series sums Interim management, Fractional executive and Interim executive. All 144 public `trial_wikipedia` observations from 25 July through 22 December 2026 list exactly those three pages, with `Fractional_CFO` missing. The local collector requests that same set and takes a common complete week, counting zero for a day Wikimedia leaves out before a page's newest reading. A missing measured article makes the observation unavailable. Review any proposed change to the measured article set as a method decision. An empty Google Jobs list counts as zero only if the provider did not report a contradictory item count.
 
 ## How it is measured (from 2026-10-26)
 

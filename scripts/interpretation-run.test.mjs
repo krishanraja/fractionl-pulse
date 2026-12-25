@@ -7,7 +7,7 @@ import {reading} from './fixtures/reading.mjs';
 const db = await postgres();
 await db.exec(migration('004'));
 const query = queryDatabase(db);
-let requested, fault, draft;
+let requested, fault, draft, format, answer;
 const fixture = edgeFixture(request => {
   if (fault === 'readback' && request.table === 'cached_insights' &&
       (request.op === 'insert' || requested > 0)) {
@@ -24,11 +24,14 @@ const items = types.map(type=>({type,title:'Measured context',body:'A fixture fo
 fixture.fetch = async (url, options) => {
   assert.equal(new URL(url).hostname,'api.openai.com');
   requested++;
-  draft=JSON.parse(options.body).messages.at(-1).content;
+  const sent=JSON.parse(options.body);
+  draft=sent.messages.at(-1).content;
+  format=sent.response_format;
   if (fault==='dropped') throw new Error('simulated private provider detail');
   if (fault==='observation lost') await db.exec("delete from signals where source='trial_trends'");
   if (fault==='correction') await db.exec("update movers set change_pct=13 where rank=1");
   await new Promise(resolve=>setTimeout(resolve,15));
+  if (answer) return answer();
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({insights:items})}}]});
 };
 const insert = async (table,data) => assert.ifError((await query({table,op:'insert',filters:[],data})).error);
@@ -38,7 +41,7 @@ const notes = () => rows('select context, insights_json from cached_insights');
 
 beforeEach(async()=>{
   requested=0;
-  fault=draft=undefined;
+  fault=draft=format=answer=undefined;
   fixture.now=Date.parse(today+'T06:00:00Z');
   await db.exec('truncate cached_insights, fwi_scores, signals, movers, pipeline_runs, measurement_revisions');
   const current = reading(today);
@@ -71,6 +74,34 @@ test('concurrent daily and refresh requests share one metered attempt and one in
   assert.equal(requested,1);
   assert.equal(replay.body.insights.length,4);
 });
+
+test('the model can cite only the measured IDs of the day', async () => {
+  assert.equal((await generate()).code, 200);
+  assert.equal(format.json_schema.strict, true);
+  const ids = format.json_schema.schema.properties.insights.items.properties.relatedSignals.items.enum;
+  const [score] = await rows(`select metadata from fwi_scores where date='${today}'`);
+  assert.deepEqual([...ids].sort(), [...score.metadata.votes.filter(v => !v.carried).map(v => v.source), today].sort());
+});
+
+const said = (content, finish_reason = 'stop') => () => Response.json({ choices: [{ finish_reason, message: { content } }] });
+for (const [cause, reply] of Object.entries({
+  http_429: () => new Response('private provider detail', { status: 429 }),
+  cut_short: said('{"insights":[', 'length'),
+  no_content: said(null),
+  unreadable: said('private provider detail'),
+  failed_evidence_check: said(JSON.stringify({ insights: items.map(i => ({ ...i, relatedSignals: ['adzuna (cfo): raw=275'] })) })),
+})) {
+  test('the receipt names why an answer was not used: ' + cause, async () => {
+    answer = reply;
+    assert.equal((await generate()).code, 502);
+    const [run] = await batch();
+    assert.equal(run.status, 'error');
+    assert.deepEqual(run.metadata, { target_date: today, cause });
+    answer = undefined;
+    assert.notEqual((await generate()).body.ok, true);
+    assert.equal(requested, 1);
+  });
+}
 
 for (const reason of ['dropped','reserve','readback','correction','observation lost']) {
   test('no false confirmation or automatic second generation after '+reason,async()=>{
