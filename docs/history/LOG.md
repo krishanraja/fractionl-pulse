@@ -4,10 +4,17 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-25 (steward)
+
+- reconciled at `3acd39c`: `NOW.md` re-stamped. Product commits since `a71e291` are the quality manual (#140, already recorded by the closeout fold) and the 2026-12-24 citability line (9.5/10, reading 48, band 42 to 53); delivery dates moved to `trial_wikipedia` 2026-12-31 and `trial_trends` 2027-01-18 (read from the log), so the earliest streak start is 2027-01-18. The five stale stamps in the digest were not re-read.
+- fixed: audit finding `recent_too_many`; two 2026-12-08 bullets rolled below.
+
 ## 2026-12-24 (steward)
 
 - reconciled at `a71e291`: `NOW.md` re-stamped. Product commits since `cd8e740` are the 23 December releases (#128, #132 to #138), already recorded by the closeout folds; the 2026-12-23 line (9.5/10, reading 49 with band 44 to 54) moves `serpapi_linkedin` to 18 of 30 days (read from the log). The five stale stamps in the digest were not re-read.
 - fixed: audit finding `where_too_many`; the dated bullets of "Where it is right now" rolled below into their own days.
+
+- rolled from NOW.md: The quality manual is at docs/QUALITY_MANUAL.md, with a pass mark, a check and a next step for each part. Pull requests now check it, run all 45 browser tests where they ran 31, and fail when a current guide is missing from either document list. (2026-12-24)
 
 ## 2026-12-23
 
@@ -49,6 +56,8 @@ describes current behaviour; NOW.md and the state doc do.
 
 ## 2026-12-08 (steward)
 
+- rolled from NOW.md: 2026-12-08 Pulse's measurements reach Control Center only through the observatory pulling pulse-export, so Pulse needs no Control Center caller or token of its own.
+- rolled from NOW.md: 2026-12-08 migrations must be applied before the functions deploy (ingest-signals, collect-trials, harvest-content-signals, generate-content-radar, content-api, export-brief, prepare-dataforseo-jobs, pulse-export), or health writes and the radar publish fail until schema and code agree.
 - reconciled at `6caf7d4`: `NOW.md` re-stamped. Product commits since `ba4069b` are the daily citability line (2026-12-07, 9/10, reading 49 with band 45 to 54; `serpapi_linkedin` slipped to 10 of 30, so the earliest streak start moves to 2027-01-02 and 30 days lands 2027-01-31, inferred from the log, not re-run) and the canonical branch sweep copy from ai-harness (#91). The five stale stamps in the digest were not re-read.
 - checked, left to a session: audit finding `north_star_check` (dated 2026-11-20, 18 days, limit 7). Only a session that re-reads the North Star may re-date it; the recalibration line is carried forward unchanged.
 

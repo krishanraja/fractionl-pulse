@@ -110,7 +110,7 @@ Base URL: `https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1`
 | `GET /fwi-feed` | Up to 26 recent readings as RSS or JSON |
 | `POST /fwi-api/trigger` | Service-role-only ingestion trigger, not public |
 
-The [OpenAPI 3.1 description](public/openapi.json) covers five public reads. See [agent integration](docs/AGENT_INTEGRATION.md) for the rollout boundary, citation rules and worked example. The optional key tracks operating limits.
+The [OpenAPI 3.1 description](public/openapi.json) covers five public reads. See [agent integration](docs/AGENT_INTEGRATION.md) for citation rules, limits and a worked example. The optional key tracks operating limits.
 
 Hosted MCP server:
 
@@ -155,7 +155,7 @@ The SEC Form D input is treated as a financing-context signal that may precede s
 
 | Layer | Stack |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Framer Motion, Recharts, React Query |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, CSS motion, inline SVG charts, React Query |
 | Backend | Supabase Postgres and Edge Functions |
 | Auth | Supabase Auth |
 | AI summaries | OpenAI model invoked from server-side functions, with caching and rate controls |
@@ -179,7 +179,7 @@ Core Edge Functions:
 
 ## Local development
 
-Requirements: current Node.js LTS and npm.
+Requirements: Node 22.15 or newer, and npm.
 
 ```bash
 git clone https://github.com/krishanraja/fractionl-pulse
@@ -204,7 +204,7 @@ SUPABASE_SERVICE_ROLE_KEY
 CRON_SECRET
 ```
 
-See [.env.example](.env.example) for the complete integration list. Never commit private keys or service-role credentials.
+See [.env.example](.env.example) for the main provider settings. Never commit private keys or service-role credentials.
 
 ### Check a dated citation
 
@@ -236,7 +236,9 @@ npm run lint
 npm test
 npm run answers:check
 npm run docs:audit
+node scripts/check-quality-manual.mjs
 npm run build
+npm run test:references
 npm run smoke:local
 ```
 
@@ -270,13 +272,17 @@ For an approved live check without a paid question, run `npm run smoke:release -
 | [Autonomous GTM playbook](docs/AUTONOMOUS_GTM_PLAYBOOK.md) | Research, scoring, messaging, qualification, and proposal rules for autonomous marketing and sales agents |
 | [Documentation governance](docs/DOCUMENTATION_GOVERNANCE.md) | Truth hierarchy, status labels, ownership, and reconciliation rules |
 | [Design system](docs/DESIGN_SYSTEM.md) | Information architecture, branding, device-specific layouts, interaction rules, and release acceptance widths |
+| [Quality manual](docs/QUALITY_MANUAL.md) | Read it before you change or judge any one part: what good means, the last result, and the change most likely to raise it |
 | [Technical specification](docs/TECHNICAL_SPEC.md) | Architecture, schema, functions, and calculations |
+| [Pulse operations](docs/PULSE_OPERATIONS.md) | Daily schedule, incidents, releases, rollback and recovery |
 | [Agent integration](docs/AGENT_INTEGRATION.md) | REST response and integration reference |
 | [MCP tool guide](docs/MCP_TOOL.md) | MCP tools and implementation examples |
 | [Data-sources roadmap](docs/DATA_SOURCES_ROADMAP.md) | Input inventory and future data work |
 | [Weekly pipeline audit](docs/WEEKLY_PIPELINE_AUDIT.md) | Operational audit runbook |
 | [Citability](docs/CITABILITY.md) | The ten-point test behind the North Star number, the rulings, and the input entry gate |
 | [Data quality strategy](docs/DATA_QUALITY_STRATEGY.md) | Validation against official statistics, and the weekly step that promotes or retires one input |
+| [Fleet wiring](docs/FLEET_WIRING.md) | What Pulse sends to Mindmaker OS, and what is not yet connected |
+| [Harness context](docs/HARNESS_CONTEXT.md) | Generated record of the shared rules this repository follows. Do not edit it |
 | [Answer hub](docs/ANSWER_HUB.md) | Question-led answer pages at `/answers`: cadence, sourcing, quality bar, how to add a post |
 
 ## Contact

@@ -27,7 +27,7 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
                                ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │              SUPABASE (Postgres + Deno Edge Functions)            │
-│  Auth · Database · Realtime · 8 core edge functions               │
+│  Auth · Database · Realtime · edge functions (see §2)             │
 └──────────────────────────────┬───────────────────────────────────┘
                                │
         ┌──────────────────────┼─────────────────────────────────┐
@@ -46,12 +46,23 @@ _Source of truth for the system as it ships today. Ten composite inputs and four
 | `prepare-dataforseo-jobs` | Submits six idempotent, normal-priority Google Jobs tasks and records their non-secret task IDs in `pipeline_runs`; chargeable POSTs are never automatically retried. A manual `retry_rejected_auth=true` is accepted only for a definitive HTTP 401 ledger with zero task IDs | Supabase `pg_cron` at 05:00 UTC + manual |
 | `ingest-signals` | Collects and guards observations, records health and verifies the dated calculation. A second slot repairs missing evidence. The first published score stands | Vercel daily 06:00 UTC (primary), Supabase `pg_cron` 08:00 UTC (backstop), and manual |
 | `calculate-fwi` | Composites signals into FWI and writes `fwi_scores`; role movers compare with the current six-role average, while non-role movers compare with the prior observation | Called by `ingest-signals` |
-| `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. Since 2026-12-22 every function with `verify_jwt = true` also refuses any role but `service_role` (`_shared/service-auth.ts`), because the gateway accepts the public anon token too. It reads the role claim rather than comparing keys: a key comparison returned 403 to every daily cron call from 2026-08-10 to 2026-08-29, when `7df98a5` removed it | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer |
+| `generate-pulse-insights` | GPT-4o-mini insight cards, 12-hour cache via `valid_until`; anchors related queries to the latest score date. Authentication is the gateway's JWT verification (`verify_jwt = true` in `supabase/config.toml`) plus the origin allowlist. Since 2026-12-22 every function with `verify_jwt = true` also refuses any role but `service_role` (`_shared/service-auth.ts`), because the gateway accepts the public anon token too. It reads the role claim rather than comparing keys: a key comparison returned 403 to every daily cron call from 2026-08-10 to 2026-08-29, when `7df98a5` removed it | Internal pipeline invocation from `api/cron/daily-ingest.ts` with the service-role bearer, and Supabase `pg_cron` at 06:20 UTC |
 | `fwi-api` | Free public `/current` and `/history?months=N` reads accept an optional `x-api-key` for rate accounting. `POST /trigger` requires the configured service bearer and only confirms verified collection work | Always-on |
 | `export-brief` | Markdown weekly intelligence brief, `?format=json` available | Always-on (`/export-brief`) |
 | `manage-api-key` | Self-serve operational API-key issuance for signed-in users: mint (POST), list (GET), revoke (DELETE). Plaintext key returned exactly once at creation; only the SHA-256 hash is stored | Called from the dashboard `/pricing` page (user JWT) |
 | `backfill-historical` | Read-only legacy weekly estimates. Requires explicit `dry_run=true`. No signal, run or score writes. Supplier requests can still incur fees | Manual preview |
 | `send-pipeline-alert` | Sends Resend transactional email (critical/warning) on cron failures | Called by Vercel cron handlers |
+| `collect-trials` | Collects two of the promoted inputs and the trial lane | Supabase `pg_cron` at 05:40 UTC |
+| `fwi-roles` | Public demand for each of the six roles over two seven-day windows | Always-on |
+| `fwi-feed` | Daily readings as a feed, each with its dated link | Always-on |
+| `fwi-verdict` | Ask the Index: streams an explanation checked against the published reading | Called from the dashboard |
+| `mcp` | Hosted MCP server, four tools ([guide](MCP_TOOL.md)) | Always-on |
+| `content-api`, `content-feed` | Public reads of the weekly Content Radar | Always-on |
+| `harvest-content-signals` | Collects the text behind the weekly Content Radar, then calls `generate-content-radar`, which writes it | Supabase `pg_cron`, Mondays 06:50 UTC |
+| `send-content-brief` | Radar email. Dormant: it sends nothing unless it is switched on and has active subscribers | Supabase `pg_cron`, Mondays 07:10 UTC |
+| `pulse-export` | Private export of measurement revisions with receipts (section 3) | A named consumer with a token |
+| `emit-event` | Passes browser events to the warehouse. Does nothing until it is configured ([fleet wiring](FLEET_WIRING.md)) | Called from the browser |
+| `create-checkout-session`, `stripe-webhook` | The retired consumer checkout. Legacy dormant ([governance](DOCUMENTATION_GOVERNANCE.md)) | None in the current product |
 
 ### Vercel Cron (`vercel.json`)
 
@@ -100,7 +111,7 @@ CREATE TABLE signals (
   date date NOT NULL,
   source text NOT NULL,                                  -- e.g. 'adzuna', 'sec_edgar', 'people_data_labs'
   signal_type text NOT NULL CHECK (signal_type IN
-    ('demand', 'supply', 'momentum', 'context')),
+    ('demand', 'supply', 'momentum', 'context', 'candidate')),  -- 'candidate' since migration 022: trial inputs
   category text NOT NULL,                                -- role name or signal category
   normalized_value numeric(5,2)
     CHECK (normalized_value BETWEEN 0 AND 100),
@@ -422,7 +433,7 @@ FWI = round( demand_score × W_d + supply_score × W_s + culture_score × W_c , 
 
 ### Confidence (data completeness)
 
-Each tracked input has a quality-and-uniqueness weight baked into `SOURCE_CONFIDENCE_WEIGHTS` (for example, Adzuna 0.12, SEC EDGAR 0.09, FRED 0.01). Completeness = `Σ achieved_weight / Σ total_weight`, rounded to 2 decimals.
+Each tracked input has a quality-and-uniqueness weight in `COMPLETENESS_WEIGHTS_V2` in `_shared/fwi-method.ts`. `SOURCE_CONFIDENCE_WEIGHTS` in `ingest-signals` is a copy. The [weights table](DATA_SOURCES_ROADMAP.md#2-source-confidence-weights) lists them. Completeness = `Σ achieved_weight / Σ total_weight`, rounded to 2 decimals.
 
 Confidence is **not** a prediction-accuracy metric — it surfaces in API responses as `meta.dataCompletenessNote`.
 
@@ -459,7 +470,7 @@ X-FWI-Label: Stable
 
 Technical limits (`TIER_LIMITS` in `fwi-api`): `free` = 1,000 requests/day, `pro` = 10,000 requests/day, `enterprise` = unlimited (`X-RateLimit-Limit: unlimited`). These labels are retained in the current schema for compatibility and do not represent the current commercial packaging. Users self-serve a free key at `/pricing` via `manage-api-key`.
 
-The [local OpenAPI 3.1 description](../public/openapi.json) defines the five public index GET routes. [Agent integration](AGENT_INTEGRATION.md) covers citations, rollout and recovery.
+The [OpenAPI 3.1 description](../public/openapi.json) defines the five public index GET routes. [Agent integration](AGENT_INTEGRATION.md) covers citations, rollout and recovery.
 
 ### Markdown brief
 
@@ -508,6 +519,8 @@ The [local OpenAPI 3.1 description](../public/openapi.json) defines the five pub
 ---
 
 ## 8. Environment Variables
+
+These lists are the main settings, not all of them. [`.env.example`](../.env.example) and the code that reads each value are the fuller record.
 
 ### Frontend (`.env.local`)
 

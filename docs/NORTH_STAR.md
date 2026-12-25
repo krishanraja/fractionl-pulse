@@ -2,6 +2,10 @@
 
 **Canonical commercial strategy:** [CORPORATE_STRATEGY.md](CORPORATE_STRATEGY.md)
 
+Serves: the goal "A dynasty that lasts" in Krish's goals (ai-harness `state/goals.yaml`), and through it the Ikigai's "What the company is worth, sold or held".
+
+Job: publish one daily number on demand for fractional leaders that others can quote, with no asks to Krish.
+
 ## Horizon
 
 > By June 2027, Pulse is the number journalists, firms and AI agents cite when they ask whether fractional leadership is growing, because it rests on the largest verified cohort of real fractional engagements anywhere.

@@ -140,7 +140,7 @@ Before release, verify the public index, role selection, all navigation states, 
 
 ### Repeatable browser checks
 
-After `npm ci`, use `npm run test:journeys` with Playwright’s matching Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed browser. This subset exercises recovery, dates, sources, role comparisons, the partner boundary, interruptions, focus and an axe scan at two sizes. Review the incomplete checks in the test attachments alongside manual keyboard, zoom, contrast, touch and screen reader work. A green scan alone cannot establish accessibility.
+After `npm ci`, use `npm run test:journeys` with Playwright’s matching Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed browser. It runs every browser test without the picture comparisons, and every pull request runs it. It covers ten widths from 320 to 1920 pixels, the overlays, recovery, dates, sources, role comparisons, the partner boundary, interruptions, focus and an axe scan at two sizes. Review the incomplete checks in the test attachments alongside manual keyboard, zoom, contrast, touch and screen reader work. A green scan alone cannot establish accessibility.
 
 The static role and reference pages share the same editorial and UI font stacks, a light paper background and a dark variant. After building, run `npm run test:references` to check their navigation and the public fallback pages. The test opens the generated files with scripts disabled, checks 44px minimum targets and verifies what receives a tap at their centre. It also covers doubled text at a phone width. Links within sentences still need a manual check for contrast and legibility.
 

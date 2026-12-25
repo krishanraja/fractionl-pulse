@@ -215,11 +215,11 @@ the evolution work never happens.
 
 ## Automation
 
-The proposed revision keeps Monday at 07:00 UTC and the existing issue permission. It can see an early publication or the prior day if the new reading is still pending. Check the date in the report. The audit and candidate evaluation must both finish, agree on that date and have complete receipts. The job keeps the evidence for 90 days. Run `node --test scripts/weekly-*.test.mjs` for the simulated reporting and recovery checks.
+`.github/workflows/weekly-pipeline-audit.yml` runs on Mondays at 07:00 UTC and may write issues. It can see an early publication or the prior day if the new reading is still pending. Check the date in the report. The audit and candidate evaluation must both finish, agree on that date and have complete receipts. The job keeps the evidence for 90 days. Run `node --test scripts/weekly-*.test.mjs` for the simulated reporting and recovery checks.
 
 Krish owns follow-up. An AMBER result keeps a review issue open. A RED result or incomplete report fails the job after reporting. An incomplete check leaves older findings in place. A same-week rerun reconciles its issue without adding another week to outstanding findings. Check the stored replacement before closing anything. Only a verified green pair can mark former incidents resolved. Verify mailbox delivery independently. A healthy audit never authorises trial promotion.
 
-Before enabling this workflow revision, review issue access and reporting rules, and test in an authorised isolated repository. A missing artifact, malformed receipt or failed issue readback blocks normal closeout. Preserve the open incidents and investigate the named step. Restore the prior workflow and scripts together if needed and suspend automated closeout until the cause is understood. Do not reconstruct or overwrite a lost receipt from memory.
+Before changing this workflow, review issue access and reporting rules, and test in an authorised isolated repository. A missing artifact, malformed receipt or failed issue readback blocks normal closeout. Preserve the open incidents and investigate the named step. Restore the prior workflow and scripts together if needed and suspend automated closeout until the cause is understood. Do not reconstruct or overwrite a lost receipt from memory.
 
 **No scheduled session does the judgement halves, §2 and §8** (scheduled tasks
 listed 2026-12-21; none is for Pulse). They happen only when someone runs

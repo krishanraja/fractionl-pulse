@@ -86,7 +86,7 @@ Current MCP tools:
 - `get_content_radar`
 - `get_content_brief`
 
-Anonymous reads are free. The [local OpenAPI description](../public/openapi.json) covers the five public GET routes. Check the deployed response during rollout. See [integration guidance](AGENT_INTEGRATION.md) for exact dates, gaps, optional key limits and citations.
+Anonymous reads are free. The [OpenAPI description](../public/openapi.json) covers the five public GET routes. See [integration guidance](AGENT_INTEGRATION.md) for exact dates, gaps, optional key limits and citations.
 
 ## Operating rules
 
@@ -110,7 +110,7 @@ An agent may research public information, score prospects, prepare briefs, draft
 - Do not promise private cohorts before record-count, privacy, and three-partner independence thresholds are met.
 - Never position advertising companies, publishers, media, journalists, or individual executives as the primary buyer.
 - Never present legacy consumer subscription, checkout, Stripe, or waitlist infrastructure as a live offer.
-- Use `meta.asOf` to verify freshness against the 09:00 UTC daily cutoff. Older responses use a Sunday marker for `meta.nextUpdate`. The candidate reports the next daily deadline. Neither is proof of a successful collection.
+- Use `meta.asOf` to verify freshness against the 09:00 UTC daily cutoff. `meta.nextUpdate` gives the next daily deadline since the release of 23 December 2026. Responses saved before that carry a Sunday marker. Neither is proof of a successful collection.
 - Quote the date, score, band, label and coverage. Use `meta.fullCitation` when available. Open `https://pulse.fractionl.ai/?week=YYYY-MM-DD` with the exact as-of date and confirm the document before citing it.
 
 ## Primary call to action
