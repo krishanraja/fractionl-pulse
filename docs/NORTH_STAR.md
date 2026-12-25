@@ -2,9 +2,9 @@
 
 **Canonical commercial strategy:** [CORPORATE_STRATEGY.md](CORPORATE_STRATEGY.md)
 
-Serves: the goal "A dynasty that lasts" in Krish's goals (ai-harness `state/goals.yaml`), and through it the Ikigai's "What the company is worth, sold or held".
+Serves: the goal "He owns a group of companies built to last for generations", which is one of Krish's goals (they are kept in ai-harness `state/goals.yaml`). Pulse, a daily number about how much companies want part-time leaders, is one of Krish's four smaller products, which have to run by themselves. The goal comes from this line of his Ikigai, which is his written purpose, in his own words: "What the company is worth, sold or held."
 
-Job: publish one daily number on demand for fractional leaders that others can quote, with no asks to Krish.
+Job: publish one number a day that shows how much companies want part-time leaders, so that other people quote it, without asking Krish for anything.
 
 ## Horizon
 
