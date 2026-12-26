@@ -6,11 +6,12 @@ import { currentSnapshot } from '../supabase/functions/_shared/public-reading.ts
 import { roleSnapshot } from '../supabase/functions/_shared/public-roles.ts';
 import { ROLES } from '../supabase/functions/_shared/role-windows.ts';
 import { publicationCache } from '../supabase/functions/_shared/reading.ts';
+import { BOLD, REGULAR } from './_card-fonts.ts';
 
 export const config = { runtime: 'edge' };
 const API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/';
 const h = React.createElement;
-type Card = { heading: string; value: string; caption: string; note: string; date?: string; role: boolean };
+type Card = { heading: string; value: string; caption: string; note: string; date?: string; role: boolean; band?: { low: number; high: number } };
 
 async function read(path: string) {
   try {
@@ -72,6 +73,7 @@ export async function preview(req: Request): Promise<Card> {
     role: false,
     value: String(market.score),
     date: market.asOf,
+    band: market.band,
     caption: `${market.label} · Band ${market.band.low} to ${market.band.high}`,
     note: `${
       Math.round(market.coverage * 100)
@@ -82,47 +84,55 @@ export async function preview(req: Request): Promise<Card> {
 export default async function handler(req: Request) {
   const card = await preview(req);
   const date = card.date ? `${card.role ? 'Week ending' : 'Reading of'} ${card.date}` : '';
-  const ink = '#07172a', paper = '#fbf7ed', amber = '#f5c463', muted = '#c3ccda';
+  // The card is the top of the page: the reading hangs at its own value on the 0 to 100 scale.
+  const ink = '#0a1b3d', paper = '#f8dedb', tone = '#f2ccc6', band = '#e6aca6', soft = '#37416b', grid = '#cb645d';
+  const WIDTH = 1088, TOP = 236, FIELD = 268, SIZE = 268;
+  const at = (points: number) => Math.round(points / 100 * WIDTH);
   const block = (style: React.CSSProperties, ...children: React.ReactNode[]) =>
     h('div', { style: { display: 'flex', ...style } }, ...children);
+  const place = (style: React.CSSProperties, ...children: React.ReactNode[]) =>
+    block({ position: 'absolute', ...style }, ...children);
+  const zones = [['Contracting', 0, 30], ['Cooling', 30, 45], ['Stable', 45, 60], ['Growing', 60, 75], ['Surging', 75, 100]] as const;
+  const value = card.value ? Number(card.value) : null;
+  // B612's figures are all half the type size wide, less the tracking.
+  const half = card.value.length * SIZE * 0.445 / 2;
+  const centre = value === null ? 0 : Math.min(WIDTH - half, Math.max(half, at(value)));
   const el = block(
-    {
-      boxSizing: 'border-box',
-      width: 1200,
-      height: 630,
-      flexDirection: 'column',
-      backgroundColor: ink,
-      color: paper,
-      padding: '54px 68px',
-      justifyContent: 'space-between',
-      fontFamily: 'sans-serif',
-    },
-    block(
-      { justifyContent: 'space-between', alignItems: 'center' },
-      block({ fontSize: 26, letterSpacing: 4, color: amber, fontWeight: 700 }, 'PULSE BY FRACTIONL'),
-      block({ fontSize: 28, color: paper }, date),
-    ),
-    block(
-      { flexDirection: 'column' },
-      block({ fontSize: 62, fontWeight: 700, letterSpacing: -2 }, card.heading),
-      card.value
-        ? block(
-          { alignItems: 'baseline' },
-          block({ fontSize: 174, fontWeight: 700, color: amber, lineHeight: 1.12 }, card.value),
-          block({ fontSize: 35, color: muted, marginLeft: 16 }, 'of 100'),
-        )
-        : null,
-      block({ fontSize: 40, marginTop: 8, color: card.value ? paper : amber }, card.caption),
-    ),
-    block(
-      { borderTop: '2px solid #465469', paddingTop: 24, fontSize: 26, color: muted, justifyContent: 'space-between' },
-      block({}, card.note),
-      block({}, 'pulse.fractionl.ai'),
-    ),
+    { position: 'relative', width: 1200, height: 630, backgroundColor: paper, color: ink, fontFamily: 'B612', letterSpacing: -0.2 },
+    place({ left: 56, top: 42, alignItems: 'center' },
+      block({ position: 'relative', width: 44, height: 20 },
+        place({ left: 0, top: 8, width: 44, height: 4, backgroundColor: ink }),
+        place({ left: 0, top: 2, width: 4, height: 16, backgroundColor: ink }),
+        place({ left: 40, top: 2, width: 4, height: 16, backgroundColor: ink }),
+        place({ left: 17, top: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: ink })),
+      block({ fontSize: 28, fontWeight: 700, letterSpacing: -0.6, marginLeft: 12 }, 'Pulse by Fractionl')),
+    place({ right: 56, top: 44, fontSize: 25, color: soft }, date),
+    place({ left: 53, top: 88, fontSize: 80, lineHeight: 1, fontWeight: 700, letterSpacing: -3.4 }, card.heading),
+    place({ left: 56, top: TOP, width: WIDTH, height: FIELD, borderTop: `3px solid ${ink}`, borderBottom: `3px solid ${ink}` },
+      ...[30, 60].map(from => place({ left: at(from), top: 0, bottom: 0, width: at(15), backgroundColor: tone })),
+      card.band ? place({ left: at(card.band.low), top: 0, bottom: 0, width: at(card.band.high - card.band.low), backgroundColor: band }) : null,
+      ...[30, 45, 60, 75].map(n => place({ left: at(n), top: 0, bottom: 0, width: 1, backgroundColor: grid }))),
+    ...zones.map(([name, from, to]) => place(
+      { left: 56 + at(from), top: TOP - 38, width: at(to - from), justifyContent: 'center', fontSize: 23, lineHeight: 1,
+        color: card.caption.startsWith(name) ? ink : soft, fontWeight: card.caption.startsWith(name) ? 700 : 400 }, name)),
+    value === null ? null : place(
+      { left: 56 + centre - 300, top: TOP + (card.band ? 14 : 28), width: 600, justifyContent: 'center', fontSize: SIZE, lineHeight: 0.8, fontWeight: 700, letterSpacing: -SIZE * 0.055 },
+      card.value),
+    card.band ? place({ left: 56 + at(card.band.low), top: TOP + FIELD - 31, width: Math.max(3, at(card.band.high - card.band.low)), height: 12, backgroundColor: ink }) : null,
+    place({ left: 56, top: 524, fontSize: 36, lineHeight: 1, fontWeight: 700, letterSpacing: -1 }, card.caption),
+    place({ left: 56, right: 56, top: 576, justifyContent: 'space-between', fontSize: 24, lineHeight: 1, color: soft },
+      block({}, card.note), block({}, 'pulse.fractionl.ai')),
   );
   // Passing a header through ImageResponse options appends to the
   // library's one-year immutable default. Replace that default in place.
-  const image = new ImageResponse(el, { width: 1200, height: 630 });
+  const image = new ImageResponse(el, {
+    width: 1200,
+    height: 630,
+    fonts: [
+      { name: 'B612', data: REGULAR, weight: 400, style: 'normal' },
+      { name: 'B612', data: BOLD, weight: 700, style: 'normal' },
+    ],
+  });
   image.headers.set('Cache-Control', card.date ? publicationCache(card.date) : 'no-store');
   return image;
 }

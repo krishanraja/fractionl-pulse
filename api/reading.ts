@@ -29,7 +29,7 @@ function documentFor(day: string | null, row: ArchiveRow | null, status: number,
     <h2>Citation</h2>
     <p class="citation">${escape(line)}</p>
     <p>This US index measures hiring activity, executive availability and market interest. It has yet to pass external validation. This page shows the latest verified version of the dated reading.</p>`
-    : `<h1>${title}</h1><p>${status === 400 ? 'Use a single calendar date in YYYY-MM-DD format, up to today.' :
+    : `<h1>${day ? title.replace(day, `<span class="day">${day}</span>`) : title}</h1><p>${status === 400 ? 'Use a single calendar date in YYYY-MM-DD format, up to today.' :
       status === 404 ? 'There is no public reading for that day.' : 'Pulse could not verify this date. Try again later.'} No other day has been substituted.</p>`;
 
   return `<!doctype html>
@@ -41,16 +41,24 @@ function documentFor(day: string | null, row: ArchiveRow | null, status: number,
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 ${row ? `<link rel="canonical" href="${SITE}/reading?week=${day}">` : '<meta name="robots" content="noindex">'}
 <style>
-  body{margin:0;background:#fbf7ed;color:#07172a}
-  .reading-document{box-sizing:border-box;max-width:44rem;margin:auto;padding:clamp(1rem,5vw,3rem);font:1rem/1.55 Georgia,serif;overflow-wrap:anywhere}
-  .reading-document :is(.date,nav){font:700 .875rem/1.5 Arial,sans-serif}
-  .reading-document h1,.reading-document h2{font-weight:400;line-height:1.1}
-  .reading-document .reading{margin:.5rem 0;font-size:1.5rem}
-  .reading-document .reading strong{font:400 clamp(4rem,15vw,7rem)/1 Georgia,serif;margin-right:.5rem}
-  .reading-document .citation{padding:1rem;background:#f2ebdd;user-select:all}
-  .reading-document nav{border-top:1px solid #9d988c;display:flex;flex-wrap:wrap;gap:0 1.5rem}
-  .reading-document a{color:inherit;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:3px}
-  .reading-document a:focus-visible{outline:2px solid #07172a;outline-offset:3px}
+  @font-face{font-family:"B612";src:url("/fonts/b612-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+  @font-face{font-family:"B612";src:url("/fonts/b612-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
+  @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-400.woff2") format("woff2");font-weight:400;unicode-range:U+0028-0029;font-display:swap}
+  @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-700.woff2") format("woff2");font-weight:700;unicode-range:U+0028-0029;font-display:swap}
+  body{margin:0;background:#f8dedb;color:#0a1b3d}
+  .reading-document{box-sizing:border-box;max-width:95rem;margin:auto;padding:16px 16px 40px;font:400 1.0625rem/1.55 "Pulse Parens","B612",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
+  .reading-document p{max-width:44rem;margin:0 0 12px;text-wrap:pretty}
+  .reading-document :is(.date,nav){font-weight:700}
+  .reading-document h1{font-size:clamp(2.5rem,13.4vw,5.5rem);line-height:.94;letter-spacing:-.042em;margin:14px 0 22px -.04em;text-wrap:balance}
+  .reading-document .day{white-space:nowrap}
+  .reading-document h2{font-size:1.625rem;line-height:1.15;letter-spacing:-.025em;margin:34px 0 10px}
+  .reading-document .reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 24px;max-width:none;margin:0 0 20px;padding:26px 0 22px;border-block:2px solid #0a1b3d;font-size:2.75rem;line-height:1;font-weight:700;letter-spacing:-.04em}
+  .reading-document .reading strong{font-size:clamp(8.5rem,24vw,17.25rem);line-height:.8;letter-spacing:-.055em}
+  .reading-document .citation{max-width:none;padding:22px 20px 24px;background:#0a1b3d;color:#f8dedb;font-size:1.1875rem;line-height:1.45;user-select:all}
+  .reading-document nav{border-top:2px solid #0a1b3d;margin-top:34px;padding-top:10px;display:flex;flex-wrap:wrap;gap:0 1.5rem}
+  .reading-document a{color:inherit;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.2em}
+  .reading-document a:focus-visible{outline:3px solid #0a1b3d;outline-offset:3px}
+  @media(min-width:64rem){.reading-document{padding:20px 40px 56px}}
 </style>
 ${day ? '<script type="module" src="/dated-entry.js"></script>' : ''}
 </head>
