@@ -134,7 +134,7 @@ export default function DataHealthCard({ reading }: { reading: FWIData | null })
                             <span><b>{states[item.status]}</b>{item.checked && <> <i>·</i> <time dateTime={item.checked}>{utc(item.checked)}</time></>}</span>
                             {!healthy && item.success && <span>Last success <i>·</i> <time dateTime={item.success}>{utc(item.success)}</time></span>}
                             {key !== 'context' && receipt && (
-                              <span>{vote ? `${vote.carried ? 'Carried from' : 'Vote dated'} ${vote.date}` : 'No vote in this reading'}</span>
+                              <span><Dates>{vote ? `${vote.carried ? 'Carried from' : 'Vote dated'} ${vote.date}` : 'No vote in this reading'}</Dates></span>
                             )}
                           </div>
                           {value !== undefined && <b className="pl-val">{value}</b>}

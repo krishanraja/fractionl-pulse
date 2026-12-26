@@ -397,11 +397,11 @@ const PulseInstrument = ({
             <p role="status" aria-live="polite">Retrieving the reading.</p>
           ) : (
             <ul>
-              <li>FWI {score} on {data.asOf}{data.today.range && ` (band ${data.today.range.low} to ${data.today.range.high})`}.</li>
+              <li><Dates>FWI {score} on {data.asOf}{data.today.range && ` (band ${data.today.range.low} to ${data.today.range.high})`}.</Dates></li>
               {estimated && <li>Supply is a simulated estimate.</li>}
               <li>Hiring activity was {componentScore(data.today.demand.score)}.</li>
               <li>{legacy ? 'Reported' : 'Weighted'} data coverage was {coverage}%.</li>
-              {previous && <li>30 days earlier, {previous.overall} on {previous.date}.</li>}
+              {previous && <li><Dates>30 days earlier, {previous.overall} on {previous.date}.</Dates></li>}
               {copy?.carry && <li><Dates>{copy.carry}</Dates></li>}
             </ul>
           )}
@@ -529,13 +529,13 @@ const PulseInstrument = ({
           )}
           {refreshFailed && (
             <p role="status" className="pulse-read-warning pl-warning">
-              Refresh failed. Showing the last verified reading from {data?.asOf}.
+              <span><Dates>Refresh failed. Showing the last verified reading from {data?.asOf}.</Dates></span>
               <button type="button" onClick={onRefresh} aria-disabled={refreshing}>Retry</button>
             </p>
           )}
           {!pinned && stale && !unavailable && (
             <p role="status" className="pulse-read-warning pl-warning">
-              Last available reading from {data.asOf}. The daily update is overdue. Cite only as historical.
+              <span><Dates>Last available reading from {data.asOf}. The daily update is overdue. Cite only as historical.</Dates></span>
               {!refreshFailed && <button type="button" onClick={onRefresh} aria-disabled={refreshing}>Check again</button>}
             </p>
           )}

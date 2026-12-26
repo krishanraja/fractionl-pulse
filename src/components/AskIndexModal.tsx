@@ -247,7 +247,7 @@ export default function AskIndexModal({ open, onOpenChange, defaultRole, initial
                   <button className="pulse-note-link" type="button" onClick={cancel}>Stop request</button>
                 </>
               ) : message ? <p id="ask-feedback" role="alert">{message}</p> : review?.state === 'ready' && basis ? (
-                <p id="ask-feedback" role="status">Updated reading for {basis.date}. The FWI is {basis.fwi_score} ({basis.band.low} to {basis.band.high}). Review your question and send it again.</p>
+                <p id="ask-feedback" role="status"><Dates>Updated reading for {basis.date}. The FWI is {basis.fwi_score} ({basis.band.low} to {basis.band.high}). Review your question and send it again.</Dates></p>
               ) : answer ? (
                 <>
                   <dl>

@@ -162,3 +162,33 @@ test('votes and roles are read one at a time', async ({ page }) => {
   await expect(votes.nth(1)).toHaveText(/^Adzuna US jobs\s*\d/);
   await expect(page.getByRole('list', { name: 'Fractional CFO' }).getByRole('listitem').filter({ hasText: /^Fractional CMO/ })).toHaveCount(1);
 });
+
+for (const width of [320, 344, 390, 1100]) {
+  test(`no date is split across two lines at ${width}px`, async ({ page }) => {
+    test.slow(); // seven views
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = await installFixtures(page);
+    const split = () => page.evaluate(() => {
+      const found: string[] = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        for (const hit of node.textContent!.matchAll(/\d{4}-\d{2}-\d{2}/g)) {
+          const range = document.createRange();
+          range.setStart(node, hit.index);
+          range.setEnd(node, hit.index + hit[0].length);
+          if (new Set([...range.getClientRects()].map(r => Math.round(r.top))).size > 1) found.push(node.textContent!.trim());
+        }
+      }
+      return found;
+    });
+    for (const path of ['/', '/?week=2026-12-20', '/?view=role', '/?view=signals', '/?view=insights', '/?view=data']) {
+      await page.goto(path);
+      await expect(page.locator('main')).toContainText(/\d{4}-\d{2}-\d{2}/);
+      expect(await split(), path).toEqual([]);
+    }
+    // An overdue reading adds a sentence of its own above the title.
+    fixture.scores = fixture.scores.slice(4);
+    await page.goto('/');
+    await expect(page.locator('.pl-warning')).toContainText('2026-12-18');
+    expect(await split(), 'overdue').toEqual([]);
+  });
+}
