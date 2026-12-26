@@ -1,8 +1,8 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-25
-head: 3acd39c
+as_of: 2026-12-26
+head: 137d200
 lifecycle: live
 production_url: https://pulse.fractionl.ai
 state_doc: docs/DOCUMENTATION_GOVERNANCE.md
@@ -31,9 +31,9 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-25)
+## Where it is right now (as of 2026-12-26)
 
-<!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-24, is 9.5/10 (reading 48, band 42 to 53); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 19 of 30 days (clears 2027-01-03), `trial_wikipedia` 25 (2026-12-31), `trial_trends` 21 (2027-01-18). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-18 at the earliest and reaches 30 days on 2027-02-16 (computed from the log).
+<!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-25, is 9.5/10 (reading 48, band 42 to 53); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 19 of 30 days (clears 2027-01-03), `trial_wikipedia` 25 (2027-01-09), `trial_trends` 20 (2027-01-20). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-20 at the earliest and reaches 30 days on 2027-02-18 (computed from the log).
 
 - The two lines in the North Star file that say which of Krish's goals this project helps, and what the project is for, are now plain sentences that make sense to someone who has never seen it. The North Star, its number, target and date are unchanged. (2026-12-25)
 - Two more inputs failed on 24 and 25 December after the 23 December release. Wikipedia: Wikimedia leaves out a day on which a page had no views, and the new common-week rule read that gap as unmeasured. A gap before a page's newest reading now counts as zero; days after it stay unknown. Daily interpretation: the reason was not kept, so its cause is not established. The likeliest is an annotated citation, which the new exact-ID check refuses, so the model now picks from the measured IDs and the run's receipt names why an answer was not used. (2026-12-25)

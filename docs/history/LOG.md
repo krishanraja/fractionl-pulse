@@ -4,6 +4,10 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-26 (steward)
+
+- reconciled at `137d200`: `NOW.md` re-stamped. Product commits since `3acd39c` are #141 to #146 (already recorded by the closeout folds) and the 2026-12-25 citability line (9.5/10, reading 48, band 42 to 53); delivery dates moved to `trial_wikipedia` 2027-01-09 and `trial_trends` 20 of 30 days (2027-01-20, read from the log), so the earliest streak start is 2027-01-20. The five stale stamps in the digest were not re-read.
+
 ## 2026-12-25 (steward)
 
 - reconciled at `3acd39c`: `NOW.md` re-stamped. Product commits since `a71e291` are the quality manual (#140, already recorded by the closeout fold) and the 2026-12-24 citability line (9.5/10, reading 48, band 42 to 53); delivery dates moved to `trial_wikipedia` 2026-12-31 and `trial_trends` 2027-01-18 (read from the log), so the earliest streak start is 2027-01-18. The five stale stamps in the digest were not re-read.
