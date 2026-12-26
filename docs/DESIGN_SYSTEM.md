@@ -100,7 +100,7 @@ B612 draws round brackets as square ones, which would turn "(band 42 to 53)" int
 |---|---|---|---|---|
 | The reading | 276px | 44% of the width, 136 to 176px | 700 | -0.055em |
 | Page title, index | 56 to 88px | 44 to 64px | 700 | -0.042em |
-| Page title, every other page | 44 to 68px | 36 to 56px, 32 to 56px on answers and the methodology | 700 | -0.042em |
+| Page title, every other page | 44 to 68px | 36 to 56px, 28 to 56px on answers and the methodology | 700 | -0.042em |
 | Level word (Stable) | 56px | 44px | 700 | -0.04em |
 | Section title, large | 44px | 36px | 700 | -0.04em |
 | Section title | 26px | 22 to 24px | 700 | -0.025em |

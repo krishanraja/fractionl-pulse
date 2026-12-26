@@ -4,6 +4,18 @@ import type { FWIData } from '@/lib/types';
 
 const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 
+// What each mark on the tape is, in the words the page already uses for it.
+function DayKey({ votes, carried = false }: { votes: boolean; carried?: boolean }) {
+  return (
+    <p className="pl-daykey">
+      <span><i className="pl-key pl-key-dot" aria-hidden="true" />Reading</span>
+      <span><i className="pl-key pl-key-band" aria-hidden="true" />Band</span>
+      {votes && <span><i className="pl-key pl-key-vote" aria-hidden="true" />Voting inputs</span>}
+      {carried && <span><i className="pl-key pl-key-hollow" aria-hidden="true" />Carried</span>}
+    </p>
+  );
+}
+
 // Seven calendar days on the reading's own scale. Each day keeps its place:
 // its votes are the small ticks, its band the bar, its reading the dot.
 // A day with no verified reading stays as an empty row and is never joined up.
@@ -18,6 +30,7 @@ export function RecentReadings({ data, mobile = false }: { data: FWIData | null;
             {Array.from({ length: 7 }, (_, i) => <li key={i}><Row className="pl-row-day" /></li>)}
           </ol>
         </Field>
+        <DayKey votes={!mobile} />
       </figure>
     );
   }
@@ -50,13 +63,7 @@ export function RecentReadings({ data, mobile = false }: { data: FWIData | null;
           ))}
         </ol>
       </Field>
-      {/* What each mark on the tape is, in the words the page already uses for it. */}
-      <p className="pl-daykey">
-        <span><i className="pl-key pl-key-dot" aria-hidden="true" />Reading</span>
-        <span><i className="pl-key pl-key-band" aria-hidden="true" />Band</span>
-        {!mobile && <span><i className="pl-key pl-key-vote" aria-hidden="true" />Voting inputs</span>}
-        {!mobile && days.some(d => d.day?.votes.some(v => v.carried)) && <span><i className="pl-key pl-key-hollow" aria-hidden="true" />Carried</span>}
-      </p>
+      <DayKey votes={!mobile} carried={!mobile && days.some(d => d.day?.votes.some(v => v.carried))} />
       {count < 7 && <p className="pl-gap-note">A gap means no verified reading for that date.</p>}
     </figure>
   );

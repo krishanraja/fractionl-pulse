@@ -114,7 +114,8 @@ body {
 .font-primary, .font-display { font-family: var(--pl-font); letter-spacing: -.015em; }
 
 /* ---------- the frame ---------- */
-.pl-date { white-space: nowrap; }
+/* A date moves to the next line whole, and parts only where it is wider than the line itself. */
+.pl-date { display: inline-block; max-width: 100%; }
 .pl-root { -webkit-print-color-adjust: exact; print-color-adjust: exact; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; overflow-x: clip; background: var(--pl-paper); color: var(--pl-ink); font: 400 1rem/1.5 var(--pl-font); letter-spacing: -.008em; word-spacing: -.04em; }
 :where(.pl-root) *, :where(.pl-root) *::before, :where(.pl-root) *::after { box-sizing: border-box; }
 :where(.pl-root) :where(h1, h2, h3, p, ul, ol, figure) { margin: 0; padding: 0; }
@@ -245,7 +246,7 @@ body {
 
 /* the day's votes, under the number they produce */
 .pl-row-strip { border-top: 1px solid var(--pl-rule); }
-.pl-row-strip .pl-g { padding: 12px 0 14px; display: grid; gap: 3px; align-content: center; }
+.pl-row-strip .pl-g { padding: 6px 0; display: grid; gap: 3px; align-content: center; }
 .pl-row-strip .pl-g strong { font-size: 1.0625rem; }
 .pl-row-strip .pl-g small { font-size: var(--pl-note); line-height: 1.4; color: var(--pl-ink-soft); }
 .pl-row-strip .pl-c { min-height: 56px; }
@@ -434,7 +435,7 @@ body {
   .pl-index .pl-num { font-size: 13rem; top: 22px; }
   .pl-index .pl-facts { padding-top: 14px; gap: 1px; font-size: 1.0625rem; }
   .pl-index .pl-level { font-size: 3rem; margin-bottom: 8px; }
-  .pl-index .pl-row-strip .pl-g { min-height: 70px; padding: 6px 0; }
+  .pl-index .pl-row-strip .pl-g { min-height: 84px; }
   .pl-index .pl-cite-in { padding: 16px 0 18px; }
   .pl-index .pl-cite-text { font-size: 1.1875rem; }
 }
@@ -820,14 +821,18 @@ body {
   .pl-plot-today .pl-facts { display: grid; grid-template-columns: 1fr auto; }
   .pl-facts-pair { display: flex; gap: 24px; align-self: center; }
 }
-@media (max-width: 339.98px) { .pl-plot-today .pl-facts.pl-g { font-size: .875rem; gap: 0 6px; } }
+@media (max-width: 339.98px) { .pl-plot-today .pl-facts.pl-g { font-size: .875rem; gap: 0 6px; } .pl-row-signal .pl-g strong { font-size: .9375rem; } }
+@media (max-width: 599.98px) { #signals-heading { min-height: 2em; } }
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .pl-row-source.is-stale .pl-g span i { display: none; }
+  .pl-row-source.is-stale .pl-g span time { display: block; }
+}
 @media (max-width: 379.98px) {
   .pl-plot-today .pl-facts { font-size: .9375rem; }
   .pl-asof .pl-icon { margin-left: -8px; }
 }
 /* A dated reading has its own line above the title, so the title takes one line for it. */
 @media (max-width: 1023.98px) and (orientation: portrait) {
-  #signals-heading { min-height: 2em; }
   .pl-pinned { flex-wrap: nowrap; gap: 4px 10px; padding: 4px 0; line-height: 1.35; }
   .pl-pinned span { flex: 1; min-width: 0; }
   .pl-pinned button { flex: none; }
@@ -896,7 +901,7 @@ body {
 @media (max-width: 1023.98px) { .pl-lede-deck { justify-self: auto; } }
 
 /* ---------- nothing moves when the reading arrives ---------- */
-@media (min-width: 1024px) { .pl-row-strip .pl-g { min-height: 80px; } }
+@media (min-width: 1024px) { .pl-row-strip .pl-g { min-height: 84px; } }
 .pl-cite-room { visibility: hidden; }
 .pl-row-day .pl-g { min-height: var(--pl-row); }
 .pl-pending { font-size: 1rem; line-height: 1.75; color: var(--pl-ink-soft); }
@@ -1000,6 +1005,6 @@ body {
   .pl-ticks line, .pl-grid { stroke: CanvasText; }
   .pl-bandmark { fill: CanvasText; }
   .pl-wordmark { forced-color-adjust: none; background: #f8dedb; padding: 3px; box-sizing: content-box; }
-  .pl-row-role.is-selected, .pl-row-week.is-selected { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .pl-row-role.is-selected, .pl-row-week.is-selected { outline: 2px solid CanvasText; outline-offset: 4px; }
   .pl-thumb { border-top: 2px solid CanvasText; }
 }

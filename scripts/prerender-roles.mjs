@@ -135,7 +135,7 @@ html{background:var(--bg)}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
 h1,h2,h3{text-wrap:balance}
 p,li,dd{text-wrap:pretty}
-.d{white-space:nowrap}
+.d{display:inline-block;max-width:100%}
 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 a:hover{text-decoration-thickness:2px}
 a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
