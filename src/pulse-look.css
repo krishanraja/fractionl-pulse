@@ -424,6 +424,9 @@ body {
 @media (max-width: 1023.98px) {
   :root { --pl-pad: 16px; --pl-gutter: 100%; --pl-gap: 0px; --pl-row: 22px; --pl-note: .875rem; }
   .pl-root { padding-bottom: 64px; }
+  /* A control that takes focus stops above the bar at the thumb, never under it. */
+  html:has(.pl-thumb) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .pl-main :is(a, button, select, input, textarea) { scroll-margin-bottom: 16px; }
   .pl-top-in { min-height: 58px; gap: 12px; }
   .pl-wordmark { height: 14px; }
   .pl-brand { gap: 11px; }
