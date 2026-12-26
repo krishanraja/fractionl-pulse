@@ -135,6 +135,7 @@ html{background:var(--bg)}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
 h1,h2,h3{text-wrap:balance}
 p,li,dd{text-wrap:pretty}
+.d{white-space:nowrap}
 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 a:hover{text-decoration-thickness:2px}
 a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
@@ -257,7 +258,8 @@ export const FONTS = '<link rel="preload" href="/fonts/b612-latin-700-normal.wof
 /** A day and its month stay on one line. Text only: tags, attributes and preformatted lines are left alone. */
 const SPLIT = /(\d{1,2}) ((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)( (\d{4}))?\b/g;
 export const holdDates = (html) => html.replace(/<pre[\s\S]*?<\/pre>|<[^>]+>|[^<]+/g, (part) => (part[0] === '<' ? part
-  : part.replace(SPLIT, (all, day, month, _, year) => `${day}&nbsp;${month}${year ? `&nbsp;${year}` : ''}`)));
+  : part.replace(SPLIT, (all, day, month, _, year) => `${day}&nbsp;${month}${year ? `&nbsp;${year}` : ''}`)
+    .replace(/(?<![=/\w-])\d{4}-\d{2}-\d{2}(?: to \d{4}-\d{2}-\d{2})?(?![\w-])/g, '<span class="d">$&</span>')));
 
 /** The product's own top rule, as the app draws it, for pages that ship without the app. */
 export const TOP = `<header class="top"><div><a href="/"><img src="/fractionl-wordmark.png" width="434" height="75" alt="Fractionl"><strong><svg viewBox="0 0 34 16" aria-hidden="true" focusable="false"><path d="M0 6.5h34v3H0zM0 2h3v12H0zM31 2h3v12h-3z"/><circle cx="19" cy="8" r="6"/></svg>Pulse</strong></a></div></header>`;

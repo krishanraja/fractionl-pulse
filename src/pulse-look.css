@@ -816,6 +816,11 @@ body {
   .pl-row-source .pl-g span i { display: none; }
   .pl-row-source .pl-g span time { display: block; }
 }
+@media (min-width: 600px) and (max-width: 1023.98px) {
+  .pl-plot-today .pl-facts { display: grid; grid-template-columns: 1fr auto; }
+  .pl-facts-pair { display: flex; gap: 24px; align-self: center; }
+}
+@media (max-width: 339.98px) { .pl-plot-today .pl-facts.pl-g { font-size: .875rem; gap: 0 6px; } }
 @media (max-width: 379.98px) {
   .pl-plot-today .pl-facts { font-size: .9375rem; }
   .pl-asof .pl-icon { margin-left: -8px; }

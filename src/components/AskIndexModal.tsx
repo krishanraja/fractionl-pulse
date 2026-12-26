@@ -3,6 +3,7 @@ import { ArrowRight, Loader2, X } from 'lucide-react';
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
+import { Dates } from '@/components/Dates';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { useMediaQuery } from '@/hooks/use-mobile';
 import { emitEvent } from '@/lib/attribution';
@@ -251,11 +252,11 @@ export default function AskIndexModal({ open, onOpenChange, defaultRole, initial
                 <>
                   <dl>
                     <dt>Fact</dt>
-                    <dd id="ask-feedback">{answer.fact}</dd>
+                    <dd id="ask-feedback"><Dates>{answer.fact}</Dates></dd>
                     <dt>Interpretation</dt>
-                    <dd>{answer.interpretation}</dd>
+                    <dd><Dates>{answer.interpretation}</Dates></dd>
                     <dt>Action</dt>
-                    <dd>{answer.action}</dd>
+                    <dd><Dates>{answer.action}</Dates></dd>
                   </dl>
                   <small>AI interpretation can be mistaken. Check the evidence before making a decision.</small>
                 </>
