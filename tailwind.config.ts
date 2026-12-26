@@ -82,8 +82,8 @@ export default {
         },
       },
       fontFamily: {
-        primary: ['Pulse Parens', 'B612', 'Trebuchet MS', 'Verdana', 'sans-serif'],
-        display: ['Pulse Parens', 'B612', 'Trebuchet MS', 'Verdana', 'sans-serif'],
+        primary: ['Pulse Parens', 'B612', 'Pulse Fallback', 'sans-serif'],
+        display: ['Pulse Parens', 'B612', 'Pulse Fallback', 'sans-serif'],
       },
       borderRadius: {
         lg: "var(--radius)",

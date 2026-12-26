@@ -8,7 +8,7 @@ import { displayScore, formatDelta } from '@/lib/format';
 import { readingCopy } from '@/lib/readingCopy';
 import { label } from '../../supabase/functions/_shared/calculation.ts';
 import type { FWIData } from '@/lib/types';
-import { WeeklyRoleTable } from '@/components/WeeklyRoleTable';
+import { WeeklyRoleRoom, WeeklyRoleTable } from '@/components/WeeklyRoleTable';
 import { weeklyChange } from '@/lib/weeklyRole';
 import { RecentReadings } from '@/components/RecentReadings';
 import { ReadingHero } from '@/components/reading/ReadingHero';
@@ -250,7 +250,7 @@ const PulseInstrument = ({
   );
 
   const roleSay = (
-    <div className="pl-say">
+    <div className={`pl-say${isLoading || rolesLoading ? ' is-pending' : ''}`}>
       <p role="status">{isLoading ? 'Loading the role and market comparison.' : roleSentence}</p>
       {roleWindow.from && (
         <p className="pl-evidence">
@@ -450,6 +450,7 @@ const PulseInstrument = ({
           </div>
         </Field>
       </section>
+      {(isLoading || rolesLoading) && <WeeklyRoleRoom />}
       {roleWindow.comparison && <WeeklyRoleTable data={roleWindow.comparison} active={activeRole} />}
       <div className="pl-plot pl-plot-market">
         <Ruler />
@@ -509,7 +510,7 @@ const PulseInstrument = ({
           aria-describedby={!unavailable && data && activeTab === 'dashboard' ? 'pulse-read-status' : undefined}>
           <span id="pulse-read-status" role="status" className="sr-only">{refreshing ? 'Refreshing index…' : !isLoading && data ? `${score}, ${band.label}, as of ${data.asOf}` : ''}</span>
           {pinned && (
-            <div className="pulse-read-warning pulse-pinned pl-warning">
+            <div className="pulse-read-warning pulse-pinned pl-warning pl-pinned">
               <span role="status">{!target
                 ? 'Invalid reading date. Use one date in YYYY-MM-DD format, up to today.'
                 : `Reading for ${target}.${legacy ? ' Earlier method, published without a band.' : ''}${estimated ? ' Restated with simulated supply.' : ''}`}
@@ -551,13 +552,18 @@ const PulseInstrument = ({
                   Review data sources <Arrow />
                 </button>
               </p>
+              {/* The scale stays, with nothing on it: no reading is not a low reading. */}
+              <div className="pl-plot pl-plot-key" aria-hidden="true">
+                <Ruler />
+                <Field grid="edges"><Row /></Field>
+              </div>
             </section>
           ) : activeTab === 'dashboard' ? (
             renderIndex()
           ) : activeTab === 'role' ? (
             roleView
           ) : (
-            <div className="pl-secondary pulse-desktop-secondary pulse-mobile-secondary">
+            <div data-view={activeTab} className="pl-secondary pulse-desktop-secondary pulse-mobile-secondary">
               {secondaryContent}
             </div>
           )}

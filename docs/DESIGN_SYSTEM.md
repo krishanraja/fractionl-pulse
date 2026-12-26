@@ -1,6 +1,6 @@
 # Pulse Design System
 
-This is the implementation contract for Pulse's public product experience. The source of truth is the rendered application in `src/components/PulseInstrument.tsx` and the Pulse-specific rules in `src/index.css`; this document explains the intent so future changes do not collapse the product back into a generic dashboard.
+This is the implementation contract for Pulse's public product experience. The source of truth is the rendered application in `src/components/PulseInstrument.tsx`, the look in `src/pulse-look.css` and the dialogs in `src/index.css`; this document explains the intent so future changes do not collapse the product back into a generic dashboard.
 
 ## Product idea
 
@@ -31,70 +31,84 @@ The read-only weekly comparison under My role shows the two periods, scores and 
 
 Role routes (`/fractional-cfo` through `/fractional-ceo`) are crawlable public demand pages. They must describe measured US job-posting evidence, disclose source overlap and missing referral work, and never infer pricing power or prescribe a fee.
 
-## Device-specific systems
+## The look
 
-Pulse uses purposeful layouts rather than shrinking one desktop dashboard.
+Krish chose this look from pictures on 25 December 2026. Pulse is a sheet of chart recorder paper, and everything Pulse measures is read against one printed scale from 0 to 100. The scale is the picture on every page, so there is no decoration beside it.
 
-### Wide desktop: 1280px and above
+- **One scale.** `src/components/scale/scale.tsx` draws the ruler, the five named zones, the printed grid and every mark. The reading, each vote, each day, each role and each source are placed on it by their own value. Nothing on the product has a private axis, except the Signals view, whose rule is centred on the daily mean and says so.
+- **The number stands at its own value.** 47 hangs under 47. Near either end it stays inside the sheet, and the small triangle on the ruler keeps the exact place.
+- **Marks carry their kind by shape.** A tick is a vote, a dot is a value, a diamond is a pillar, a bar is the band, an upright line is the earlier week. A hollow mark is a carried observation. A zone or a status is always a word with a shape, never a colour.
+- **The page frame.** At most 1,520 pixels wide with 40 pixels at each side. From 1024 pixels up there are two columns: a 384 pixel gutter for names and figures (330 below 1280), then 24 pixels, then the sheet. The section names of legal pages, answers, the methodology and the role pages stand in the same gutter.
+- **Rules, not boxes.** Sections are parted by a 2 pixel ink line, rows by a 1 pixel line at 22% ink. There are no cards, rounded corners, shadows, gradients, coloured strips or icons in circles.
+- **The citation** is a field of ink across the whole page, directly under the reading, with the one Copy citation button.
 
-- Persistent dark navigation rail on the left.
-- Editorial index canvas in the centre.
-- Persistent Ask the Index panel on the right, separating facts, explanation, and what to consider.
-- Your role and sources and methods remain in the main reading path.
+### Wide desktop: 1024px and above
 
-### Compact desktop and landscape tablet: 1024px to 1279px
+- One bar at the top: the Fractionl wordmark, Pulse with its band mark, the five views, then the resource links.
+- The index reads down the page: title, reading, citation, votes by pillar, seven days, roles, then Ask the Index with facts, explanation and what to consider side by side.
+- The first screen holds the title, the reading, its band, its votes and the citation at 1440 by 900, and everything down to the votes at 1280 by 720. A dated reading gives up 24 pixels of plot to keep the same first screen under its extra line.
 
-- Same instrument model with reduced columns, type scale, and spacing.
-- Labels must remain contained inside their navigation and evidence cells.
-- No component may depend on clipped overflow to create the layout.
+### Phone and portrait tablet: below 1024px
 
-### Mobile and portrait tablet: below 1024px
-
-- Brand header and compact overflow menu.
-- Score-first index view, then timeline and expandable interpretation cards.
+- A brand bar with a menu, and a bar at the thumb for Index, My role and Ask.
+- The number, its band and its votes use the full width. The words about them follow: the level, then its figures in pairs that part when they no longer fit.
+- Every later row keeps its place on the scale at the right. Names never sit on the plot. Zone names stand on two levels above the ruler, clear of every tick.
 - My role has its own view with a labelled picker. Keep a first example distinct from a saved choice. Offer **Use as my role** on an unsaved role link.
 - **Source status** reports individual inputs. **Sources and methods** explains a reading and how to check it.
-- Bottom navigation for Index, My role, and Ask.
 - Ask the Index opens as a full-height, focus-managed task surface that follows the visible viewport when the keyboard opens.
-- Signals, Interpretation, and Sources use the same ruled editorial registers as the index. Generic rounded cards, muted utility palettes, and global Inter typography do not appear inside the Pulse frame.
 
 The acceptance widths are 320, 375, 390, 412, 430, 768, 1024, 1280, 1440, and 1920 pixels. No width may introduce horizontal page scroll, clipped navigation labels, unreachable actions, or hover-only information.
 
 ## Brand system
 
-The supplied Fractionl identity is implemented from:
+| File | Use |
+|---|---|
+| `src/assets/fractionl-logo-ink.png`, `public/fractionl-wordmark.png` | The Fractionl wordmark in one flat ink: the app, and the pages built without it |
+| `public/favicon.svg` | The Fractionl mark, flat, paper on ink. Every other icon is rendered from it |
+| `public/favicon.ico`, `public/favicon*.png`, `public/apple-touch-icon.png`, `public/android-chrome-*.png` | Icons, written by `npm run og:render` |
+| `public/og-image.png` | The share card for pages with no reading, written by `npm run og:render` |
+| `api/og.ts`, `api/_card-fonts.ts` | The live share card: the reading on the scale, with its own copy of B612 |
 
-- `src/assets/fractionl-icon.png`
-- `src/assets/fractionl-logo.png`
-- `public/favicon.ico`, `public/favicon.png`, `public/favicon-64.png`, `public/favicon.svg`
-- `public/apple-touch-icon.png`
+The band mark beside the word Pulse is a reading and its band, drawn as it is under the number.
 
-Pulse's instrument palette is defined on `.pulse-product-frame`:
+### Colour
 
-| Token | Value | Use |
-|---|---|---|
-| `--pulse-ink` | `#07172a` | Navigation, primary type, structural contrast |
-| `--pulse-paper` | `#fbf7ed` | Main instrument field |
-| `--pulse-paper-deep` | `#f2ebdd` | Secondary surfaces |
-| `--pulse-amber` | `#e59500` | Fractionl signal accent and active state |
-| `--pulse-amber-soft` | `#f5c463` | Focus halo and restrained emphasis |
-| `--pulse-rule` | `#9d988c` | Strong evidence dividers |
-| `--pulse-rule-soft` | `#d5cec1` | Internal component rules |
+Defined once on `:root` in `src/pulse-look.css`.
 
-Amber is an accent, not body-text colour. Status bands also use a word label and shape or direction, never colour alone.
+| Token | Value | Use | Contrast on paper |
+|---|---|---|---|
+| `--pl-paper` | `#f8dedb` | The sheet: every page background | |
+| `--pl-tone` | `#f2ccc6` | The second paper tone: Cooling and Growing, and hover | |
+| `--pl-ink` | `#0a1b3d` | Text, rules, marks, fields of ink | 13.3 to 1 |
+| `--pl-ink-soft` | `#37416b` | Secondary text | 7.7 to 1 |
+| `--pl-red` | `#b9281f` | The printed grid, and an error in words | 4.9 to 1 |
+| `--pl-band` | red at 20% | The band, over either tone | |
+| `--pl-rule` | ink at 22% | Lines between rows | |
+| `--pl-field` | `#fdf1ee` | Text fields | |
 
-### Typography
+There is one look, with no dark variant. Colour never carries a meaning alone.
 
-Pulse uses the typography already established by the public homepage. Both the product frame and portal-rendered overlays inherit these tokens:
+### Type
 
-| Token | Stack | Use |
-|---|---|---|
-| `--pulse-font-ui` | Arial, Helvetica, sans-serif | Navigation, controls, labels, metadata, and buttons |
-| `--pulse-font-editorial` | Georgia, Times New Roman, serif | Headline score, major titles, user questions, and interpretive narrative |
+One family, B612, at two weights, 400 and 700. It was drawn for reading cockpit instruments, and no other venture uses it. Every figure has the same width, so columns align without a second face.
 
-Dialogs and drawers use the same fonts as the index. At the default text size, use `--pulse-label-size` (0.75rem) for short labels, `--pulse-copy-size` (0.875rem) for secondary copy and `--pulse-body-size` (1rem) for main text. Give links and buttons on the instrument at least 44px of target height. Use tabular numbers for comparable figures. Check actual glyphs at enlarged text sizes, especially Contracting, three-digit values, unavailable comparisons and source names.
+B612 draws round brackets as square ones, which would turn "(band 42 to 53)" into something a reader cannot copy. Those two characters alone come from Overpass, cut to two glyphs. Both families are under the SIL Open Font License; the files and licences are in `public/fonts`. No page requests a font from another site, and until B612 arrives a local face stretched to its width and line height holds the lines in place.
 
-The seven-day reading keeps a position for every UTC day, including gaps. Split month and day onto separate lines when space runs short. At enlarged text sizes the dates and values reflow as a vertical list. Do not interpolate a skipped observation. Reserve a separate grid cell for refresh. Align figures in each row even when the captions wrap.
+| Role | Size, desktop | Size, phone | Weight | Tracking |
+|---|---|---|---|---|
+| The reading | 276px | 44% of the width, 136 to 176px | 700 | -0.055em |
+| Page title, index | 56 to 88px | 44 to 64px | 700 | -0.042em |
+| Page title, every other page | 44 to 68px | 36 to 56px | 700 | -0.042em |
+| Level word (Stable) | 56px | 44px | 700 | -0.04em |
+| Section title, large | 44px | 36px | 700 | -0.04em |
+| Section title | 26px | 22 to 24px | 700 | -0.025em |
+| Lead sentence, citation | 19px, 22px | 17px | 400 | -0.008em, -0.015em |
+| Text | 16 to 17px | 16 to 17px | 400 | -0.008em |
+| Labels, dates, notes (`--pl-note`) | 15px | 14px | 400 | -0.008em |
+
+Nothing is set under 14px. Everything is in sentence case. There is no italic. Headings balance their lines; running text leaves no word alone on its last line. Use tabular numbers for comparable figures. Check actual glyphs at enlarged text sizes, especially Contracting, three-digit values, unavailable comparisons and source names.
+
+The seven-day reading keeps a row for every UTC day, including gaps. Do not interpolate a skipped observation. On desktop each row also shows that day's votes; on a phone they would crowd the band, so it shows the band and the reading. Align figures in each row even when the captions wrap.
 
 Use the approved US scope in the first screen. Show the two dates behind a movement separately from sensitivity to sources on a single date. Describe a default example role as an example. Opening a dated or role link does not save a preference. The historical view keeps the date on the citation and disables current-day questions.
 
@@ -116,7 +130,7 @@ Primary interfaces use familiar language. Technical terms remain available insid
 
 ## Interaction rules
 
-- Every control has a visible keyboard focus ring and a semantic label.
+- Every control has a visible keyboard focus ring (3px of ink, 3px clear of the control; paper on a field of ink) and a semantic label.
 - Mobile primary targets are at least 44px high.
 - Dialogs trap focus while open and restore focus to the invoking control when closed.
 - Pulse overlays render above the sticky header and mobile navigation. The bottom navigation is removed from the rendered and focus layers while an overlay is open.
@@ -130,19 +144,19 @@ Primary interfaces use familiar language. Technical terms remain available insid
 
 ### On loading and resizing
 
-Render one chart and one citation control at each width. When the layout changes, preserve any selected manual citation, the chosen role and the unsubmitted question. If the launcher for an open dialog disappears, return focus to the corresponding visible control or to the main region. Reserve the band and chart space while data loads. Do not enable evidence-dependent actions until the reading is verified.
+Render one chart and one citation control at each width. While a reading is retrieved the scale is drawn with nothing on it, and every section below holds its room. An unavailable reading shows the same empty scale without zone names, because an absent reading is not a low one. When the layout changes, preserve any selected manual citation, the chosen role and the unsubmitted question. If the launcher for an open dialog disappears, return focus to the corresponding visible control or to the main region. Reserve the band and chart space while data loads. Do not enable evidence-dependent actions until the reading is verified.
 
 A failed download for one view must leave the surrounding reader usable. Give slow dialogs a close action and support Escape. A manual reload requests fresh assets. Neither a timeout nor a retry should submit a question, change an account or retry a write.
 
 ## Change control
 
-Before release, verify the public index, role selection, all navigation states, Sources and Methods, Ask the Index, authentication, and degraded states with keyboard and touch-sized viewports. At 320, 375, 390, and 768 pixels, test a reduced visual viewport that simulates an Android keyboard. The composer, close control, and methods footer must remain visible and tappable, with no bottom navigation above them. Complete a physical Android Chrome and Samsung Keyboard check before calling keyboard behavior production-verified. The portable concept in `design/pulse-deciding-sentence-v1.html` records the approved direction; it is not runtime code or a substitute for testing the rendered product.
+Before release, verify the public index, role selection, all navigation states, Sources and Methods, Ask the Index, authentication, and degraded states with keyboard and touch-sized viewports. At 320, 375, 390, and 768 pixels, test a reduced visual viewport that simulates an Android keyboard. The composer, close control, and methods footer must remain visible and tappable, with no bottom navigation above them. Complete a physical Android Chrome and Samsung Keyboard check before calling keyboard behavior production-verified. The portable concept in `design/pulse-deciding-sentence-v1.html` records the wording direction of an earlier design; its look is retired and it is not runtime code.
 
 ### Repeatable browser checks
 
 After `npm ci`, use `npm run test:journeys` with Playwright’s matching Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed browser. It runs every browser test without the picture comparisons, and every pull request runs it. It covers ten widths from 320 to 1920 pixels, the overlays, recovery, dates, sources, role comparisons, the partner boundary, interruptions, focus and an axe scan at two sizes. Review the incomplete checks in the test attachments alongside manual keyboard, zoom, contrast, touch and screen reader work. A green scan alone cannot establish accessibility.
 
-The static role and reference pages share the same editorial and UI font stacks, a light paper background and a dark variant. After building, run `npm run test:references` to check their navigation and the public fallback pages. The test opens the generated files with scripts disabled, checks 44px minimum targets and verifies what receives a tap at their centre. It also covers doubled text at a phone width. Links within sentences still need a manual check for contrast and legibility.
+The static role and reference pages carry the same type, colours, top bar and frame in one inline style sheet, `STYLES` in `scripts/prerender-roles.mjs`. The dated document (`api/reading.ts`), the badge (`public/embed.js`) and the two emails (`supabase/functions/send-pipeline-alert`, `supabase/functions/send-content-brief`) hold their own copy of the colours: change them together. The badge uses the host page's own font, and an email falls back to a system face. After building, run `npm run test:references` to check their navigation and the public fallback pages. The test opens the generated files with scripts disabled, checks 44px minimum targets and verifies what receives a tap at their centre. It also covers doubled text at a phone width. Links within sentences still need a manual check for contrast and legibility.
 
 For a visual pass, use the browser builds associated with the locked Playwright version. Where installation is permitted, `npx playwright install chromium firefox webkit` obtains them. Run `npm run test:e2e -- --update-snapshots=none` for each `PULSE_BROWSER` value of `chromium`, `firefox` and `webkit`. Run one at a time. The review renderer is Linux Chromium. Inspect its diff at the original size and review the other engines’ attachments. The older Windows images document the earlier design. Re-baseline only after inspecting the current product in that environment. Never update snapshots to suppress a failure.
 

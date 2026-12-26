@@ -108,7 +108,7 @@ export function Numeral({ value, missing = false, className = '' }: { value: num
   return (
     <>
       {!missing && value !== null && <i className="pl-needle" aria-hidden="true" />}
-      <strong className={`pl-num${missing || value === null ? ' is-none' : ''}${className ? ` ${className}` : ''}`} style={vars({ '--digits': text.length })}>{text}</strong>
+      <strong key={text} className={`pl-num${missing || value === null ? ' is-none' : ''}${text.length > 3 ? ' is-long' : ''}${className ? ` ${className}` : ''}`} style={vars({ '--digits': text.length })}>{text}</strong>
     </>
   );
 }

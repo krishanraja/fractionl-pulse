@@ -10,7 +10,7 @@ export function CitationRoom() {
   return (
     <section className="pl-cite" aria-hidden="true">
       <div className="pl-cite-in pl-cite-room">
-        <p className="pl-cite-text">{SHAPE} <span className="pl-cite-link">https://pulse.fractionl.ai/<wbr />?week=0000-00-00</span></p>
+        <p className="pl-cite-text">{SHAPE} <span className="pl-cite-link">https://pulse.fractionl.ai/<wbr /><span className="pl-cite-date">?week=0000-00-00</span></span></p>
         <span className="pl-btn pl-btn-reverse">Copy citation</span>
       </div>
     </section>
@@ -58,7 +58,7 @@ export function CitationBand({ data }: { data: FWIData }) {
   return (
     <section className="pl-cite" aria-label="Citation">
       <div className="pl-cite-in">
-        <p className="pl-cite-text">{words}{address && <> <span className="pl-cite-link">{query > 0 ? <>{address.slice(0, query)}<wbr />{address.slice(query)}</> : address}</span></>}</p>
+        <p className="pl-cite-text">{words}{address && <> <span className="pl-cite-link">{query > 0 ? <>{address.slice(0, query)}<wbr /><span className="pl-cite-date">{address.slice(query)}</span></> : address}</span></>}</p>
         <button type="button" className="pl-btn pl-btn-reverse pulse-cite" onClick={copy}>
           <span aria-live="polite">{copied === printed ? 'Citation copied' : 'Copy citation'}</span>
         </button>

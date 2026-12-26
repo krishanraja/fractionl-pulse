@@ -30,7 +30,7 @@ export function ReadingHero({ data, compact, isLoading, refreshing, level, cover
       <Field grid="edges" band={range}>
         <div className="pl-row pl-row-reading">
           <div className={`pl-g pl-facts ${compact ? 'pulse-mobile-coverage' : 'pulse-score-meta'}`}>
-            <p className="pl-level">{!isLoading && <ZoneShape name={level} />}{isLoading ? 'Retrieving' : level}</p>
+            <p className="pl-level">{!isLoading && <ZoneShape name={level} />}{level}</p>
             {/* The line keeps its place while the reading is retrieved, so nothing below it moves. */}
             {range ? (
               <p><a className="pl-range" href="/methodology#what-a-reading-is"
@@ -48,10 +48,10 @@ export function ReadingHero({ data, compact, isLoading, refreshing, level, cover
               <button type="button" className="pl-icon" onClick={onRefresh} aria-label="Refresh index" aria-disabled={isLoading || refreshing}><Refresh /></button>
             </p>
           </div>
-          <div className={`pl-c pl-reading${compact ? ' pulse-mobile-score' : ''}`} style={vars({ '--v': score ?? 50 })}>
+          <div className={`pl-c pl-reading${compact ? ' pulse-mobile-score' : ''}${score === null ? ' is-empty' : ''}`} style={vars({ '--v': score ?? 50 })}>
             <Numeral value={isLoading ? null : score} className="pulse-score-number" />
             {range && (
-              <span className="pl-bracket" style={vars({ '--a': range.low, '--b': range.high })} aria-hidden="true">
+              <span className={`pl-bracket${range.low < 8 ? ' is-low' : range.high > 92 ? ' is-high' : ''}`} style={vars({ '--a': range.low, '--b': range.high })} aria-hidden="true">
                 <b>{range.low}</b><b>{range.high}</b>
               </span>
             )}

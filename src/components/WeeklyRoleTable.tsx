@@ -1,4 +1,4 @@
-import { Field, Mark, Ruler } from '@/components/scale/scale';
+import { Field, Mark, Row, Ruler } from '@/components/scale/scale';
 import { vars } from '@/components/scale/zones';
 import { weeklyChange, type WeeklyRoles } from '@/lib/weeklyRole';
 
@@ -19,6 +19,20 @@ function level(column: string, value: number | null, days: number) {
         <span>{value.toFixed(1)}<small>{days}/7 days</small></span>
       )}
     </span>
+  );
+}
+
+// While the two weeks are read the table holds its room, with nothing on the scale.
+export function WeeklyRoleRoom() {
+  return (
+    <section className="pl-weeks pl-weeks-room" aria-hidden="true">
+      <div className="pl-weeks-head" />
+      <div className="pl-plot pl-plot-weeks">
+        <Ruler gutter={<div className="pl-cols">&nbsp;</div>} />
+        <Field grid="fives">{Array.from({ length: 6 }, (_, i) => <Row key={i} className="pl-row-week" />)}</Field>
+      </div>
+      <p className="pl-note pl-note-in" />
+    </section>
   );
 }
 

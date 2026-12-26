@@ -33,7 +33,8 @@ const MethodologyContent = ({ weights, date, link, archived }: Pick<MethodologyD
       <span>In plain English</span>
       <h3 id="method-overview-heading">One score for current market conditions</h3>
       {archived && <p>Your reading predates this method. <a href="/changelog">Check the historical changes</a> before comparing it with a later day.</p>}
-      <p>Pulse combines US hiring, executive availability and market attention on a scale of 0 to 100. It has yet to pass validation against an outside measure. It cannot predict fees or future hiring. <a href="/methodology">Full methodology</a> &middot; <a href="/changelog">Changelog</a> &middot; <a href="/answers/how-to-cite-the-fractional-working-index">How to cite</a></p>
+      <p>Pulse combines US hiring, executive availability and market attention on a scale of 0 to 100. It has yet to pass validation against an outside measure. It cannot predict fees or future hiring.</p>
+      <p className="pulse-method-links"><a href="/methodology">Full methodology</a> &middot; <a href="/changelog">Changelog</a> &middot; <a href="/answers/how-to-cite-the-fractional-working-index">How to cite</a></p>
     </section>
 
     <section className="pulse-method-section" aria-labelledby="method-measures-heading">
