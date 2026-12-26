@@ -383,6 +383,7 @@ const ANSWER_STYLES = `
 .crumbs a:first-child{justify-content:flex-start}
 .answer{font-size:1.1875rem;line-height:1.45;margin:0}
 .byline{color:var(--dim);margin:0 0 1rem}
+article h1{font-size:clamp(2rem,8.8vw,3.5rem)}
 article h2{scroll-margin-top:16px}
 article a,article code{overflow-wrap:anywhere}
 article ul,article ol{padding-left:1.2em;margin:0 0 12px}
