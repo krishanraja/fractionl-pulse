@@ -6,6 +6,8 @@ describes current behaviour; NOW.md and the state doc do.
 
 ## 2026-12-26 (steward)
 
+- reconciled at `907a2dd`: `NOW.md` re-stamped. The only product commit since `137d200` is the 2026-12-26 citability line (9.5/10, reading 47, band 42 to 53); `serpapi_linkedin` moves to 20 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The canon sync (#147) touched only the canon block. The five stale stamps in the digest were not re-read.
+
 - reconciled at `137d200`: `NOW.md` re-stamped. Product commits since `3acd39c` are #141 to #146 (already recorded by the closeout folds) and the 2026-12-25 citability line (9.5/10, reading 48, band 42 to 53); delivery dates moved to `trial_wikipedia` 2027-01-09 and `trial_trends` 20 of 30 days (2027-01-20, read from the log), so the earliest streak start is 2027-01-20. The five stale stamps in the digest were not re-read.
 
 ## 2026-12-25 (steward)
