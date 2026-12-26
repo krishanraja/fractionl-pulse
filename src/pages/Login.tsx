@@ -20,7 +20,7 @@ const titles = {
 };
 const submitText = { login: 'Sign in', signup: 'Create account', reset: 'Send recovery link', recovery: 'Update password' };
 const action = 'h-auto min-h-11 w-full whitespace-normal px-[12px] lg:h-auto';
-const switchStyle = 'inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4';
+const switchStyle = 'inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4';
 
 const Login = () => {
   const { search, hash } = useLocation();
@@ -120,14 +120,14 @@ const Login = () => {
   return (
     <div className="pl-root pl-page pl-login flex min-h-screen flex-col">
       <PageTop />
-      <main className="flex flex-1 [overflow-wrap:anywhere]">
-        <div className="flex min-w-0 flex-1 items-center justify-center px-[18px] py-8 sm:p-8">
-          <div className="ph-no-capture w-full min-w-0 max-w-sm space-y-6">
+      <main className="pl-main pl-login-main [overflow-wrap:anywhere]">
+        <div className="pl-login-form">
+          <div className="ph-no-capture min-w-0 space-y-6">
             <div className="space-y-4">
               <div>
                 <h1 tabIndex={-1} ref={heading} className="pl-login-title">{titles[success ?? mode]}</h1>
                 {!success && (
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="text-muted-foreground">
                     {mode === 'reset' ? 'Enter your account email to request a recovery link.'
                       : mode === 'recovery' ? 'Use at least eight characters and a unique password.'
                       : flow.api ? 'Manage your optional API key. The index and API are free to read without a key.'
@@ -137,8 +137,8 @@ const Login = () => {
               </div>
             </div>
             {success ? (
-              <div className="space-y-4 text-center">
-                <p className="text-sm text-muted-foreground" role="status">
+              <div className="space-y-4">
+                <p className="text-muted-foreground" role="status">
                   {success === 'confirmation'
                     ? <>Look for a confirmation link at <strong>{email}</strong>. If you already have an account, sign in below.</>
                     : success === 'sent'
@@ -196,7 +196,7 @@ const Login = () => {
                     </div>
                   )}
                   {error && (
-                    <p ref={errorRef} id="auth-error" role="alert" tabIndex={-1} className="text-sm font-medium text-red-800 dark:text-red-200">{error}</p>
+                    <p ref={errorRef} id="auth-error" role="alert" tabIndex={-1} className="font-bold text-destructive">{error}</p>
                   )}
                   <Button type="submit" className={action} disabled={busy}>
                     {pending === 'email' ? 'Working…' : submitText[mode]}
@@ -214,7 +214,7 @@ const Login = () => {
                     {pending === 'google' ? 'Opening Google…' : 'Continue with Google'}
                   </Button>
                 )}
-                <div className="text-center text-sm text-muted-foreground">
+                <div className="text-muted-foreground">
                   {mode === 'login'
                     ? <>New to Pulse?{' '}<button disabled={busy} onClick={() => switchMode('signup')} className={switchStyle}>Create account</button></>
                     : mode === 'recovery'
@@ -223,7 +223,7 @@ const Login = () => {
                 </div>
               </>
             )}
-            <div className="border-t border-border pt-2 text-center">
+            <div className="border-t border-border pt-2">
               <Link className={switchStyle} to="/">Read the free index</Link>
             </div>
           </div>

@@ -3,93 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    /* Fractionl brand: deep ink for actions, warm amber for the signal. */
-    --primary: 221 39% 11%;
-    --primary-strong: 222 47% 7%;
-    --primary-foreground: 40 30% 98%;
-    --secondary: 222 30% 38%;
-    --accent: 38 99% 70%;
-    --accent-foreground: 221 39% 11%;
-    --success: 158 64% 38%;
-    --warning: 35 92% 42%;
-    --error: 0 70% 47%;
-
-    /* FWI band palette: the instrument speaks in these five tones. */
-    --band-surging: 158 72% 38%;     /* emerald */
-    --band-growing: 142 62% 40%;     /* green */
-    --band-stable: 42 92% 44%;       /* amber */
-    --band-cooling: 24 90% 50%;      /* orange */
-    --band-contracting: 2 72% 52%;   /* red */
-
-    /* Warm paper, ink-deep foreground for editorial weight. */
-    --background: 40 24% 97%;
-    --surface: 0 0% 100%;
-    --foreground: 230 30% 12%;
-    --card: 0 0% 100%;
-    --card-foreground: 230 30% 12%;
-    --muted: 36 16% 93%;
-    --muted-foreground: 228 12% 42%;
-    --border: 232 16% 88%;
-    --hairline: 232 14% 90%;
-    --input: 232 16% 86%;
-    --ring: 221 39% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 230 30% 12%;
-
-    --destructive: 0 70% 47%;
-    --destructive-foreground: 0 0% 100%;
-
-    --sidebar-background: 40 24% 97%;
-    --sidebar-foreground: 228 14% 28%;
-    --sidebar-primary: 221 39% 11%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 36 16% 93%;
-    --sidebar-accent-foreground: 228 14% 28%;
-    --sidebar-border: 232 16% 88%;
-    --sidebar-ring: 221 39% 11%;
-
-    --gradient-brand: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary-strong)) 100%);
-    --gradient-subtle: linear-gradient(180deg, hsl(40 30% 99%) 0%, hsl(40 22% 96%) 100%);
-
-    /* Restrained, cool-neutral elevation. Reads as paper + glass, not plastic. */
-    --shadow-soft: 0 2px 12px -4px hsl(230 30% 12% / 0.10);
-    --shadow-card: 0 1px 2px hsl(230 30% 12% / 0.05), 0 1px 16px -8px hsl(230 30% 12% / 0.10);
-    --shadow-elevated: 0 1px 2px hsl(230 30% 12% / 0.06), 0 16px 40px -16px hsl(230 30% 12% / 0.16);
-    --shadow-instrument: 0 1px 0 hsl(0 0% 100% / 0.7) inset, 0 1px 2px hsl(230 30% 12% / 0.05), 0 24px 56px -24px hsl(221 39% 11% / 0.18);
-
-    --radius: 0.875rem;
-  }
-
-  .dark {
-    --background: 221 39% 11%;
-    --surface: 221 34% 14%;
-    --foreground: 40 24% 95%;
-    --card: 221 34% 14%;
-    --card-foreground: 40 24% 95%;
-    --border: 230 22% 18%;
-    --hairline: 230 20% 16%;
-    --input: 230 22% 18%;
-    --muted: 230 24% 14%;
-    --muted-foreground: 228 12% 64%;
-    --popover: 230 28% 10%;
-    --popover-foreground: 40 24% 95%;
-    --primary: 38 99% 70%;
-    --primary-strong: 35 100% 63%;
-    --primary-foreground: 221 39% 11%;
-    --accent: 38 99% 70%;
-    --accent-foreground: 221 39% 11%;
-    --ring: 38 99% 70%;
-    --sidebar-background: 221 39% 11%;
-    --sidebar-foreground: 40 20% 90%;
-    --sidebar-primary: 38 99% 70%;
-    --sidebar-primary-foreground: 221 39% 11%;
-    --sidebar-accent: 230 24% 14%;
-    --sidebar-accent-foreground: 40 20% 90%;
-    --sidebar-border: 230 22% 18%;
-    --sidebar-ring: 38 99% 70%;
-  }
+  /* Every token (colour, type, radius, rule) lives in src/pulse-look.css. */
 
   * {
     @apply border-border;
@@ -97,24 +11,8 @@
 
   body {
     @apply bg-background text-foreground font-primary antialiased;
-    font-variant-numeric: lining-nums tabular-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    /* Faint paper grain so the surface never reads as flat template white. */
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, hsl(38 99% 70% / 0.08), transparent 60%),
-      linear-gradient(180deg, hsl(40 30% 98%) 0%, hsl(40 22% 96%) 100%);
-    background-attachment: fixed;
-  }
-
-  .font-primary {
-    font-family: "Pulse Parens", "B612", "Trebuchet MS", Verdana, sans-serif;
-  }
-
-  .font-display {
-    font-family: "Pulse Parens", "B612", "Trebuchet MS", Verdana, sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.025em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -145,114 +43,8 @@
     .container-width { --container-padding: 2rem; }
   }
 
-  /* Surface system: a paper card with a true hairline border. */
-  .glass-card {
-    background: hsl(var(--surface));
-    border: 1px solid hsl(var(--hairline));
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-card);
-  }
-
-  .glass-card-elevated {
-    background: hsl(var(--surface));
-    border: 1px solid hsl(var(--hairline));
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-elevated);
-  }
-
-  /* The instrument: the FWI score housing. Reads as a precision panel. */
-  .instrument-card {
-    position: relative;
-    background:
-      linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(40 26% 99%) 100%);
-    border: 1px solid hsl(var(--hairline));
-    border-radius: calc(var(--radius) + 0.125rem);
-    box-shadow: var(--shadow-instrument);
-    overflow: hidden;
-  }
-
-  .instrument-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--band-accent, var(--gradient-brand));
-    opacity: 0.9;
-  }
-
-  /* faint grid texture inside the instrument, like a measurement panel */
-  .instrument-grid {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.4;
-    background-image:
-      linear-gradient(hsl(230 30% 12% / 0.018) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(230 30% 12% / 0.018) 1px, transparent 1px);
-    background-size: 22px 22px;
-    mask-image: radial-gradient(ellipse 90% 70% at 30% 30%, black, transparent 75%);
-    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 30% 30%, black, transparent 75%);
-  }
-
-  .index-card {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .index-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3px;
-    height: 100%;
-    background: var(--accent-rail, hsl(var(--primary)));
-    opacity: 0.55;
-  }
-
-  .stat-up { color: hsl(var(--success)); }
-  .stat-down { color: hsl(var(--error)); }
-
-  .count-up { font-variant-numeric: tabular-nums; }
-
-  .gauge-fill {
-    transition: stroke-dasharray 1.5s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
   .safe-area-inset-bottom {
     padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .section-label {
-    @apply text-[10px] font-semibold uppercase text-muted-foreground/70;
-    letter-spacing: 0.14em;
-  }
-
-  .section-header {
-    @apply flex items-baseline justify-between mb-4;
-  }
-
-  .section-header h2 {
-    @apply text-[15px] sm:text-base font-semibold text-foreground tracking-tight;
-  }
-
-  .section-header p {
-    @apply text-xs text-muted-foreground mt-1;
-  }
-
-  /* Editorial section eyebrow: a hairline + label, used to title sections. */
-  .eyebrow {
-    @apply inline-flex items-center gap-2 text-[10px] font-semibold uppercase text-muted-foreground/70;
-    letter-spacing: 0.16em;
-  }
-
-  .eyebrow::before {
-    content: '';
-    width: 1.25rem;
-    height: 1px;
-    background: hsl(var(--primary) / 0.5);
   }
 
   .pulse-dot {
@@ -263,121 +55,6 @@
   @keyframes pulse-glow {
     0%, 100% { opacity: 1; box-shadow: 0 0 0 0 currentColor; }
     50% { opacity: 0.65; box-shadow: 0 0 0 5px transparent; }
-  }
-
-  .data-badge {
-    @apply inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full;
-    letter-spacing: 0.02em;
-  }
-
-  .score-ring {
-    transition: stroke-dashoffset 1.8s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  /* Designed loading shimmer (no raw spinners on the dashboard). */
-  .skeleton-line {
-    position: relative;
-    overflow: hidden;
-    background: hsl(var(--muted));
-    border-radius: 0.5rem;
-  }
-
-  .skeleton-line::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(
-      90deg,
-      transparent,
-      hsl(0 0% 100% / 0.55),
-      transparent
-    );
-    animation: shimmer 1.6s ease-in-out infinite;
-  }
-
-  @keyframes shimmer {
-    100% { transform: translateX(100%); }
-  }
-}
-
-@layer utilities {
-  /* Editorial hero: confident weight contrast, tight tracking, single accent.
-     No gradient text. */
-  .hero-title {
-    font-size: 2rem;
-    line-height: 1.04;
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    color: hsl(var(--foreground));
-  }
-
-  .hero-title-accent {
-    color: hsl(var(--primary));
-    font-weight: 700;
-  }
-
-  .hero-title-muted {
-    color: hsl(var(--foreground) / 0.92);
-    font-weight: 600;
-  }
-
-  @media (min-width: 640px) {
-    .hero-title { font-size: 2.5rem; }
-  }
-
-  @media (min-width: 1024px) {
-    .hero-title { font-size: 3rem; }
-  }
-
-  .text-hero {
-    font-size: 2.25rem;
-    line-height: 1.06;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-
-  @media (min-width: 640px) {
-    .text-hero { font-size: 3rem; }
-  }
-
-  @media (min-width: 1024px) {
-    .text-hero { font-size: 3.5rem; }
-  }
-
-  /* The big number on the instrument: optically tight, tabular. */
-  .score-large {
-    font-size: 3.25rem;
-    font-weight: 700;
-    line-height: 0.92;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.045em;
-  }
-
-  @media (min-width: 640px) {
-    .score-large { font-size: 3.75rem; }
-  }
-
-  .score-medium {
-    font-size: 2rem;
-    font-weight: 700;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
-  }
-
-  .hover-lift {
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-  }
-
-  .hover-lift:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-elevated);
-    border-color: hsl(var(--primary) / 0.28);
-  }
-
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -392,8 +69,6 @@
     z-index: var(--pulse-layer-overlay) !important;
     border-color: var(--pulse-ink) !important;
     background-color: var(--pulse-paper) !important;
-    background-image: none;
-    background-size: 24px 24px;
     color: var(--pulse-ink) !important;
     font-family: var(--pulse-font-ui);
   }
@@ -424,7 +99,7 @@
     z-index: 2;
     display: grid;
     flex: 0 0 auto;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     gap: 14px;
     margin: 0;
@@ -449,23 +124,8 @@
     margin: 8px 0 0;
     color: var(--pulse-ink-soft);
     font-family: var(--pulse-font-editorial);
-    font-size: 13px;
+    font-size: var(--pulse-label-size);
     line-height: 1.45;
-  }
-
-  .pulse-overlay-heading-mark {
-    display: grid;
-    width: 42px;
-    height: 42px;
-    place-items: center;
-    background: var(--pulse-ink);
-    color: var(--pulse-paper);
-  }
-
-  .pulse-overlay-heading-mark svg {
-    width: 20px;
-    height: 20px;
-    stroke-width: 1.7;
   }
 
   .pulse-overlay-close {
@@ -573,8 +233,8 @@
 
   .pulse-ask-answer dt {
     display: block;
-    margin-bottom: 6px;
-    font-size: 0.75rem;
+    margin-bottom: 4px;
+    font-size: 1rem;
     font-weight: 700;
   }
 
@@ -598,7 +258,7 @@
     padding-top: 12px;
     border-top: 1px solid var(--pulse-rule-soft);
     color: var(--pulse-ink-soft);
-    font-size: 0.8125rem;
+    font-size: var(--pulse-label-size);
     line-height: 1.5;
   }
 
@@ -630,7 +290,7 @@
     min-height: 52px;
     padding: 0 14px;
     border: 1px solid var(--pulse-rule);
-    background: #fdf1ee;
+    background: var(--pl-field);
     color: var(--pulse-ink);
     font-family: var(--pulse-font-editorial);
     font-size: 16px;
@@ -667,7 +327,7 @@
     margin-top: 6px;
     gap: 4px;
     color: var(--pulse-ink-soft);
-    font-size: 0.75rem;
+    font-size: var(--pulse-label-size);
     text-align: right;
   }
 
@@ -678,17 +338,12 @@
     padding: 7px 12px;
   }
 
-  .pulse-ask-surface[data-short] .pulse-overlay-heading-mark {
-    display: none;
-  }
-
   .pulse-ask-surface[data-short] .pulse-overlay-header h2 {
     font-size: 22px;
   }
 
   .pulse-ask-surface[data-short] .pulse-overlay-header p {
     margin-top: 3px;
-    font-size: 12px;
     line-height: 1.3;
   }
 
@@ -737,12 +392,6 @@
   .pulse-method-drawer .pulse-overlay-header {
     gap: 6px;
     padding: 16px;
-  }
-
-  @media (max-width: 639.98px) {
-    .pulse-method-drawer .pulse-overlay-header {
-      text-align: center;
-    }
   }
 
   .pulse-method-sheet {
@@ -797,14 +446,19 @@
   }
 
   .pulse-method-lead a {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
+    position: relative;
+    white-space: nowrap;
     text-decoration: underline;
     text-underline-offset: 3px;
     font-family: var(--pulse-font-ui);
     font-size: var(--pulse-copy-size);
-    font-weight: 600;
+    font-weight: 700;
+  }
+
+  .pulse-method-lead a::after {
+    content: "";
+    position: absolute;
+    inset: -11px -2px;
   }
 
   .pulse-method-lead > span {
@@ -840,20 +494,23 @@
   .pulse-method-section-heading {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
+    align-items: baseline;
     gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .pulse-method-section-heading > span {
     color: var(--pulse-ink);
-    font-size: var(--pulse-label-size);
+    font-size: 1.1875rem;
+    line-height: 1.2;
     font-weight: 700;
   }
 
   .pulse-method-section-heading h3 {
     margin: 0;
-    font-size: var(--pulse-label-size);
+    font-size: 1.1875rem;
+    line-height: 1.2;
+    letter-spacing: -.02em;
     font-weight: 700;
   }
 
@@ -875,7 +532,7 @@
   }
 
   .pulse-method-measures article span {
-    font-size: var(--pulse-label-size);
+    font-size: 1rem;
     font-weight: 700;
   }
 
@@ -1030,21 +687,11 @@
 
     .pulse-overlay-header p {
       margin-top: 6px;
-      font-size: 12px;
-    }
-
-    .pulse-overlay-heading-mark {
-      width: 38px;
-      height: 38px;
     }
 
     .pulse-ask-scroll {
       min-height: 0;
       padding: 20px 16px;
-    }
-
-    .pulse-ask-intro > p {
-      font-size: 15px;
     }
 
     .pulse-ask-suggestions button {
@@ -1083,15 +730,6 @@
 
     .pulse-overlay-header h2 {
       font-size: 23px;
-    }
-
-    .pulse-overlay-header p {
-      font-size: var(--pulse-label-size);
-    }
-
-    .pulse-overlay-heading-mark {
-      width: 34px;
-      height: 34px;
     }
 
     .pulse-ask-composer > div {
@@ -1151,7 +789,7 @@
       padding: 4px 6px;
       justify-content: center;
       gap: 6px;
-      font-weight: 600;
+      font-weight: 700;
       text-align: center;
       text-transform: none;
     }
@@ -1172,29 +810,12 @@
 }
 
 @layer components {
-  /*
-   * Pulse editorial instrument system.
-   * This is the approved cream-paper / navy-rail direction recovered from the
-   * design session. Desktop and mobile intentionally use different structures.
-   */
+  /* The states that must stand without the rest of the app: a module that
+     did not load, a slow dialog, the start page when the script is blocked. */
 
   .pulse-overlay-theme,
   .pulse-unavailable,
   .pulse-overlay-backdrop {
-    --pulse-ink: #0a1b3d;
-    --pulse-ink-soft: #37416b;
-    --pulse-paper: #f8dedb;
-    --pulse-paper-deep: #f2ccc6;
-    --pulse-rule: #0a1b3d;
-    --pulse-rule-soft: rgba(10, 27, 61, .22);
-    --pulse-amber: #0a1b3d;
-    --pulse-amber-soft: #f2ccc6;
-    --pulse-font-ui: "Pulse Parens", "B612", "Trebuchet MS", Verdana, sans-serif;
-    --pulse-font-editorial: "Pulse Parens", "B612", "Trebuchet MS", Verdana, sans-serif;
-    --pulse-label-size: 0.75rem;
-    --pulse-copy-size: 0.875rem;
-    --pulse-body-size: 1rem;
-    --pulse-radius-panel: 0px;
     --pulse-layer-backdrop: 80;
     --pulse-layer-overlay: 90;
   }
@@ -1253,31 +874,14 @@
     outline-offset: 3px;
   }
 
-  /* Reserve the band link without displaying or linking a guessed range. */
-
-  /* Leave room for the citation control, graph and two rows of labels.
-     Keep it a minimum so text can still wrap when magnified. */
-
-  /* At enlarged text sizes keep every day visible, in order, without
-     requiring the reader to decipher seven labels in a single row. */
-
-  /* The evidence list and its source count arrive before role detail.
-     Reserve text lines, not fixed-height cards, while each is pending. */
-
-  @keyframes pulse-register-shimmer {
-    to { background-position: -200% 0; }
-  }
-
   .pulse-note-link {
     display: inline-flex;
     justify-self: start;
     align-items: center;
     min-height: 44px;
-    font-size: 0.875rem;
+    font-size: 1rem;
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-
-  /* Company note and legal links: the smallest muted line on the page. */
 }

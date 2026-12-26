@@ -119,83 +119,118 @@ function faqFor(r, def, overall) {
 /**
  * Inline styles only. These pages ship as standalone static HTML so a crawler
  * gets the full document in one request, with no CSS round trip and no JS at
- * all. Tokens mirror src/index.css (warm paper, ink indigo, the five FWI band
- * tones) in both light and dark.
+ * all. The tokens, faces and sizes are those of src/pulse-look.css, and the page
+ * uses the same frame: section names stand in the gutter, text on the sheet.
  */
 export const STYLES = `
 @font-face{font-family:"B612";src:url("/fonts/b612-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"B612";src:url("/fonts/b612-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-400.woff2") format("woff2");font-weight:400;unicode-range:U+0028-0029;font-display:swap}
 @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-700.woff2") format("woff2");font-weight:700;unicode-range:U+0028-0029;font-display:swap}
-:root{--bg:#f8dedb;--surface:#f2ccc6;--fg:#0a1b3d;--dim:#37416b;--line:rgba(10,27,61,.22);--primary:#0a1b3d;--on-primary:#f8dedb;--grid:#b9281f}
+@font-face{font-family:"Pulse Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica");font-weight:400;size-adjust:112%;ascent-override:86.2%;descent-override:22.3%;line-gap-override:0%}
+@font-face{font-family:"Pulse Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Helvetica Bold");font-weight:700;size-adjust:104%;ascent-override:92.8%;descent-override:24%;line-gap-override:0%}
+:root{--bg:#f8dedb;--surface:#f2ccc6;--fg:#0a1b3d;--dim:#37416b;--line:rgba(10,27,61,.22);--grid:#b9281f;--pad:16px;--note:.875rem}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);line-height:1.6;font-family:"Pulse Parens","B612","Trebuchet MS",Verdana,sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
-.wrap{max-width:45rem;margin:0 auto;padding:20px 20px 72px;overflow-wrap:anywhere}
-a{color:var(--primary);text-decoration:underline;text-underline-offset:.18em}
-a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
-a:focus-visible{text-decoration:underline}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
+h1,h2,h3{text-wrap:balance}
+p,li,dd{text-wrap:pretty}
+a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+a:hover{text-decoration-thickness:2px}
+a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.top{border-bottom:2px solid var(--fg)}
+.top>div{max-width:95rem;margin:0 auto;padding:0 var(--pad)}
+.top a{display:flex;align-items:center;gap:11px;width:max-content;max-width:100%;min-height:58px;text-decoration:none}
+.top img{display:block;height:14px;width:auto}
+.top strong{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:2px solid var(--fg);font-size:1.25rem;line-height:26px;letter-spacing:-.02em}
+.top svg{width:23px;height:14px;fill:var(--fg);flex:none}
+.wrap{max-width:44rem;margin:0 auto;padding:8px var(--pad) 40px;overflow-wrap:anywhere}
 .back,.wrap>p>a,footer a[href^="/"],.crumbs a,.list a,.reference-links a{
  display:inline-flex;align-items:center;vertical-align:middle;min-height:44px;min-width:44px;max-width:100%;line-height:1.4
 }
 .reference-links{display:flex;flex-wrap:wrap;gap:0 1rem;padding:8px 0;margin:1rem 0;border-block:2px solid var(--fg)}
-.reference-links a,.back{font-size:.875rem;font-weight:700}
-.back{text-decoration:none}
-.facts{margin:12px 0}
+.reference-links a,.back{font-size:1rem;font-weight:700}
+.back{gap:8px;text-decoration:none}
+.back svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.back:hover{text-decoration:underline}
+.facts{margin:0}
 .facts>div{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .facts dt{font-weight:700}
 .facts dd{margin:0}
-.panel p:last-child{margin-bottom:0}
-.panel h2{margin-top:0}
 @media(max-width:30rem){.facts>div{grid-template-columns:1fr;gap:4px}}
-.back:hover{text-decoration:underline}
-h1,h2,.score{font-weight:700}
-h1{font-size:clamp(2.25rem,6.6vw,3.5rem);line-height:.98;letter-spacing:-.04em;margin:18px 0 14px}
-h2{font-size:1.625rem;line-height:1.15;letter-spacing:-.025em;margin:40px 0 10px;padding-top:14px;border-top:2px solid var(--fg)}
-h3{font-size:1.0625rem;margin:22px 0 4px;font-weight:700}
+h1{font-size:clamp(2.25rem,10.4vw,3.5rem);line-height:1;letter-spacing:-.042em;font-weight:700;margin:10px 0 14px -.03em}
+h2{font-size:1.625rem;line-height:1.15;letter-spacing:-.025em;font-weight:700;margin:36px 0 10px;padding-top:16px;border-top:2px solid var(--fg)}
+h3{font-size:1.1875rem;line-height:1.25;letter-spacing:-.02em;font-weight:700;margin:22px 0 4px}
 p{margin:0 0 12px}
 .lede{font-size:1.1875rem;line-height:1.4;margin-bottom:22px}
 .eyebrow{font-weight:700}
 .panel{border-block:2px solid var(--fg);padding:16px 0 18px;margin:20px 0}
-.panel h2{border-top:0;padding-top:0}
-.reading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:6px 0 2px}
-.score{font-size:5.5rem;line-height:.86;letter-spacing:-.05em}
-.of{font-size:1rem;color:var(--dim)}
-.chip{display:inline-block;font-size:1.375rem;font-weight:700;letter-spacing:-.02em}
-.meta{font-size:1rem;color:var(--dim);margin-top:12px}
-.meta span{display:inline-block;margin-right:16px}
+.panel h2{border-top:0;padding-top:0;margin-top:0}
+.panel p:last-child{margin-bottom:0}
+.reading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:8px 0 2px}
+.score{font-size:5.5rem;line-height:.86;font-weight:700;letter-spacing:-.05em;margin-left:-.02em}
+.of{color:var(--dim)}
+.chip{font-size:1.625rem;font-weight:700;letter-spacing:-.025em}
+.meta{color:var(--dim);margin-top:12px}
 .tablewrap{overflow-x:auto;margin:8px 0 4px}
-table{width:100%;border-collapse:collapse;font-size:1rem;min-width:340px}
-th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:.875rem;color:var(--dim);font-weight:400;border-bottom:2px solid var(--fg)}
+table{width:100%;border-collapse:collapse;font-size:1rem;min-width:340px;overflow-wrap:break-word}
+th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:var(--note);color:var(--dim);font-weight:400;border-bottom:2px solid var(--fg)}
 td.num{font-weight:700;white-space:nowrap}
 td.dim,.dim{color:var(--dim)}
-.roles{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:6px}
-.roles{gap:0 24px}
+.roles{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 24px}
 .roles a{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;min-height:44px;padding:10px 0;border-bottom:1px solid var(--line)}
 .roles a:hover span:first-child{text-decoration:underline}
 .roles .n{font-weight:700;margin-left:auto}
 .onward{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
 .onward a{display:flex;align-items:center;max-width:100%;min-height:48px;text-decoration:none;font-weight:700;padding:10px 20px;border:2px solid var(--fg)}
-.onward a.solid{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
-.onward a:hover{border-color:var(--primary)}
+.onward a.solid,.onward a:hover{background:var(--fg);color:var(--bg)}
+.onward a.solid:hover{background:#17306a}
 .faq{margin:0}
 .faq dt{font-weight:700;margin:18px 0 4px}
+.faq dt:first-child{margin-top:0}
 .faq dd{margin:0;color:var(--dim)}
-footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--fg);font-size:.875rem;color:var(--dim)}
-.scale{position:relative;margin:18px 0 6px;font-size:.875rem;line-height:22px}
+footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--fg);font-size:var(--note);color:var(--dim)}
+.scale{position:relative;margin:18px 0 6px;font-size:var(--note);line-height:22px}
 .scale .zn{position:relative;height:44px}
 .scale .zn span{position:absolute;top:0;left:calc(var(--m)*1%);transform:translateX(-50%);color:var(--dim);white-space:nowrap}
 .scale .zn span:nth-child(even){top:22px}
 .scale .zn span:first-child{left:0;transform:none}.scale .zn span:last-child{left:auto;right:0;transform:none}
 .scale .zn .on{color:var(--fg);font-weight:700}
-.scale .sheet{position:relative;height:56px;border-top:2px solid var(--fg);border-bottom:2px solid var(--fg);background:linear-gradient(90deg,transparent 0 30%,var(--surface) 30% 45%,transparent 45% 60%,var(--surface) 60% 75%,transparent 75%)}
+.scale .sheet{position:relative;height:64px;border-block:2px solid var(--fg);background:linear-gradient(90deg,transparent 0 30%,var(--surface) 30% 45%,transparent 45% 60%,var(--surface) 60% 75%,transparent 75%)}
+.scale .sheet i{position:absolute;top:0;bottom:0;left:calc(var(--m)*1%);width:1px;background:var(--grid);opacity:.75}
 .scale .sheet::before{content:"";position:absolute;top:0;left:calc(var(--v)*1%);margin-left:-9px;border:9px solid transparent;border-top:13px solid var(--fg);border-bottom:0}
 .scale .sheet::after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--v)*1%);width:3px;margin-left:-1.5px;background:var(--fg)}
 .scale .nm{position:relative;height:22px}
 .scale .nm span{position:absolute;left:calc(var(--m)*1%);transform:translateX(-50%);white-space:nowrap}
-table{overflow-wrap:break-word}
 .scale .nm span:first-child{transform:none}.scale .nm span:last-child{transform:translateX(-100%)}
+@media(min-width:64rem){
+:root{--pad:28px;--note:.9375rem;--gutter:330px}
+.top a{gap:16px;min-height:64px}.top img{height:18px}
+.top strong{gap:9px;padding-left:16px;font-size:1.4375rem;line-height:30px}.top svg{width:34px;height:16px}
+.wrap{max-width:95rem;padding-bottom:56px}
+.wrap,.wrap>article{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr);column-gap:24px;align-items:start}
+.wrap>article{grid-column:1/-1;container-type:inline-size}
+.wrap>*,.wrap>article>*{grid-column:2;max-width:44rem;min-width:0}
+.wrap>:is(.crumbs,.back,article,h1,footer),.wrap>article>h1{grid-column:1/-1;max-width:none}
+.wrap>:is(.panel,.roles,.list,.tablewrap,.onward),.wrap>article>:is(.panel,.tablewrap,.onward){max-width:none}
+.wrap h1{font-size:clamp(2.75rem,4.6vw,4.25rem);max-width:17em;margin:18px 0 20px -.04em}
+.wrap>h2,.wrap>article>h2{grid-column:1;position:relative;margin:34px 0 0;padding:20px 24px 0 0;border:0}
+.wrap>h2+*,.wrap>article>h2+*{margin-top:34px;padding-top:20px}
+.wrap>article>h2::before{content:"";position:absolute;top:0;left:0;width:100cqw;border-top:1px solid var(--fg)}
+.wrap>h2::before{content:"";position:absolute;top:0;left:0;width:calc(min(100vw,95rem) - 2*var(--pad));border-top:1px solid var(--fg)}
+.wrap>.panel,.wrap>article>.panel{padding:20px 0 22px}
+.panel .answer{max-width:46rem}
+footer p{max-width:60rem}
+.scale .zn{height:34px;line-height:34px;font-size:1rem}.scale .zn span:nth-child(even){top:0}
+.scale .zn span:nth-child(-n+5){left:calc(var(--m)*1%);right:auto;transform:translateX(-50%)}
+.scale .sheet{height:120px}
+}
+@media(min-width:80rem){:root{--pad:40px;--gutter:384px}}
 `.trim();
+
+/** The product's own top rule, as the app draws it, for pages that ship without the app. */
+export const TOP = `<header class="top"><div><a href="/"><img src="/fractionl-wordmark.png" width="434" height="75" alt="Fractionl"><strong><svg viewBox="0 0 34 16" aria-hidden="true" focusable="false"><path d="M0 6.5h34v3H0zM0 2h3v12H0zM31 2h3v12h-3z"/><circle cx="19" cy="8" r="6"/></svg>Pulse</strong></a></div></header>`;
 
 function rolePage(def, r, data, site) {
   const overall = data && data.overall ? data.overall : null;
@@ -307,7 +342,7 @@ function rolePage(def, r, data, site) {
         <div class="reading"><span class="score">${r.demandDisplay}</span><span class="of">of 100</span><span class="chip">${r.band}</span></div>
         <div class="scale" aria-hidden="true" style="--v:${r.demand}">
           <div class="zn">${[['Contracting', 15], ['Cooling', 37.5], ['Stable', 52.5], ['Growing', 67.5], ['Surging', 87.5]].map(([n, m]) => `<span style="--m:${m}"${n === r.band ? ' class="on"' : ''}>${n}</span>`).join('')}</div>
-          <div class="sheet"></div>
+          <div class="sheet">${[30, 45, 60, 75].map((n) => `<i style="--m:${n}"></i>`).join('')}</div>
           <div class="nm">${[0, 30, 45, 60, 75, 100].map((n) => `<span style="--m:${n}">${n}</span>`).join('')}</div>
         </div>
         <p class="meta">${escape(evidence(r))}</p>
@@ -320,7 +355,7 @@ function rolePage(def, r, data, site) {
       </section>`;
 
   const body = `<main class="wrap">
-    <a class="back" href="/">&larr; Pulse, the Fractional Working Index</a>
+    <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Pulse, the Fractional Working Index</a>
     <h1>${escape(def.label)} demand index</h1>
     <p class="lede">US job postings that mention “${escape(lower)}” over seven days. Referrals and agreed fees fall outside this measure.</p>
     ${readingPanel}
@@ -354,7 +389,7 @@ function rolePage(def, r, data, site) {
     </footer>
   </main>`;
 
-  return `<!doctype html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head>${head}</head><body>${TOP}${body}</body></html>`;
 }
 
 /**

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 const COMPANY_NOTE = 'Pulse is a Mindmaker LLC company. Mindmaker Ltd in the UK.';
 
 interface SiteFooterProps {
-  /** `instrument` uses the cream-paper instrument styles; `page` uses the shared muted text tokens. */
+  /** `instrument` uses the chart-paper styles of the product; `page` uses the shared muted text tokens. */
   variant?: 'instrument' | 'page';
 }
 
