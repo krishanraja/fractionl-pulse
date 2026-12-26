@@ -377,20 +377,20 @@ export function validateAnswers(posts, { today = new Date().toISOString().slice(
 
 const ANSWER_STYLES = `
 .crumbs{font-size:.875rem;color:var(--dim);margin:0 0 4px;border-bottom:1px solid var(--line);padding-bottom:8px}
-.crumbs a{text-decoration:none;font-weight:600;justify-content:center}
+.crumbs a{text-decoration:none;font-weight:700;justify-content:center}
 .crumbs a:hover{text-decoration:underline}
-.answer{font:1.125rem/1.55 Georgia,"Times New Roman",serif;margin:0;color:var(--fg)}
+.answer{font-size:1.1875rem;line-height:1.45;margin:0;color:var(--fg)}
 .byline{font-size:.875rem;color:var(--dim);margin:6px 0 1rem}
 article h2{scroll-margin-top:16px}
 article a,article code{overflow-wrap:anywhere}
 article ul,article ol{padding-left:20px;margin:0 0 12px}
 article li{margin:0 0 6px}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--line);padding:1px 5px;border-radius:5px}
-pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--surface);padding:1px 5px}
+pre{background:none;border:2px solid var(--fg);padding:12px 14px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
 pre code{background:none;padding:0;font-size:inherit}
 .list{list-style:none;padding:0;margin:12px 0 0}
 .list li{border-top:1px solid var(--line);padding:12px 0 18px}
-.list a{font-size:1.125rem;font-weight:600;text-decoration:none;padding-block:6px}
+.list a{font-size:1.1875rem;font-weight:700;text-decoration:none;padding-block:6px}
 .list a:hover{text-decoration:underline}
 .list p{font-size:.9375rem;margin:2px 0 0}.list time{font-size:.8125rem;color:var(--dim)}
 `.trim();
@@ -404,7 +404,7 @@ function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = 
     `<link rel="canonical" href="${canonical}">`,
     '<meta name="author" content="Fractionl">',
     '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
-    '<meta name="theme-color" content="#111827">',
+    '<meta name="theme-color" content="#0a1b3d">',
     `<meta property="og:type" content="${ogType}">`,
     '<meta property="og:site_name" content="Pulse by Fractionl">',
     '<meta property="og:locale" content="en_GB">',

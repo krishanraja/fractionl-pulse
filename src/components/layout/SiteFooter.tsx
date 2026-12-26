@@ -10,7 +10,7 @@ interface SiteFooterProps {
 const SiteFooter = ({ variant = 'page' }: SiteFooterProps) => {
   if (variant === 'instrument') {
     return (
-      <footer className="pulse-site-footer">
+      <footer className="pulse-site-footer pl-foot">
         <p>{COMPANY_NOTE}</p>
         <nav aria-label="Legal">
           <Link to="/terms">Terms</Link>

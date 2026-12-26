@@ -61,6 +61,15 @@ export function dashboardReading(rows: unknown, now = new Date(), target: string
       link: metadata!.method!.link_offset,
       votes: votes.map(v => ({ source: v.source, date: v.as_of, carried: v.carried })),
     } : null,
+    days: measured.map(r => ({
+      date: r.date,
+      overall: r.overall_score,
+      range: r.metadata?.band ? { low: r.metadata.band.low, high: r.metadata.band.high } : null,
+      coverage: r.confidence,
+      votes: r.date >= METHOD_V2_EFFECTIVE && Array.isArray(r.metadata?.votes)
+        ? r.metadata!.votes!.map(v => ({ source: v.source, pillar: v.pillar, value: v.value, date: v.as_of, carried: v.carried }))
+        : [],
+    })),
     monthly: {
       dates: measured.map(r => r.date),
       months: measured.map(r => r.date.slice(0, 7)),

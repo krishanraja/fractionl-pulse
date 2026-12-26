@@ -7,8 +7,8 @@ import { ArrowRight } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { FRACTIONAL_ROLES } from '@/hooks/useUserRole';
 import { authFlow } from '@/lib/authFlow';
-import fractionlLogo from '@/assets/fractionl-logo.png';
-import fractionlIcon from '@/assets/fractionl-icon.png';
+import PageTop from '@/components/layout/PageTop';
+import { Field, Ruler } from '@/components/scale/scale';
 import SiteFooter from '@/components/layout/SiteFooter';
 
 type Mode = 'login' | 'signup' | 'reset' | 'recovery';
@@ -118,14 +118,14 @@ const Login = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="pl-root pl-page pl-login flex min-h-screen flex-col">
+      <PageTop />
       <main className="flex flex-1 [overflow-wrap:anywhere]">
         <div className="flex min-w-0 flex-1 items-center justify-center px-[18px] py-8 sm:p-8">
           <div className="ph-no-capture w-full min-w-0 max-w-sm space-y-6">
-            <div className="space-y-4 text-center">
-              <img src={fractionlLogo} alt="Fractionl" className="mx-auto h-10 max-w-full object-contain" />
+            <div className="space-y-4">
               <div>
-                <h1 tabIndex={-1} ref={heading} className="text-xl font-semibold text-foreground">{titles[success ?? mode]}</h1>
+                <h1 tabIndex={-1} ref={heading} className="pl-login-title">{titles[success ?? mode]}</h1>
                 {!success && (
                   <p className="mt-1 text-sm text-muted-foreground">
                     {mode === 'reset' ? 'Enter your account email to request a recovery link.'
@@ -229,27 +229,29 @@ const Login = () => {
           </div>
         </div>
 
-        <aside className="hidden min-w-0 flex-1 items-center justify-center bg-gradient-to-br from-primary/5 via-secondary/10 to-primary/5 p-12 lg:flex">
-          <div className="max-w-md space-y-8">
-            <img src={fractionlIcon} alt="" className="h-20 w-20 object-contain" />
-            <h2 className="text-3xl font-semibold leading-tight text-foreground">
-              A daily reading on fractional leadership
-            </h2>
-            <p className="leading-relaxed text-foreground">
+        <aside className="pl-login-aside">
+          <div>
+            <h2>A daily reading on fractional leadership</h2>
+            <p>
               Compare hiring activity, executive availability and market interest. Check the date, coverage and uncertainty band before citing a reading.
             </p>
-            <dl className="flex flex-wrap gap-4 text-center text-foreground">
+            {/* The scale every reading is placed on, with no figure on it: a reading is never printed here. */}
+            <div className="pl-plot pl-plot-key" aria-hidden="true">
+              <Ruler zones />
+              <Field grid="edges"><div className="pl-row"><div className="pl-g" /><div className="pl-c" /></div></Field>
+            </div>
+            <dl className="pl-login-facts">
               {[['Index scale', '0–100'], ['Pillars', '3'], ['Refresh', 'Daily']].map(([label, value]) => (
-                <div className="glass-card flex min-w-0 flex-1 flex-col-reverse p-4" key={label}>
-                  <dt className="mt-1 text-sm">{label}</dt>
-                  <dd className="text-2xl font-bold">{value}</dd>
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
                 </div>
               ))}
             </dl>
           </div>
         </aside>
       </main>
-      <SiteFooter />
+      <SiteFooter variant="instrument" />
     </div>
   );
 };

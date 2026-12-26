@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2, MessageCircleQuestion, X } from 'lucide-react';
+import { ArrowRight, Loader2, X } from 'lucide-react';
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
@@ -200,7 +200,6 @@ export default function AskIndexModal({ open, onOpenChange, defaultRole, initial
         }}
         data-short={visualViewport.height != null && visualViewport.height <= 480 ? 'true' : undefined}>
         <header className="pulse-overlay-header">
-          <div className="pulse-overlay-heading-mark" aria-hidden="true"><MessageCircleQuestion /></div>
           <div>
             <DialogTitle>Ask the Index</DialogTitle>
             <DialogDescription>OpenAI receives your question. Leave out names and confidential details.</DialogDescription>

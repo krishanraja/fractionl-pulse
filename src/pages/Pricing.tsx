@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Database, LockKeyhole } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import ApiKeyManager from '@/components/ApiKeyManager';
 import PublicOffers from '@/components/PublicOffers';
@@ -43,22 +41,16 @@ const Pricing = () => {
   return (
     <>
       <PublicOffers>
-        <section id="api" className="mx-auto mt-6 grid max-w-5xl grid-cols-1 gap-4 rounded-2xl border border-border/70 bg-card/40 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,235px)] lg:items-center">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 rounded-lg border border-primary/20 bg-primary/10 p-2 text-primary">
-              <Database size={18} aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Developer access stays public</h2>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-                The REST API and MCP tools remain free. An optional API key provides operational rate controls. It does not unlock a paid version of the same public score.
-              </p>
-            </div>
-          </div>
-          <Button id="api-manager" disabled={isLoading} variant="outline" onClick={openApiKeyManager} className="h-auto min-h-11 w-full whitespace-normal lg:h-auto">
-            <LockKeyhole size={15} aria-hidden="true" />
+        <section id="api" className="pl-entry pl-entry-static">
+          <span>
+            <h2>Developer access stays public</h2>
+            <small>
+              The REST API and MCP tools remain free. An optional API key provides operational rate controls. It does not unlock a paid version of the same public score.
+            </small>
+          </span>
+          <button type="button" id="api-manager" disabled={isLoading} onClick={openApiKeyManager} className="pl-btn pl-btn-line">
             {user ? 'Manage API key' : 'Sign in for an API key'}
-          </Button>
+          </button>
         </section>
       </PublicOffers>
       <ApiKeyManager open={apiOpen} onOpenChange={setApiOpen} />

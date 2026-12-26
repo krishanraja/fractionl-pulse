@@ -8,6 +8,7 @@ import { useFWIData, useMovers } from '@/hooks/useFWIData';
 import { requestedDay } from '@/lib/dashboard';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserRole } from '@/hooks/useUserRole';
+import { Arrow } from '@/components/scale/icons';
 
 const AIInsights = lazy(() => import('@/components/AIInsights'));
 const AskIndexModal = lazy(() => import('@/components/AskIndexModal'));
@@ -104,20 +105,22 @@ const Index = () => {
   const secondaryContent = <SurfaceBoundary key={activeTab} kind="view" title="this view">{activeTab === 'signals'
     ? (
       <section aria-labelledby="signals-heading">
-        <div className="pulse-secondary-heading">
-          <span>Signal register</span>
+        <div className="pl-viewhead">
           <h1 id="signals-heading" tabIndex={-1}>
             Role demand{data && <> on <time dateTime={data.asOf} className="whitespace-nowrap">{data.asOf}</time></>}
           </h1>
-          <p>{legacy ? 'This reading predates the current daily role register.'
-            : 'Adzuna role scores show distance from the daily mean across measured roles. All scores refer to the same day.'}</p>
+          <div className="pl-lede-deck">
+            <p className="pl-scope">Signal register</p>
+            <p>{legacy ? 'This reading predates the current daily role register.'
+              : 'Adzuna role scores show distance from the daily mean across measured roles. All scores refer to the same day.'}</p>
+          </div>
         </div>
         {legacy ? null : isLoading || movers.isLoading
-          ? <p role="status">Retrieving the signal register…</p>
+          ? <p role="status" className="pl-empty">Retrieving the signal register…</p>
           : movers.isError
-          ? <div className="pulse-register-empty">
+          ? <div className="pl-empty">
               <p role="status">Signal register unavailable. The reading is still available on the Index.</p>
-              <button className="pulse-method-entry" type="button" aria-disabled={movers.isFetching}
+              <button className="pl-btn pl-btn-line" type="button" aria-disabled={movers.isFetching}
                 onClick={() => {
                   if (movers.isFetching) return;
                   document.getElementById('signals-heading')?.focus();
@@ -132,10 +135,12 @@ const Index = () => {
     : activeTab === 'insights'
     ? (
       <section aria-labelledby="interpretation-heading">
-        <div className="pulse-secondary-heading">
-          <span>AI interpretation</span>
+        <div className="pl-viewhead">
           <h1 id="interpretation-heading" tabIndex={-1}>What the index suggests</h1>
-          <p>Compare US market signals with what you see in your own hiring pipeline.</p>
+          <div className="pl-lede-deck">
+            <p className="pl-scope">AI interpretation</p>
+            <p>Compare US market signals with what you see in your own hiring pipeline.</p>
+          </div>
         </div>
         <AIInsights basis={canAsk ? data?.basis : null} loading={isLoading} />
       </section>
@@ -143,18 +148,20 @@ const Index = () => {
     : activeTab === 'data'
     ? (
       <section aria-labelledby="sources-heading">
-        <div className="pulse-secondary-heading">
-          <span>Data sources</span>
+        <div className="pl-viewhead">
           <h1 id="sources-heading">Where the data comes from</h1>
-          <p>The inputs behind the index, whether they are current, and what the score cannot tell us.</p>
+          <div className="pl-lede-deck">
+            <p className="pl-scope">Data sources</p>
+            <p>The inputs behind the index, whether they are current, and what the score cannot tell us.</p>
+          </div>
         </div>
         <DataHealthCard reading={data} />
-        <button type="button" className="pulse-method-entry" onClick={openMethodology}>
+        <button type="button" className="pl-entry" onClick={openMethodology}>
           <span>
             <strong>How the index is calculated</strong>
             <small>See the three pillars, score bands, quality checks, limitations, and update schedule.</small>
           </span>
-          <span aria-hidden="true">Open details →</span>
+          <span className="pl-entry-go">Open details <Arrow /></span>
         </button>
       </section>
     )
@@ -228,13 +235,13 @@ const Index = () => {
         <SurfaceBoundary kind="dialog" title="Ask the Index" dismiss={() => {
           setAskOpen(false);
           setHasOpenedAsk(false);
-          restoreFocus(askReturnFocusRef.current, '.pulse-ask-form button, .pulse-mobile-bottom-nav button:last-child');
+          restoreFocus(askReturnFocusRef.current, '.pulse-ask-form button[type=submit], .pulse-mobile-bottom-nav button:last-child');
         }}>
           <AskIndexModal
             open={askOpen}
             onOpenChange={(open) => {
               setAskOpen(open);
-              if (!open) restoreFocus(askReturnFocusRef.current, '.pulse-ask-form button, .pulse-mobile-bottom-nav button:last-child');
+              if (!open) restoreFocus(askReturnFocusRef.current, '.pulse-ask-form button[type=submit], .pulse-mobile-bottom-nav button:last-child');
             }}
             basis={canAsk ? data?.basis : null}
             onRefreshReading={refresh}

@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import "./pulse-look.css";
 import { captureFirstTouch, emitEvent } from "@/lib/attribution";
 
 // Capture first-touch attribution (UTM, referrer, landing path) and record the
