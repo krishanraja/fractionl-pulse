@@ -39,14 +39,19 @@ function documentFor(day: string | null, row: ArchiveRow | null, status: number,
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>${title} | Pulse by Fractionl</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/b612-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 ${row ? `<link rel="canonical" href="${SITE}/reading?week=${day}">` : '<meta name="robots" content="noindex">'}
 <style>
   @font-face{font-family:"B612";src:url("/fonts/b612-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
   @font-face{font-family:"B612";src:url("/fonts/b612-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
   @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-400.woff2") format("woff2");font-weight:400;unicode-range:U+0028-0029;font-display:swap}
   @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-700.woff2") format("woff2");font-weight:700;unicode-range:U+0028-0029;font-display:swap}
+  @font-face{font-family:"Pulse Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica");font-weight:400;size-adjust:109.4%;ascent-override:88.2%;descent-override:22.9%;line-gap-override:0%}
+  @font-face{font-family:"Pulse Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Helvetica Bold");font-weight:700;size-adjust:101.9%;ascent-override:94.7%;descent-override:24.5%;line-gap-override:0%}
+  :root{color-scheme:only light}
   body{margin:0;background:#f8dedb;color:#0a1b3d}
-  .reading-document{box-sizing:border-box;max-width:95rem;margin:auto;padding:16px 16px 40px;font:400 1.0625rem/1.55 "Pulse Parens","B612",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
+  .reading-document{box-sizing:border-box;max-width:95rem;margin:auto;padding:16px 16px 40px;font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
   .reading-document p{max-width:44rem;margin:0 0 12px;text-wrap:pretty}
   .reading-document :is(.date,nav){font-weight:700}
   .reading-document h1{font-size:clamp(2.5rem,13.4vw,5.5rem);line-height:.94;letter-spacing:-.042em;margin:14px 0 22px -.04em;text-wrap:balance}
@@ -58,6 +63,7 @@ ${row ? `<link rel="canonical" href="${SITE}/reading?week=${day}">` : '<meta nam
   .reading-document nav{border-top:2px solid #0a1b3d;margin-top:34px;padding-top:10px;display:flex;flex-wrap:wrap;gap:0 1.5rem}
   .reading-document a{color:inherit;display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.2em}
   .reading-document a:focus-visible{outline:3px solid #0a1b3d;outline-offset:3px}
+  @media print{.reading-document .citation{border-block:2px solid #0a1b3d;padding:14px 0;background:none;color:#0a1b3d}.reading-document nav{display:none}}
   @media(min-width:64rem){.reading-document{padding:20px 40px 56px}}
 </style>
 ${day ? '<script type="module" src="/dated-entry.js"></script>' : ''}

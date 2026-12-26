@@ -44,20 +44,20 @@ Krish chose this look from pictures on 25 December 2026. Pulse is a sheet of cha
 
 ### Wide desktop: 1024px and above
 
-- One bar at the top: the Fractionl wordmark, Pulse with its band mark, the five views, then the resource links.
+- One bar at the top: the Fractionl wordmark, Pulse with its band mark, the five views, Ask, then all three resource links at every width. Ask puts the reader in the question box.
 - The index reads down the page: title, reading, citation, votes by pillar, seven days, roles, then Ask the Index with facts, explanation and what to consider side by side.
-- The first screen holds the title, the reading, its band, its votes and the citation at 1440 by 900, and everything down to the votes at 1280 by 720. A dated reading gives up 24 pixels of plot to keep the same first screen under its extra line.
+- The first screen holds the title, the reading, its band, its votes, the citation and its button at 1440 by 900. On a screen 800 pixels high or less the title takes one line and the plot is lower, so the same is true at 1280 by 720 and 1024 by 768. A dated reading gives up part of its plot for its extra line.
 
 ### Phone and portrait tablet: below 1024px
 
 - A brand bar with a menu, and a bar at the thumb for Index, My role and Ask.
-- The number, its band and its votes use the full width. The words about them follow: the level, then its figures in pairs that part when they no longer fit.
+- The number, its band and its votes use the full width. One line under the ticks names them. The level, its band, its change, the coverage and the date follow, then Copy citation, all above the bar at the thumb from 320 by 568 up. A phone 780 pixels high or less takes the title in one line for this. A dated reading at 320 by 568 is the one case where the button needs a short scroll.
 - Every later row keeps its place on the scale at the right. Names never sit on the plot. Zone names stand on two levels above the ruler, clear of every tick.
 - My role has its own view with a labelled picker. Keep a first example distinct from a saved choice. Offer **Use as my role** on an unsaved role link.
 - **Source status** reports individual inputs. **Sources and methods** explains a reading and how to check it.
 - Ask the Index opens as a full-height, focus-managed task surface that follows the visible viewport when the keyboard opens.
 
-The acceptance widths are 320, 375, 390, 412, 430, 768, 1024, 1280, 1440, and 1920 pixels. No width may introduce horizontal page scroll, clipped navigation labels, unreachable actions, or hover-only information.
+The acceptance widths are 320, 344, 375, 390, 412, 430, 768, 1024, 1100, 1200, 1280, 1440, and 1920 pixels. No width may introduce horizontal page scroll, clipped navigation labels, unreachable actions, or hover-only information.
 
 ## Brand system
 
@@ -66,7 +66,7 @@ The acceptance widths are 320, 375, 390, 412, 430, 768, 1024, 1280, 1440, and 19
 | `src/assets/fractionl-logo-ink.png`, `public/fractionl-wordmark.png` | The Fractionl wordmark in one flat ink: the app, and the pages built without it |
 | `public/favicon.svg` | The Fractionl mark, flat, paper on ink. Every other icon is rendered from it |
 | `public/favicon.ico`, `public/favicon*.png`, `public/apple-touch-icon.png`, `public/android-chrome-*.png` | Icons, written by `npm run og:render` |
-| `public/og-image.png` | The share card for pages with no reading, written by `npm run og:render` |
+| `public/og-image.png`, `public/og-image.svg` | The share card for pages with no reading, written by `npm run og:render`. The second address only keeps older links working |
 | `api/og.ts`, `api/_card-fonts.ts` | The live share card: the reading on the scale, with its own copy of B612 |
 
 The band mark beside the word Pulse is a reading and its band, drawn as it is under the number.
@@ -86,13 +86,15 @@ Defined once on `:root` in `src/pulse-look.css`.
 | `--pl-rule` | ink at 22% | Lines between rows | |
 | `--pl-field` | `#fdf1ee` | Text fields | |
 
-There is one look, with no dark variant. Colour never carries a meaning alone.
+There is one ground on every page, with no dark variant, and `color-scheme: only light` keeps form controls and scrollbars on it. Colour never carries a meaning alone.
+
+**On paper** the marks and the scale print, controls do not, and the citation is dark words between two rules. **In a reader's high-contrast colours** the grounds go, every mark is drawn in the text colour and the band in outline. `e2e/look.spec.ts` measures both from pixels.
 
 ### Type
 
 One family, B612, at two weights, 400 and 700. It was drawn for reading cockpit instruments, and no other venture uses it. Every figure has the same width, so columns align without a second face.
 
-B612 draws round brackets as square ones, which would turn "(band 42 to 53)" into something a reader cannot copy. Those two characters alone come from Overpass, cut to two glyphs. Both families are under the SIL Open Font License; the files and licences are in `public/fonts`. No page requests a font from another site, and until B612 arrives a local face stretched to its width and line height holds the lines in place.
+B612 draws round brackets as square ones, which would turn "(band 42 to 53)" into something a reader cannot copy. Those two characters alone come from Overpass, cut to two glyphs. Both families are under the SIL Open Font License; the files and licences are in `public/fonts`. No page requests a font from another site, and until B612 arrives a local face stretched to its width and line height holds the lines in place. The pages written at build carry the regular weight inside the page, about 29 KB each, because they hold the longest texts and a late face would re-wrap them.
 
 | Role | Size, desktop | Size, phone | Weight | Tracking |
 |---|---|---|---|---|
@@ -108,7 +110,7 @@ B612 draws round brackets as square ones, which would turn "(band 42 to 53)" int
 
 Nothing is set under 14px. Everything is in sentence case. There is no italic. Headings balance their lines; running text leaves no word alone on its last line. Use tabular numbers for comparable figures. Check actual glyphs at enlarged text sizes, especially Contracting, three-digit values, unavailable comparisons and source names.
 
-The seven-day reading keeps a row for every UTC day, including gaps. Do not interpolate a skipped observation. On desktop each row also shows that day's votes; on a phone they would crowd the band, so it shows the band and the reading. Align figures in each row even when the captions wrap.
+The seven-day reading keeps a row for every UTC day, including gaps. Do not interpolate a skipped observation. On desktop each row also shows that day's votes; on a phone they would crowd the band, so it shows the band and the reading. One line under the chart names each mark. Align figures in each row even when the captions wrap.
 
 Use the approved US scope in the first screen. Show the two dates behind a movement separately from sensitivity to sources on a single date. Describe a default example role as an example. Opening a dated or role link does not save a preference. The historical view keeps the date on the citation and disables current-day questions.
 
@@ -144,7 +146,7 @@ Primary interfaces use familiar language. Technical terms remain available insid
 
 ### On loading and resizing
 
-Render one chart and one citation control at each width. While a reading is retrieved the scale is drawn with nothing on it, and every section below holds its room. An unavailable reading shows the same empty scale without zone names, because an absent reading is not a low one. When the layout changes, preserve any selected manual citation, the chosen role and the unsubmitted question. If the launcher for an open dialog disappears, return focus to the corresponding visible control or to the main region. Reserve the band and chart space while data loads. Do not enable evidence-dependent actions until the reading is verified.
+Render one chart and one citation control at each width. While a reading is retrieved, or when a role has none, the scale is drawn with nothing on it and the words beside it say why: a pair of dashes at the size of the number read as a bar plotted at 50. A view whose rows are still on their way hides the sections after it until they arrive, and every section below holds its room. An unavailable reading shows the same empty scale without zone names, because an absent reading is not a low one. When the layout changes, preserve any selected manual citation, the chosen role and the unsubmitted question. If the launcher for an open dialog disappears, return focus to the corresponding visible control or to the main region. Reserve the band and chart space while data loads. Do not enable evidence-dependent actions until the reading is verified.
 
 A failed download for one view must leave the surrounding reader usable. Give slow dialogs a close action and support Escape. A manual reload requests fresh assets. Neither a timeout nor a retry should submit a question, change an account or retry a write.
 
@@ -154,7 +156,7 @@ Before release, verify the public index, role selection, all navigation states, 
 
 ### Repeatable browser checks
 
-After `npm ci`, use `npm run test:journeys` with Playwright’s matching Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed browser. It runs every browser test without the picture comparisons, and every pull request runs it. It covers ten widths from 320 to 1920 pixels, the overlays, recovery, dates, sources, role comparisons, the partner boundary, interruptions, focus and an axe scan at two sizes. Review the incomplete checks in the test attachments alongside manual keyboard, zoom, contrast, touch and screen reader work. A green scan alone cannot establish accessibility.
+After `npm ci`, use `npm run test:journeys` with Playwright’s matching Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed browser. It runs every browser test without the picture comparisons, and every pull request runs it. It covers thirteen widths from 320 to 1920 pixels, the overlays, recovery, dates, sources, role comparisons, the partner boundary, interruptions, focus and an axe scan at two sizes. Review the incomplete checks in the test attachments alongside manual keyboard, zoom, contrast, touch and screen reader work. A green scan alone cannot establish accessibility.
 
 The static role and reference pages carry the same type, colours, top bar and frame in one inline style sheet, `STYLES` in `scripts/prerender-roles.mjs`. The dated document (`api/reading.ts`), the badge (`public/embed.js`) and the two emails (`supabase/functions/send-pipeline-alert`, `supabase/functions/send-content-brief`) hold their own copy of the colours: change them together. The badge uses the host page's own font, and an email falls back to a system face. After building, run `npm run test:references` to check their navigation and the public fallback pages. The test opens the generated files with scripts disabled, checks 44px minimum targets and verifies what receives a tap at their centre. It also covers doubled text at a phone width. Links within sentences still need a manual check for contrast and legibility.
 

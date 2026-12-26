@@ -11,14 +11,14 @@ keywords: Fractional Working Index methodology, FWI reliability, data completene
 ## What you can check on every reading
 
 - **Data completeness.** Since 26 October 2026 the index has tracked 14 inputs. Ten can vote and four provide context. Each carries a weight for coverage. `meta.dataCompleteness` reports the share of that weight that arrived for the reading, from 0 to 1. A carried vote adds no fresh coverage. This figure says nothing about forecast accuracy.
-- **Per-source health.** The dashboard's sources and methods view publishes the health of each input next to the number rather than in a footnote.
+- **Per-source health.** The dashboard’s sources and methods view publishes the health of each input next to the number rather than in a footnote.
 - **Provenance in history.** Rows returned by `GET /fwi-api/history` carry a data-quality field. Thirty-eight days of early supply history are labelled as a simulated estimate rather than passed off as measured.
 
 ## How much independent evidence is there?
 
-Pulse measures this rather than assuming it, as the **effective number of independent inputs**: the participation ratio of the inputs' correlation matrix, where 20 fully independent inputs score 20 and 20 identical ones score 1.
+Pulse measures this rather than assuming it, as the **effective number of independent inputs**: the participation ratio of the inputs’ correlation matrix, where 20 fully independent inputs score 20 and 20 identical ones score 1.
 
-The figure published from 21 September 2026, **10.7 effective inputs of 20 tracked**, was wrong. On 23 October 2026 the calculation was found to count an input whose value never moves as perfectly independent, and eight of the 20 inputs had not moved once since June: four stored a search provider's page size, two stored zero, two sat at the top of their scale. Measured correctly, the figure is **4.4**. The hypothesis written down before the first measurement, about five, was right.
+The figure published from 21 September 2026, **10.7 effective inputs of 20 tracked**, was wrong. On 23 October 2026 the calculation was found to count an input whose value never moves as perfectly independent, and eight of the 20 inputs had not moved once since June: four stored a search provider’s page size, two stored zero, two sat at the top of their scale. Measured correctly, the figure is **4.4**. The hypothesis written down before the first measurement, about five, was right.
 
 The [method change on 26 October](https://pulse.fractionl.ai/changelog) retired nine inputs, added two official supply series and replaced two culture measures. Search interest returned on a scale relative to its recent history. Ten sources can now vote. They can still overlap or stay flat. During the 28 days ending 22 December 2026 the normalised LinkedIn profile estimate did not move on the days it reported.
 
@@ -26,13 +26,13 @@ The [method change on 26 October](https://pulse.fractionl.ai/changelog) retired 
 
 - **Anomaly guard.** A reading more than three standard deviations from recent observations is held for confirmation. From 24 December 2026, Google Trends uses a minimum spread of one unit on its standardised scale. A second observation at the new level can confirm a genuine change.
 - **One vote per source.** For most sources a vote must come from the seven days through the reading date. An earlier observation keeps its date and adds no fresh coverage. After the window expires, the set of votes can change.
-- **Median on volatile counts.** A supply proxy built on a search engine's estimated result count can swing between about 50 and over 100,000 for the same role. From 26 October 2026 it votes the median of its last 14 days, and a reading more than ten times from that median is treated as missing.
+- **Median on volatile counts.** A supply proxy built on a search engine’s estimated result count can swing between about 50 and over 100,000 for the same role. From 26 October 2026 it votes the median of its last 14 days, and a reading more than ten times from that median is treated as missing.
 - **Health from persisted rows.** Since September 2026 a source counts as healthy only when its readings were actually stored, not merely because the collector reported success.
 - **Retiring inputs that add nothing.** In September 2026 a supply input whose search terms sat at a reporting floor, and so measured no real variation, was retired and its weight redistributed within its pillar.
 
 ## What has not been established
 
-- **External validation.** The index is not validated. A single test written down before the data was pulled, weekly change in the demand pillar against Indeed's postings index for the matching functions, came out at r = -0.53 over 18 weeks, the opposite sign to the hypothesis. Against Census business applications the correlation is about zero (r = -0.04, n = 18). A positive link with weekly jobless claims (r = 0.65, n = 19) was found by scanning 288 correlations and is not claimed. Every test and its n are on the [methodology page](https://pulse.fractionl.ai/methodology).
+- **External validation.** The index is not validated. A single test written down before the data was pulled, weekly change in the demand pillar against Indeed’s postings index for the matching functions, came out at r = -0.53 over 18 weeks, the opposite sign to the hypothesis. Against Census business applications the correlation is about zero (r = -0.04, n = 18). A positive link with weekly jobless claims (r = 0.65, n = 19) was found by scanning 288 correlations and is not claimed. Every test and its n are on the [methodology page](https://pulse.fractionl.ai/methodology).
 - **What the band is and is not.** From 26 October 2026 the band beside each reading is the range the number lands in when its sources are resampled. It says how much the reading depends on which sources voted, not how far it is from the true state of the market.
 - **Forecasting.** It has not been backtested and makes no predictive-accuracy claim. SEC Form D filings are included as financing context, not as a validated leading indicator.
 

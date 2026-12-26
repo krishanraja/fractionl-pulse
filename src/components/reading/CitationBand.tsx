@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { citation } from '@/lib/citation';
+import { Dates } from '@/components/Dates';
 import type { FWIData } from '@/lib/types';
 
 // The sentence people copy is printed in full, once, directly under the
@@ -58,7 +59,7 @@ export function CitationBand({ data }: { data: FWIData }) {
   return (
     <section className="pl-cite" aria-label="Citation">
       <div className="pl-cite-in">
-        <p className="pl-cite-text">{words}{address && <> <span className="pl-cite-link">{query > 0 ? <>{address.slice(0, query)}<wbr /><span className="pl-cite-date">{address.slice(query)}</span></> : address}</span></>}</p>
+        <p className="pl-cite-text"><Dates>{words}</Dates>{address && <> <span className="pl-cite-link">{query > 0 ? <>{address.slice(0, query)}<wbr /><span className="pl-cite-date">{address.slice(query)}</span></> : address}</span></>}</p>
         <button type="button" className="pl-btn pl-btn-reverse pulse-cite" onClick={copy}>
           <span aria-live="polite">{copied === printed ? 'Citation copied' : 'Copy citation'}</span>
         </button>

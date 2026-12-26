@@ -20,7 +20,7 @@ Check the date and coverage before citing a figure. The daily release is due by 
 
 ## What a reading is
 
-From 26 October 2026 each reading is a **whole number with a band**, such as **46 (42 to 51)** on that date. The band is the interquartile range of the reading when each pillar's source votes are resampled with replacement 500 times, with a fixed seed so rerunning the same date and inputs gives the same result. It says how much the reading depends on which sources voted. It is not a confidence interval on the true state of the market. Readings before 26 October 2026 used one decimal place without a band. The June restatements are described under Limits.
+From 26 October 2026 each reading is a **whole number with a band**, such as **46 (42 to 51)** on that date. The band is the interquartile range of the reading when each pillar’s source votes are resampled with replacement 500 times, with a fixed seed so rerunning the same date and inputs gives the same result. It says how much the reading depends on which sources voted. It is not a confidence interval on the true state of the market. Readings before 26 October 2026 used one decimal place without a band. The June restatements are described under Limits.
 
 Score bands: 75 and above Surging, 60 to 74 Growing, 45 to 59 Stable, 30 to 44 Cooling, below 30 Contracting.
 
@@ -31,7 +31,7 @@ Three pillars, each the mean of one vote per source:
 | Pillar | Weight | Inputs |
 |---|---|---|
 | Demand | 50% | Adzuna US job postings naming each of six roles; Google Jobs results for the same six roles (via DataForSEO); SEC Form D technology filings over 90 days (financing context) |
-| Supply | 20% | Census Business Formation Statistics applications in professional services (NAICS 54, seasonally adjusted, monthly); BLS incorporated self-employed (year-over-year change, monthly); Google's result count for LinkedIn profiles naming four fractional roles (via DataForSEO) |
+| Supply | 20% | Census Business Formation Statistics applications in professional services (NAICS 54, seasonally adjusted, monthly); BLS incorporated self-employed (year-over-year change, monthly); Google’s result count for LinkedIn profiles naming four fractional roles (via DataForSEO) |
 | Culture | 30% | NewsAPI article count over 28 days; Hacker News stories and comments naming fractional and interim executive roles over 30 days; Wikipedia pageviews for Interim management, Fractional executive and Interim executive (seven shared days ending one to three days before collection); Google Trends search interest, scored against its own trailing 28 days |
 
 **One vote per source.** A source that writes several rows (one per role) is averaged to one value before its pillar is averaged, so its influence does not depend on how many rows it writes.
@@ -52,13 +52,13 @@ Agencies revise earlier figures. A calculation using the latest file can differ 
 
 **The chain link.** At the 26 October seam the new method would have read higher than the old one on the same days, because the retired inputs held the old level down. To keep the series continuous, a fixed amount is added to every v2 reading: the mean gap between the published readings and the v2 rebuild of the same 28 days before the seam. It is measured once, at the first v2 run, recorded with that reading, and never changed. The value is on the [changelog](/changelog). With all three pillars present, a v2 reading is 0.5 × demand + 0.2 × supply + 0.3 × culture − 9.5, rounded to a whole number.
 
-**Anomaly guard.** A reading more than three standard deviations from that source's last eight stored readings is held for a day, stored visibly and not scored. Google Trends is already scored in standard deviations of its own month, so from the reading of 24 December 2026 its spread is never taken as narrower than one of those. If the next reading sits at the held level, the change is accepted as real; a one-off spike is dropped. (Before 26 October 2026 an outlier was rejected outright and never stored, which kept rejecting a real change: NewsAPI's fall on 13 October was rejected for nine days.)
+**Anomaly guard.** A reading more than three standard deviations from that source’s last eight stored readings is held for a day, stored visibly and not scored. Google Trends is already scored in standard deviations of its own month, so from the reading of 24 December 2026 its spread is never taken as narrower than one of those. If the next reading sits at the held level, the change is accepted as real; a one-off spike is dropped. (Before 26 October 2026 an outlier was rejected outright and never stored, which kept rejecting a real change: NewsAPI’s fall on 13 October was rejected for nine days.)
 
 **Completeness.** The `dataCompleteness` field reports the weighted share of 14 inputs that arrived for that reading. Ten can vote. BLS openings and wages, FRED jobless claims, Census ACS self-employment and OpenAlex research count only for coverage. A carried vote adds no fresh coverage. This measure says nothing about predictive accuracy.
 
 ## What is held out, and why
 
-Five series never enter the score, so they can test it. Two are collected daily alongside the inputs: BLS JOLTS openings in professional and business services, and SEC 8-K filings announcing interim chief financial and chief executive officers. Three are read from the agencies' public files when a test runs: Indeed Hiring Lab job postings for Accounting, Marketing, Software Development and Management; FRED initial jobless claims; and Census weekly business applications. A test that feeds the thing it tests is not a test.
+Five series never enter the score, so they can test it. Two are collected daily alongside the inputs: BLS JOLTS openings in professional and business services, and SEC 8-K filings announcing interim chief financial and chief executive officers. Three are read from the agencies’ public files when a test runs: Indeed Hiring Lab job postings for Accounting, Marketing, Software Development and Management; FRED initial jobless claims; and Census weekly business applications. A test that feeds the thing it tests is not a test.
 
 ## Validation
 

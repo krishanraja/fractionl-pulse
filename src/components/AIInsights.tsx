@@ -1,6 +1,7 @@
 import { useEffect, useReducer } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { Dates } from '@/components/Dates';
 import { useMovers } from '@/hooks/useFWIData';
 import { Arrow } from '@/components/scale/icons';
 import { inputNames } from '../../supabase/functions/_shared/input-names.ts';
@@ -69,13 +70,13 @@ export default function AIInsights({ basis, loading }: { basis?: Basis | null; l
 
   if (!current || !basis) {
     return (
-      <div className="pulse-register-empty pulse-insight-register pl-empty">
-        <p role="status">
+      <div className={`pulse-register-empty pulse-insight-register pl-empty${waiting ? ' is-waiting' : ''}`}>
+        <p role="status"><Dates>
           {waiting ? 'Checking the reading and its supporting sources…'
             : failed ? 'We couldn’t check the latest interpretation. The index is still available.'
             : !basis ? 'Interpretation needs a current reading. Check the latest date on the index.'
             : `No verified interpretation is available for the ${basis.date} reading. Notes expire after 12 hours or when the evidence changes.`}
-        </p>
+        </Dates></p>
         {failed && !waiting ? (
           <button type="button" className="pl-btn pl-btn-line" onClick={retry} aria-disabled={fetching}>
             {fetching ? 'Checking interpretation…' : 'Retry interpretation'}
@@ -117,7 +118,7 @@ export default function AIInsights({ basis, loading }: { basis?: Basis | null; l
               </header>
               <div>
                 <h3>{insight.title}</h3>
-                <p>{insight.body}</p>
+                <p><Dates>{insight.body}</Dates></p>
                 <footer aria-label="Related sources">
                   {insight.relatedSignals.map(source => (
                     <span key={source}>{source === basis.date ? 'FWI ' + source : inputNames[source]}</span>

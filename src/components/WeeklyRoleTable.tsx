@@ -1,5 +1,6 @@
 import { Field, Mark, Row, Ruler } from '@/components/scale/scale';
 import { vars } from '@/components/scale/zones';
+import { Dates } from '@/components/Dates';
 import { weeklyChange, type WeeklyRoles } from '@/lib/weeklyRole';
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -45,8 +46,7 @@ export function WeeklyRoleTable({ data, active }: { data: WeeklyRoles; active: s
       <div className="pl-weeks-head">
         <h2 id="weekly-roles">Weekly demand by role</h2>
         <p id="role-dates">
-          US postings for {period(data.window)}, compared with {period(data.priorWindow)}.
-          Scores run from 0 to 100. The summary above rounds to whole points.
+          <Dates>{`US postings for ${period(data.window)}, compared with ${period(data.priorWindow)}. Scores run from 0 to 100. The summary above rounds to whole points.`}</Dates>
         </p>
       </div>
       <div className="pl-plot pl-plot-weeks" role="table" aria-labelledby="weekly-roles" aria-describedby="role-dates role-limits">

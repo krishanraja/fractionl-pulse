@@ -63,6 +63,9 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(pub, 'og-image.png'), type: 'png' });
 
+  // Links made before 26 December 2026 can still point at the vector card. It holds the same picture.
+  writeFileSync(join(pub, 'og-image.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Pulse by Fractionl"><image width="1200" height="630" href="${inline('og-image.png', 'image/png')}"/></svg>\n`);
+
   const icon = async (size, svg) => {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);

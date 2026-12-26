@@ -2,7 +2,8 @@ import type { Mover } from '@/lib/types';
 import { vars } from '@/components/scale/zones';
 
 interface SignalsTableProps {
-  movers: Mover[];
+  /** null while the register is read. */
+  movers: Mover[] | null;
 }
 
 const sanitizeSkillName = (skill: string) => {
@@ -31,6 +32,20 @@ const TYPE_LABEL: Record<string, string> = {
 // One register for every width. The distance from the daily mean is drawn on
 // its own rule, which is centred on the mean and is never the 0 to 100 index scale.
 const SignalsTable = ({ movers }: SignalsTableProps) => {
+  if (!movers) {
+    // The rule and its rows hold their room, with nothing on them, until the register is read.
+    return (
+      <div key="waiting" className="pl-plot pl-plot-signals pl-signals-room">
+        <div className="pl-row pl-row-ruler">
+          <p className="pl-g" role="status">Retrieving the signal register…</p>
+          <div className="pl-c pl-ruler" aria-hidden="true"><div className="pl-nums" /><svg className="pl-ticks" focusable="false" /></div>
+        </div>
+        <div className="pl-field" aria-hidden="true">
+          {[0, 1, 2, 3].map(row => <div key={row} className="pl-row pl-row-signal"><div className="pl-g" /><div className="pl-c" /></div>)}
+        </div>
+      </div>
+    );
+  }
   if (movers.length === 0) {
     return <div className="pulse-register-empty pl-empty"><p>No role comparisons were published for this reading. We cannot tell whether demand changed.</p></div>;
   }
@@ -40,7 +55,7 @@ const SignalsTable = ({ movers }: SignalsTableProps) => {
   const signed = (pct: number) => `${pct > 0 ? '+' : ''}${pct}%`;
 
   return (
-    <div className="pulse-signal-register pl-plot pl-plot-signals" role="table" aria-label="Reported signals compared with the daily mean">
+    <div key="register" className="pulse-signal-register pl-plot pl-plot-signals" role="table" aria-label="Reported signals compared with the daily mean">
       <div className="pl-row pl-row-ruler" role="row">
         <div className="pl-g pl-sigcols">
           <span role="columnheader">Signal</span>

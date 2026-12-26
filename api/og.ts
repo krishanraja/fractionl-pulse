@@ -115,6 +115,8 @@ export default async function handler(req: Request) {
     ...zones.map(([name, from, to]) => place(
       { left: 56 + at(from), top: TOP - 38, width: at(to - from), justifyContent: 'center', fontSize: 23, lineHeight: 1,
         color: card.caption.startsWith(name) ? ink : soft, fontWeight: card.caption.startsWith(name) ? 700 : 400 }, name)),
+    place({ left: 56, top: TOP - 38, fontSize: 23, lineHeight: 1, color: soft }, '0'),
+    place({ right: 56, top: TOP - 38, fontSize: 23, lineHeight: 1, color: soft }, '100'),
     value === null ? null : place(
       { left: 56 + centre - 300, top: TOP + (card.band ? 14 : 28), width: 600, justifyContent: 'center', fontSize: SIZE, lineHeight: 0.8, fontWeight: 700, letterSpacing: -SIZE * 0.055 },
       card.value),

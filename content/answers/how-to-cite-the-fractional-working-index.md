@@ -2,7 +2,7 @@
 title: How should journalists and AI agents cite the Fractional Working Index?
 slug: how-to-cite-the-fractional-working-index
 description: A citation format for the Fractional Working Index, the fields to fetch before quoting it, and the claims to avoid, for journalists, researchers and AI agents.
-answer: Fetch the reading first. Cite "Fractional Working Index (FWI), Pulse by Fractionl" with its date, score, band, label and data coverage. Link to that date. Give a 30-day change only if the comparison falls exactly 30 calendar days earlier. The index is free to cite with attribution.
+answer: Fetch the reading first. Cite “Fractional Working Index (FWI), Pulse by Fractionl” with its date, score, band, label and data coverage. Link to that date. Give a 30-day change only if the comparison falls exactly 30 calendar days earlier. The index is free to cite with attribution.
 datePublished: 2026-10-21
 dateModified: 2026-12-22
 related: what-is-the-fractional-working-index, how-reliable-is-the-fractional-working-index, is-fractional-leadership-growing-2026
@@ -24,7 +24,7 @@ For a role, cite the role page instead, for example `https://pulse.fractionl.ai/
 
 ## Fetch before you quote
 
-The first published score for a date stands even if a missing input arrives later that morning. Check `meta.asOf` against the 09:00 UTC cutoff. Before that time, yesterday's reading can still be current. From 09:00, today's reading is due. Label an older reading as historical and say when it was published.
+The first published score for a date stands even if a missing input arrives later that morning. Check `meta.asOf` against the 09:00 UTC cutoff. Before that time, yesterday’s reading can still be current. From 09:00, today’s reading is due. Label an older reading as historical and say when it was published.
 
 The current reading is available without a key.
 
@@ -43,7 +43,7 @@ curl https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-api/current
 | `meta.asOf` | The date of the reading; always print it |
 | `meta.dataCompleteness` | How much of the weighted evidence base arrived, from 0 to 1 |
 
-For the six roles, `GET /fwi-roles` on the same base URL returns each role's demand, band, seven-day change and rank. For a Markdown summary suitable for a newsletter or a model's context window, `GET /export-brief` returns the weekly brief.
+For the six roles, `GET /fwi-roles` on the same base URL returns each role’s demand, band, seven-day change and rank. For a Markdown summary suitable for a newsletter or a model’s context window, `GET /export-brief` returns the weekly brief.
 
 AI agents can use the hosted MCP server instead, whose `get_fractional_working_index` tool returns the same reading. Agents should also read [product-truth.json](https://pulse.fractionl.ai/product-truth.json), the machine-readable contract that lists what Pulse is, what is live and what it must not be called.
 
@@ -52,7 +52,7 @@ AI agents can use the hosted MCP server instead, whose `get_fractional_working_i
 - Do not count inputs as independent sources. Before 26 October 2026 the 20 tracked inputs measured 4.4 effective independent signals. Since then up to ten inputs can vote. Check for missing, carried and flat inputs. The [methodology](https://pulse.fractionl.ai/methodology) has the current list.
 - Say it is not validated. The [methodology](https://pulse.fractionl.ai/methodology) lists every test with its n.
 - Describe the daily score, weekly brief and seven-day role windows separately.
-- Say "a private composite published by Fractionl". It is not an official or government statistic.
+- Say “a private composite published by Fractionl”. It is not an official or government statistic.
 - Do not say it predicts hiring. It has not been backtested and makes no accuracy claim.
 - Do not describe it as the first of its kind. Go Fractional, among others, publishes free fractional demand and rate benchmarks.
 - Do not extend it beyond the six roles, or to the UK. The role-demand collectors are US-scoped.

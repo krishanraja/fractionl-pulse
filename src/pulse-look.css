@@ -14,11 +14,14 @@
 @font-face { font-family: "Pulse Parens"; src: url("/fonts/overpass-parens-700.woff2") format("woff2"); font-weight: 700; unicode-range: U+0028-0029; font-display: swap; }
 
 /* Until B612 arrives the page is set in a local face stretched to its width and
-   lines, so nothing moves when it does. Measured: B612 is 12% wider than Arial, 4% in bold. */
-@font-face { font-family: "Pulse Fallback"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); font-weight: 400; size-adjust: 112%; ascent-override: 86.2%; descent-override: 22.3%; line-gap-override: 0%; }
-@font-face { font-family: "Pulse Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold"); font-weight: 700; size-adjust: 104%; ascent-override: 92.8%; descent-override: 24%; line-gap-override: 0%; }
+   lines, so nothing moves when it does. Measured over the methodology,
+   the changelog and an answer: B612 is 9.4% wider than Arial, 1.9% in bold. */
+@font-face { font-family: "Pulse Fallback"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); font-weight: 400; size-adjust:109.4%;ascent-override:88.2%;descent-override:22.9%; line-gap-override: 0%; }
+@font-face { font-family: "Pulse Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold"); font-weight: 700; size-adjust:101.9%;ascent-override:94.7%;descent-override:24.5%; line-gap-override: 0%; }
 
 :root {
+  /* One ground, chart paper, whatever the reader's system setting: form controls and scrollbars match it. */
+  color-scheme: only light;
   /* colour */
   --pl-paper: #f8dedb;            /* chart paper */
   --pl-tone: #f2ccc6;             /* the second paper tone: Cooling and Growing */
@@ -111,7 +114,8 @@ body {
 .font-primary, .font-display { font-family: var(--pl-font); letter-spacing: -.015em; }
 
 /* ---------- the frame ---------- */
-.pl-root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; overflow-x: clip; background: var(--pl-paper); color: var(--pl-ink); font: 400 1rem/1.5 var(--pl-font); letter-spacing: -.008em; word-spacing: -.04em; }
+.pl-date { white-space: nowrap; }
+.pl-root { -webkit-print-color-adjust: exact; print-color-adjust: exact; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; overflow-x: clip; background: var(--pl-paper); color: var(--pl-ink); font: 400 1rem/1.5 var(--pl-font); letter-spacing: -.008em; word-spacing: -.04em; }
 :where(.pl-root) *, :where(.pl-root) *::before, :where(.pl-root) *::after { box-sizing: border-box; }
 :where(.pl-root) :where(h1, h2, h3, p, ul, ol, figure) { margin: 0; padding: 0; }
 :where(.pl-root) :where(ul, ol) { list-style: none; }
@@ -214,7 +218,8 @@ body {
 .pl-reading { height: 286px; }
 .pl-needle { position: absolute; top: 0; left: calc(var(--v) * 1%); margin-left: -11px; border: 11px solid transparent; border-top: 15px solid var(--pl-ink); border-bottom: 0; z-index: 1; }
 .pl-num { position: absolute; z-index: 1; top: 26px; left: clamp(calc(var(--digits) * .5ch), calc(var(--v) * 1%), calc(100% - var(--digits) * .5ch)); transform: translateX(-50%); font: 700 17.25rem/.8 var(--pl-font); letter-spacing: -.055em; text-indent: -.055em; white-space: nowrap; }
-.pl-num.is-none { left: 50%; color: var(--pl-ink-soft); }
+/* No reading, no mark: two dashes at this size read as a bar plotted at 50. The words beside the plot say it. */
+.pl-num.is-none { visibility: hidden; }
 .pl-bracket { position: absolute; z-index: 1; bottom: 18px; left: calc(var(--a) * 1%); width: calc((var(--b) - var(--a)) * 1%); height: 12px; background: var(--pl-ink); }
 .pl-bracket b { position: absolute; top: 50%; transform: translateY(-50%); font-size: 1.0625rem; line-height: 1; font-weight: 700; }
 .pl-bracket b:first-child { right: 100%; margin-right: 10px; }
@@ -228,6 +233,7 @@ body {
 .pl-bracket.is-high b:last-child { left: auto; right: 100%; margin: 0 10px 0 0; }
 .pl-reading::after { content: ""; position: absolute; bottom: 7px; height: 34px; left: calc(var(--v) * 1%); width: 3px; margin-left: -1.5px; background: var(--pl-ink); z-index: 1; }
 .pl-plot-rolenum .pl-reading::after, .pl-reading.is-empty::after { content: none; }
+.pl-facts-pair { display: contents; }
 .pl-facts { padding-top: 26px; display: flex; flex-direction: column; gap: 6px; font-size: 1.125rem; }
 .pl-level { font-size: 3.5rem; line-height: 1; font-weight: 700; letter-spacing: -.04em; margin: 0 0 14px; }
 .pl-level-small { font-weight: 700; }
@@ -409,15 +415,40 @@ body {
   .pl-lv:first-child { border-left: 0; padding-left: 0; }
   .pl-row-role .pl-g, .pl-row-market .pl-g { grid-template-columns: minmax(0, 1fr) 2.6em 6.6em; }
 }
-@media (max-width: 1100px) {
-  .pl-resources:not(.pl-resources-page) a:first-child { display: none; }
+@media (min-width: 1024px) and (max-width: 1159.98px) {
+  :root { --pl-nav: 7px; }
+  .pl-top nav { font-size: .9375rem; }
+  .pl-brand, .pl-product { gap: 9px; } .pl-product { padding-left: 9px; font-size: 1.25rem; }
+  .pl-wordmark { height: 15px; } .pl-bandmark { width: 25px; }
+  .pl-top-in { gap: 6px; } .pl-views { margin-left: 4px; }
 }
 
+/* A short desk screen (1280 by 720, a laptop, a tablet on its side): the title takes one line
+   and the plot is lower, so the citation and its button are on the first screen. */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .pl-index .pl-lede { padding: 20px 0 12px; align-items: center; }
+  .pl-index .pl-lede h1 { font-size: clamp(2.5rem, 4.1vw, 3.5rem); }
+  .pl-index .pl-lede h1 br { display: none; }
+  .pl-index .pl-lede-deck { font-size: 1rem; padding: 0; }
+  .pl-index .pl-reading { height: 226px; }
+  .pl-index .pl-num { font-size: 13rem; top: 22px; }
+  .pl-index .pl-facts { padding-top: 14px; gap: 1px; font-size: 1.0625rem; }
+  .pl-index .pl-level { font-size: 3rem; margin-bottom: 8px; }
+  .pl-index .pl-row-strip .pl-g { min-height: 70px; padding: 6px 0; }
+  .pl-index .pl-cite-in { padding: 16px 0 18px; }
+  .pl-index .pl-cite-text { font-size: 1.1875rem; }
+}
 /* A dated reading carries one line more over the same first screen, so the plot gives it back. */
-@media (min-width: 1280px) {
+@media (min-width: 1280px) and (min-height: 801px) {
   .pl-pinned ~ .pl-index .pl-lede { padding: 20px 0 14px; }
   .pl-pinned ~ .pl-index .pl-reading { height: 262px; }
   .pl-pinned ~ .pl-index .pl-num { font-size: 15.5rem; }
+}
+@media (min-width: 1024px) and (max-height: 800px) {
+  .pl-pinned { padding: 2px 0; }
+  .pl-pinned ~ .pl-index .pl-lede { padding: 12px 0 6px; }
+  .pl-pinned ~ .pl-index .pl-reading { height: 194px; }
+  .pl-pinned ~ .pl-index .pl-num { font-size: 10.75rem; top: 20px; }
 }
 
 /* ---------- phone ---------- */
@@ -433,6 +464,7 @@ body {
   .pl-product { font-size: 1.25rem; padding-left: 11px; gap: 7px; line-height: 26px; }
   .pl-bandmark { width: 23px; height: 14px; }
   .pl-resources { display: none; }
+  .pl-top-in:has(.pl-resources-page) { gap: 8px; }
   .pl-menu-button { display: grid; place-items: center; margin-left: auto; width: 48px; height: 48px; align-self: center; margin-right: -10px; padding: 0; border: 0; background: none; }
   .pl-menu-button i, .pl-menu-button i::before, .pl-menu-button i::after { display: block; width: 24px; height: 2.5px; background: var(--pl-ink); position: relative; }
   .pl-menu-button i::before, .pl-menu-button i::after { content: ""; position: absolute; left: 0; }
@@ -444,16 +476,16 @@ body {
   .pl-top .pl-menu :is(a, button) { min-height: 50px; padding: 0; font-size: 1.0625rem; border-bottom: 1px solid var(--pl-rule); text-align: left; }
 
   .pl-main { padding-bottom: 40px; }
-  .pl-main :is(p, small) { max-width: 44rem; }
+  .pl-main :is(p, small):not(.pl-offer-status) { max-width: 44rem; }
   .pl-lede, .pl-rolelens-head, .pl-weeks-head { display: block; }
   /* The plot keeps its place at the right of every row, narrower. Words never sit on the sheet. */
   .pl-row { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); column-gap: 12px; }
   .pl-sheet { left: calc(62% + 4.56px); }
   .pl-grid .is-five, .pl-grid .is-ten { display: none; }
 
-  .pl-lede { padding: 22px 0 16px; }
+  .pl-lede { padding: 14px 0 8px; }
   .pl-lede h1, .pl-viewhead h1 { font-size: clamp(2.75rem, 13.4vw, 4rem); line-height: .93; }
-  .pl-lede-deck { font-size: 1.0625rem; margin-top: 12px; width: auto; }
+  .pl-lede-deck { font-size: 1.0625rem; margin-top: 8px; width: auto; }
 
   /* Zone names stand on two levels above the rule, clear of every tick. */
   .pl-zones { height: 46px; font-size: var(--pl-note); }
@@ -471,28 +503,38 @@ body {
   .pl-plot-today .pl-row, .pl-plot-rolenum .pl-row { display: contents; }
   .pl-plot-today .pl-row-ruler, .pl-plot-rolenum .pl-row-ruler { display: block; }
   .pl-plot-today .pl-field, .pl-plot-rolenum .pl-field { display: flex; flex-direction: column; }
-  .pl-plot-today .pl-sheet, .pl-plot-rolenum .pl-sheet { left: 0; bottom: auto; height: 190px; }
-  .pl-plot-today .pl-sheet { height: 235px; }
+  .pl-plot-today .pl-sheet, .pl-plot-rolenum .pl-sheet { left: 0; bottom: auto; height: 186px; }
+  .pl-plot-today .pl-sheet { height: 231px; }
   .has-zones .pl-nums span:nth-child(odd) { display: block; }
   .pl-plot-today .pl-g, .pl-plot-rolenum .pl-g { position: relative; z-index: 1; background: var(--pl-paper); }
-  .pl-reading { order: 1; height: 190px; }
+  .pl-reading { order: 1; height: 186px; }
   .pl-row-strip .pl-c { order: 2; min-height: 44px; border-top: 1px solid var(--pl-rule); }
-  .pl-facts { order: 3; }
-  .pl-row-strip .pl-g { order: 4; padding: 0; border-top: 1px solid var(--pl-rule); }
+  .pl-facts { order: 4; }
+  .pl-row-strip .pl-g { order: 3; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 7px 0 0; border-top: 2px solid var(--pl-ink); }
+  .pl-row-strip .pl-g strong { font-size: var(--pl-note); line-height: 20px; }
   .pl-num { font-size: clamp(8.5rem, 44vw, 11rem); top: 24px; }
   .pl-num.is-long { font-size: clamp(6rem, 33vw, 9rem); top: 34px; }
-  .pl-facts > [aria-hidden] { display: none; }
   .pl-needle { margin-left: -9px; border-width: 9px; border-top-width: 13px; }
   .pl-bracket { bottom: 15px; height: 10px; }
   .pl-bracket b { font-size: 1rem; }
   .pl-reading::after { bottom: 5px; height: 30px; }
   /* The words after the plot: the level, then its figures in pairs that part when they no longer fit. */
   .pl-facts { padding: 14px 0 14px; display: flex; flex-flow: row wrap; justify-content: space-between; align-items: baseline; gap: 6px 18px; font-size: 1.0625rem; border-top: 2px solid var(--pl-ink); }
-  .pl-level { font-size: 2.75rem; margin: 0 0 2px; flex: 1 0 100%; }
+  /* Two rows: the level beside its band and its change, then coverage beside the date. Each parts when it no longer fits. */
+  .pl-plot-today .pl-facts { gap: 0 10px; padding: 6px 0 12px; border-top: 0; font-size: 1rem; line-height: 26px; }
+  .pl-plot-today .pl-facts > * { white-space: nowrap; }
+  .pl-plot-today .pl-field:not(:has(.pl-row-strip)) .pl-facts { border-top: 2px solid var(--pl-ink); padding-top: 12px; }
+  .pl-facts-pair { display: grid; justify-items: end; margin-left: auto; }
+  .pl-plot-today .pl-level { align-self: center; flex: 1 0 auto; line-height: 1; }
+  .pl-asof .pl-icon { margin-right: -13px; }
+  .pl-level { font-size: clamp(2rem, 10.2vw, 2.75rem); margin: 0; }
+  .pl-level.is-long { font-size: clamp(1.75rem, 8.6vw, 2.75rem); }
 
-  .pl-cite-in { display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 20px 0 22px; }
+  /* The button stands directly under the reading, inside the first screen; the sentence it copies follows it. */
+  .pl-cite-in { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 12px 0 20px; }
+  .pl-cite-in > .pl-btn { order: -1; }
   .pl-cite-text { font-size: 1.0625rem; line-height: 1.5; }
-  .pl-cite { margin-top: 22px; }
+  .pl-cite { margin-top: 0; }
 
   .pl-plot-votes, .pl-plot-days { margin-top: 44px; }
   .pl-row-ruler { align-items: end; }
@@ -528,8 +570,8 @@ body {
   .pl-provenance { border-top: 0; min-height: 64px; font-size: 1.1875rem; }
 
   .pl-foot { padding: 4px var(--pl-pad) 28px; justify-content: flex-start; }
-  .pl-thumb { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--pl-ink); color: var(--pl-paper); padding-bottom: env(safe-area-inset-bottom); }
-  .pl-thumb button { display: grid; place-items: center; min-height: 62px; border: 0; background: none; color: inherit; font-weight: 700; font-size: 1.0625rem; position: relative; }
+  .pl-thumb { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--pl-ink); color: var(--pl-paper); border-top: 1px solid var(--pl-paper); padding-bottom: env(safe-area-inset-bottom); }
+  .pl-thumb button { display: grid; place-items: center; min-height: 58px; border: 0; background: none; color: inherit; font-weight: 700; font-size: 1.0625rem; position: relative; }
   .pl-thumb button[aria-current]::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 6px; background: var(--pl-paper); }
   .pl-thumb button:disabled { opacity: .5; }
   .pl-root .pl-thumb button:focus-visible { outline-color: var(--pl-paper); outline-offset: -6px; }
@@ -608,7 +650,7 @@ body {
 .pl-sheet-plain { background: none; }
 .pl-sheet-plain .pl-needle-line { width: 2px; }
 .pl-sigcols, .pl-row-signal .pl-g { display: grid; grid-template-columns: 8.4rem minmax(0, 1fr) auto; column-gap: 12px; }
-.pl-sigcols { font-size: var(--pl-note); color: var(--pl-ink-soft); white-space: nowrap; padding-bottom: 8px; }
+.pl-sigcols { font-size: var(--pl-note); color: var(--pl-ink-soft); line-height: 1.2; align-items: end; padding-bottom: 8px; }
 .pl-row-signal .pl-val { text-align: right; }
 .pl-sigcols span:nth-child(3) { text-align: right; }
 .pl-row-signal { border-top: 1px solid var(--pl-rule); }
@@ -616,7 +658,7 @@ body {
 .pl-row-signal .pl-g strong { font-size: 1.0625rem; }
 .pl-sigkind { font-size: var(--pl-note); color: var(--pl-ink-soft); }
 .pl-row-signal .pl-val { font-size: 1.0625rem; }
-.pl-sigproof { grid-column: 1 / -1; font-size: var(--pl-note); color: var(--pl-ink-soft); margin-top: 2px; }
+.pl-sigproof { grid-column: 1 / -1; text-wrap: balance; font-size: var(--pl-note); color: var(--pl-ink-soft); margin-top: 2px; }
 .pl-link-thick { height: 8px; margin-top: -4px; }
 .pl-plot-signals .pl-field { border-bottom: 2px solid var(--pl-ink); }
 
@@ -730,9 +772,8 @@ body {
 .pl-stopped .pl-row, .pl-login-aside .pl-row { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
 .pl-lost { display: grid; grid-template-columns: var(--pl-gutter) minmax(0, 1fr); column-gap: var(--pl-gap); align-items: start; padding: 28px 0 0; border-top: 2px solid var(--pl-ink); }
 .pl-lost .pl-btn { white-space: normal; text-align: center; padding: 10px 22px; }
-.pl-lost .pl-field { overflow: hidden; overflow: clip; }
 .pl-lost .pl-field .pl-c { min-height: 286px; }
-.pl-lost .pl-num { left: auto; right: -.36em; transform: none; }
+.pl-lost .pl-num { left: auto; right: -.012em; transform: none; }
 
 /* Legal pages: the section names stand in the gutter, the text on the sheet. */
 .pl-legal { padding: 34px 0 0; font-size: 1.0625rem; line-height: 1.55; }
@@ -747,7 +788,7 @@ body {
   .pl-legal { container-type: inline-size; display: grid; grid-template-columns: var(--pl-gutter) minmax(0, 1fr); column-gap: var(--pl-gap); align-items: start; }
   .pl-legal > * { grid-column: 2; }
   .pl-legal > :is(h1, .pl-legal-date) { grid-column: 1 / -1; }
-  .pl-legal > h2 { position: relative; grid-column: 1; margin: 30px 0 0; padding: 20px 24px 0 0; }
+  .pl-legal > h2 { position: relative; grid-column: 1; grid-row: span 4; margin: 30px 0 0; padding: 20px 24px 0 0; }
   .pl-legal > h2 + * { margin-top: 30px; padding-top: 20px; }
   .pl-legal > .pl-legal-date + h2 { margin-top: 0; }
   .pl-legal > .pl-legal-date + h2 + * { margin-top: 0; }
@@ -775,13 +816,57 @@ body {
   .pl-row-source .pl-g span i { display: none; }
   .pl-row-source .pl-g span time { display: block; }
 }
-/* A short phone still shows the level under the plot. */
-@media (max-width: 1023.98px) and (max-height: 760px) {
-  .pl-lede { padding: 16px 0 8px; }
-  .pl-lede-deck { margin-top: 8px; }
-  .pl-index .pl-reading { height: 172px; }
-  .pl-index .pl-plot-today .pl-sheet { height: 217px; }
-  .pl-index .pl-num { top: 18px; }
+@media (max-width: 379.98px) {
+  .pl-plot-today .pl-facts { font-size: .9375rem; }
+  .pl-asof .pl-icon { margin-left: -8px; }
+}
+/* A dated reading has its own line above the title, so the title takes one line for it. */
+@media (max-width: 1023.98px) and (orientation: portrait) {
+  #signals-heading { min-height: 2em; }
+  .pl-pinned { flex-wrap: nowrap; gap: 4px 10px; padding: 4px 0; line-height: 1.35; }
+  .pl-pinned span { flex: 1; min-width: 0; }
+  .pl-pinned button { flex: none; }
+  .pl-pinned ~ .pl-index .pl-lede h1 { font-size: min(8.35vw, 2.75rem); line-height: 1.05; }
+  .pl-pinned ~ .pl-index .pl-lede h1 br { display: none; }
+}
+@media (max-width: 359.98px) {
+  .pl-pinned { font-size: .875rem; gap: 4px 8px; }
+  .pl-pinned button { padding: 0 12px; }
+}
+/* A short phone takes the title in one line, so the reading, its level and Copy citation share the first screen. */
+@media (max-width: 1023.98px) and (max-height: 780px) and (orientation: portrait) {
+  .pl-index .pl-lede { padding: 12px 0 4px; }
+  .pl-index .pl-lede h1 { font-size: min(8.35vw, 2.75rem); line-height: 1.05; }
+  .pl-index .pl-lede h1 br { display: none; }
+  .pl-index .pl-lede-deck { margin-top: 4px; font-size: .9375rem; line-height: 1.35; }
+  .pl-index .pl-reading { height: 160px; }
+  .pl-index .pl-plot-today .pl-sheet { height: 197px; }
+  .pl-index .pl-num { top: 16px; font-size: 8rem; }
+  .pl-index .pl-row-strip .pl-c { min-height: 36px; }
+  .pl-index .pl-mark-tick::before { top: -11px; height: 22px; }
+  .pl-pinned ~ .pl-index .pl-reading { height: 134px; }
+  .pl-pinned ~ .pl-index .pl-plot-today .pl-sheet { height: 171px; }
+  .pl-pinned ~ .pl-index .pl-num:not(.is-long) { font-size: 6.25rem; }
+}
+@media (max-width: 1023.98px) and (max-height: 620px) and (orientation: portrait) {
+  .pl-index .pl-lede-deck { font-size: .875rem; line-height: 1.3; }
+  /* One line of zone names: the two ends and the one the reading is in. */
+  .pl-index .pl-zones { height: 22px; }
+  .pl-index .pl-zones li.is-current span { top: 0; }
+  .pl-index .pl-zones li:not(:first-child, :last-child, .is-current) { visibility: hidden; }
+  .pl-index .pl-reading, .pl-pinned ~ .pl-index .pl-reading { height: 104px; }
+  .pl-index .pl-plot-today .pl-sheet, .pl-pinned ~ .pl-index .pl-plot-today .pl-sheet { height: 135px; }
+  .pl-index .pl-num, .pl-pinned ~ .pl-index .pl-num:not(.is-long) { top: 13px; font-size: 5rem; }
+  .pl-index .pl-bracket { bottom: 9px; height: 8px; }
+  .pl-index .pl-reading::after { bottom: 2px; height: 22px; }
+  .pl-index .pl-row-strip .pl-c { min-height: 30px; }
+  .pl-index .pl-mark-tick::before { top: -9px; height: 18px; }
+  .pl-index .pl-row-strip .pl-g { padding-top: 3px; }
+  .pl-index .pl-plot-today .pl-facts { padding: 2px 0 6px; gap: 0 8px; font-size: .875rem; line-height: 22px; }
+  .pl-index .pl-cite-in { padding-top: 8px; }
+  .pl-index .pl-cite-in > .pl-btn { min-height: 44px; }
+  .pl-thumb button { min-height: 48px; }
+  .pl-top-in { min-height: 48px; }
 }
 /* A phone on its side: the title takes one line, so the number is on the first screen. */
 @media (max-width: 1023.98px) and (max-height: 480px) and (orientation: landscape) {
@@ -806,14 +891,13 @@ body {
 @media (max-width: 1023.98px) { .pl-lede-deck { justify-self: auto; } }
 
 /* ---------- nothing moves when the reading arrives ---------- */
-.pl-row-strip .pl-g { min-height: 96px; }
+@media (min-width: 1024px) { .pl-row-strip .pl-g { min-height: 80px; } }
 .pl-cite-room { visibility: hidden; }
 .pl-row-day .pl-g { min-height: var(--pl-row); }
 .pl-pending { font-size: 1rem; line-height: 1.75; color: var(--pl-ink-soft); }
 .pl-mark-note { position: absolute; z-index: 2; top: 50%; left: calc(var(--v) * 1% + 16px); transform: translateY(-50%); white-space: nowrap; font-size: var(--pl-note); line-height: 1; color: var(--pl-ink-soft); }
 .pl-mark-note.is-left { left: auto; right: calc(100% - var(--v) * 1% + 16px); }
 @media (max-width: 1023.98px) {
-  .pl-row-strip .pl-g { min-height: 88px; }
   .pl-row-day .pl-g { min-height: 40px; }
   /* The narrow plot has no room for words: a carried vote is the hollow mark, and its date is on Sources. */
   .pl-mark-note { display: none; }
@@ -846,4 +930,71 @@ body {
   .pl-weeks-room .pl-note { min-height: 96px; }
   .pulse-source-loading .pl-row-source .pl-g { min-height: 119px; }
   .pl-sources-head.is-pending { min-height: 312px; }
+}
+
+/* A narrow phone: the way back and the name share one line, so the drawn mark gives up its room. */
+@media (max-width: 374.98px) {
+  .pl-top-in:has(.pl-resources-page) .pl-bandmark { display: none; }
+  .pl-top-in:has(.pl-resources-page) .pl-brand { gap: 8px; }
+  .pl-top-in:has(.pl-resources-page) .pl-product { padding-left: 8px; }
+  .pl-resources-page a { font-size: .9375rem; }
+}
+
+/* the marks on the seven-day tape, named */
+.pl-daykey { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 0 calc(var(--pl-gutter) + var(--pl-gap)); font-size: var(--pl-note); color: var(--pl-ink-soft); }
+.pl-daykey span { display: inline-flex; align-items: center; gap: 7px; }
+.pl-daykey .pl-key { margin: 0; vertical-align: 0; }
+.pl-key-dot { width: 12px; height: 12px; border-radius: 50%; }
+.pl-key-band { width: 24px; height: 4px; }
+.pl-key-vote { width: 2px; height: 12px; background: var(--pl-ink-soft); }
+.pl-daykey .pl-key-hollow { width: 6px; height: 12px; border-width: 1.5px; }
+
+/* Until a view's rows arrive, what follows it waits unseen: it would only be moved. */
+.pl-signals-room .pl-row-signal .pl-g { min-height: 81px; }
+.pl-signals-room .pl-ruler { min-height: 40px; }
+.pl-frame:has(.pl-signals-room, .pl-empty.is-waiting, .pl-secondary > .sr-only[role="status"]) :is(.pl-ask, .pl-foot) { visibility: hidden; }
+
+@media (min-width: 1024px) {
+  /* The three offers share their rows, so prices, lists and buttons stand level. */
+  .pl-offers { grid-template-rows: repeat(8, auto); }
+  .pl-offer { display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; align-content: start; }
+  .pl-offer-blurb { min-height: 0; }
+  .pl-offer .pl-btn { grid-row: 7; align-self: end; }
+}
+@media (max-width: 1023.98px) {
+  .pl-daykey { margin-left: 0; }
+}
+
+/* ---------- on paper ---------- */
+@media print {
+  .pl-thumb, .pl-menu-button, .pl-skip, .pl-top nav, .pl-icon, .pl-cite .pl-btn, .pl-ask-form, .pl-pick, .pl-plus { display: none !important; }
+  .pl-root { padding-bottom: 0; }
+  .pl-cite { background: none; color: var(--pl-ink); box-shadow: none; clip-path: none; border-block: 2px solid var(--pl-ink); }
+  .pl-row, .pl-card, .pl-lv, .pl-cite, .pl-plot-today, .pl-plot-days, .pl-offer { break-inside: avoid; }
+  .pl-row-ruler, h1, h2, h3 { break-after: avoid; }
+}
+
+/* ---------- the reader's own high-contrast colours ----------
+   Grounds and tints go, so every mark is drawn in the text colour and the band in outline. */
+@media (forced-colors: active) {
+  .pl-mark::before, .pl-whisker, .pl-bracket, .pl-link, .pl-needle-line, .pl-reading::after, .pl-weight-track span, .pl-shape, .pl-key,
+  .pl-status::before, .pl-status::after, .pl-state.is-on, .pl-plus::before, .pl-plus::after, .pl-clear i::before, .pl-clear i::after,
+  .pl-menu-button i, .pl-menu-button i::before, .pl-menu-button i::after,
+  .pl-views button[aria-current]::after, .pl-thumb button[aria-current]::before { forced-color-adjust: none; background: CanvasText; }
+  .pl-menu-button[aria-expanded="true"] i { background: transparent; }
+  .pl-mark.is-hollow::before, .pl-mark-tick.is-small.is-hollow::before, .pl-key-hollow { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
+  .pl-row-day .pl-mark-dot::before { box-shadow: 0 0 0 3px Canvas; }
+  .pl-mark-tick.is-small:not(.is-hollow)::before { background: CanvasText; }
+  .pl-bracket b { color: CanvasText; }
+  .pl-needle { forced-color-adjust: none; border-color: transparent; border-top-color: CanvasText; }
+  .pl-num, .pl-rolefig strong { forced-color-adjust: none; color: CanvasText; }
+  .pl-status-healthy::before { background: none; border-color: CanvasText; }
+  .pl-pick select { appearance: auto; background-image: none; }
+  .pl-band { background: none; border-inline: 1px dashed CanvasText; }
+  .pl-sheet, .pl-zones li { background: none !important; }
+  .pl-ticks line, .pl-grid { stroke: CanvasText; }
+  .pl-bandmark { fill: CanvasText; }
+  .pl-wordmark { forced-color-adjust: none; background: #f8dedb; padding: 3px; box-sizing: content-box; }
+  .pl-row-role.is-selected, .pl-row-week.is-selected { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .pl-thumb { border-top: 2px solid CanvasText; }
 }

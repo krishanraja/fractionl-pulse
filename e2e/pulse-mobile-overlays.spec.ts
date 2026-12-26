@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { installFixtures } from './fixtures';
 
-const ACCEPTANCE_WIDTHS = [320, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
+const ACCEPTANCE_WIDTHS = [320, 344, 375, 390, 412, 430, 768, 1024, 1100, 1200, 1280, 1440, 1920];
 
 // The reviewed reference renderer is Linux Chromium. Keep the same
 // interaction assertions on every engine, and attach the other images

@@ -10,7 +10,7 @@ keywords: fractional leadership growth, fractional executives 2026, interim C-su
 ---
 ## Two different questions
 
-"Is fractional leadership growing?" hides two questions with different evidence behind them.
+“Is fractional leadership growing?” hides two questions with different evidence behind them.
 
 1. **Has it grown over the last few years?** That is a question about the trend, and it is best answered by providers who can see several years of their own engagements.
 2. **Is it expanding right now?** That is a question about the current reading, and it changes week to week. A number written into an article goes stale the day after it is published.
@@ -19,7 +19,7 @@ Pulse answers the second question with the Fractional Working Index (FWI), a fre
 
 ## What published sources say about the trend
 
-- **Heidrick & Struggles, 2026 High-End Independent Talent Report:** interim C-suite demand up 151% since 2021 and 14% year over year, with CFOs making up 51% of leadership requests. This is proprietary platform data from one provider, so it is strong evidence about that provider's book and medium evidence about the whole market.
+- **Heidrick & Struggles, 2026 High-End Independent Talent Report:** interim C-suite demand up 151% since 2021 and 14% year over year, with CFOs making up 51% of leadership requests. This is proprietary platform data from one provider, so it is strong evidence about that provider’s book and medium evidence about the whole market.
 - **MBO Partners, 2025 State of Independence:** 72.9 million US independents, 5.6 million of them earning over US$100,000. This is the broad independent workforce, not fractional executives specifically, so treat it as context rather than a count of fractional leaders.
 - **Go Fractional** publishes free demand and rate benchmarks from its own platform and survey data. It is a useful second view, and it is vendor-owned.
 
@@ -40,7 +40,7 @@ Then read four fields together:
 - `meta.asOf` is the date of the reading.
 - `meta.dataCompleteness` says how much of the weighted evidence base arrived for that reading. It is not a prediction-accuracy score.
 
-A fair one-line reading is the band, the direction of the 30-day change and the date, for example "the FWI was in its Stable band and up on the month as of a given date". The label describes the level. The numeric range shows sensitivity to the sources used. A verified comparison tells you the direction. Give the date for each figure.
+A fair one-line reading is the band, the direction of the 30-day change and the date, for example “the FWI was in its Stable band and up on the month as of a given date”. The label describes the level. The numeric range shows sensitivity to the sources used. A verified comparison tells you the direction. Give the date for each figure.
 
 ## What the index can and cannot tell you
 

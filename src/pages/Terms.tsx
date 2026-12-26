@@ -7,7 +7,7 @@ const Terms = () => (
     <h2>Who we are</h2>
     <p>
       Pulse is operated by Mindmaker LLC, a United States company, and Mindmaker Ltd, a United Kingdom company
-      (together, "Mindmaker", "we", "us"). Pulse is published under the Fractionl name.
+      (together, “Mindmaker”, “we”, “us”). Pulse is published under the Fractionl name.
     </p>
 
     <h2>What Pulse is</h2>

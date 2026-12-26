@@ -49,17 +49,19 @@ export function Ruler({ current, zones = false, gutter }: { current?: string | n
  * optional needle line, and the printed grid. Rows inside it are transparent,
  * so one field is one continuous sheet however many rows it holds.
  */
-export function Field({ grid = 'fives', band, needle, average, children }: {
+export function Field({ grid = 'fives', band, needle, average, list, children }: {
   grid?: 'none' | 'edges' | 'tens' | 'fives';
   band?: { low: number; high: number } | null;
   needle?: number | null;
   average?: number | null;
+  /** The id of the heading that names these rows, when they are read one at a time as a list. */
+  list?: string;
   children: ReactNode;
 }) {
   const lines = grid === 'none' ? [] : grid === 'edges' ? EDGES
     : Array.from({ length: grid === 'tens' ? 11 : 21 }, (_, k) => k * (grid === 'tens' ? 10 : 5)).concat(grid === 'tens' ? [45, 75] : []);
   return (
-    <div className="pl-field">
+    <div className="pl-field" role={list && 'list'} aria-labelledby={list}>
       <div className="pl-sheet" aria-hidden="true">
         {band && <i className="pl-band" style={vars({ '--a': band.low, '--b': band.high })} />}
         {lines.length > 0 && (

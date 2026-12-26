@@ -115,9 +115,7 @@ const Index = () => {
               : 'Adzuna role scores show distance from the daily mean across measured roles. All scores refer to the same day.'}</p>
           </div>
         </div>
-        {legacy ? null : isLoading || movers.isLoading
-          ? <p role="status" className="pl-empty">Retrieving the signal register…</p>
-          : movers.isError
+        {legacy ? null : movers.isError
           ? <div className="pl-empty">
               <p role="status">Signal register unavailable. The reading is still available on the Index.</p>
               <button className="pl-btn pl-btn-line" type="button" aria-disabled={movers.isFetching}
@@ -129,7 +127,7 @@ const Index = () => {
                 {movers.isFetching ? 'Checking signals…' : 'Retry signals'}
               </button>
             </div>
-          : <SignalsTable movers={movers.data ?? []} />}
+          : <SignalsTable movers={isLoading || movers.isLoading ? null : movers.data ?? []} />}
       </section>
     )
     : activeTab === 'insights'

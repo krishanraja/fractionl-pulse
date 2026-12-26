@@ -17,7 +17,7 @@ const NotFound = () => {
         </div>
         <div className="pl-lost">
           <p><Link to="/" className="pl-btn">Return to the Fractional Working Index</Link></p>
-          {/* The scale stops at 100, so this number runs off its end. */}
+          {/* A number with no place on the scale stands at its far end, with no needle. */}
           <div className="pl-plot pl-plot-key" aria-hidden="true">
             <Ruler />
             <Field grid="edges"><div className="pl-row"><div className="pl-g" /><div className="pl-c"><strong className="pl-num">404</strong></div></div></Field>

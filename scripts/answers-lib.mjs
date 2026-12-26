@@ -25,7 +25,7 @@
 // subset of Markdown the posts use, and the validator rejects anything else
 // that would render badly.
 
-import { TOP } from './prerender-roles.mjs';
+import { FACES, FONTS, TOP, holdDates } from './prerender-roles.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -434,7 +434,8 @@ function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = 
     '<link rel="manifest" href="/site.webmanifest">',
     `<link rel="alternate" type="application/rss+xml" title="Pulse answers" href="${site}/answers/feed.xml">`,
     ...(markdown ? [`<link rel="alternate" type="text/markdown" href="${markdown}">`] : []),
-    `<style>${styles}</style>`,
+    FONTS,
+    `<style>${styles}${FACES}</style>`,
     ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('');
 }
@@ -645,7 +646,7 @@ function answerPage(p, posts, site, baseStyles) {
     ${FOOTER}
   </main>`;
 
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 function indexPage(posts, site, baseStyles) {
@@ -707,7 +708,7 @@ function indexPage(posts, site, baseStyles) {
     </div>
     ${FOOTER}
   </main>`;
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 function rfc822(iso) {
@@ -907,7 +908,7 @@ function standingPage(p, site, baseStyles) {
     </div>
     ${FOOTER}
   </main>`;
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 // {{name}} placeholders in a standing page are filled at build time from live

@@ -50,6 +50,13 @@ export function RecentReadings({ data, mobile = false }: { data: FWIData | null;
           ))}
         </ol>
       </Field>
+      {/* What each mark on the tape is, in the words the page already uses for it. */}
+      <p className="pl-daykey">
+        <span><i className="pl-key pl-key-dot" aria-hidden="true" />Reading</span>
+        <span><i className="pl-key pl-key-band" aria-hidden="true" />Band</span>
+        {!mobile && <span><i className="pl-key pl-key-vote" aria-hidden="true" />Voting inputs</span>}
+        {!mobile && days.some(d => d.day?.votes.some(v => v.carried)) && <span><i className="pl-key pl-key-hollow" aria-hidden="true" />Carried</span>}
+      </p>
       {count < 7 && <p className="pl-gap-note">A gap means no verified reading for that date.</p>}
     </figure>
   );

@@ -9,6 +9,7 @@ import { readingCopy } from '@/lib/readingCopy';
 import { label } from '../../supabase/functions/_shared/calculation.ts';
 import type { FWIData } from '@/lib/types';
 import { WeeklyRoleRoom, WeeklyRoleTable } from '@/components/WeeklyRoleTable';
+import { Dates } from '@/components/Dates';
 import { weeklyChange } from '@/lib/weeklyRole';
 import { RecentReadings } from '@/components/RecentReadings';
 import { ReadingHero } from '@/components/reading/ReadingHero';
@@ -254,7 +255,7 @@ const PulseInstrument = ({
       <p role="status">{isLoading ? 'Loading the role and market comparison.' : roleSentence}</p>
       {roleWindow.from && (
         <p className="pl-evidence">
-          US postings · {roleWindow.from} to {roleWindow.asOf}{evidence && ` · ${evidence}`}
+          <Dates>{`US postings · ${roleWindow.from} to ${roleWindow.asOf}${evidence ? ` · ${evidence}` : ''}`}</Dates>
         </p>
       )}
     </div>
@@ -262,7 +263,7 @@ const PulseInstrument = ({
 
   // Market-wide figures sit on the same scale as the roles they are read beside.
   const marketRows = market.map(item => (
-    <Row key={item.name} className="pl-row-market" gutter={<>
+    <Row role="listitem" key={item.name} className="pl-row-market" gutter={<>
       <span className="pl-n">{item.name}</span>
       <b className="pl-val">{isLoading || item.score == null ? '--' : componentScore(item.score)}</b>
       <span className="pl-ch">{item.note}</span>
@@ -289,11 +290,11 @@ const PulseInstrument = ({
       </div>
       <div className="pl-plot pl-plot-roles">
         <Ruler />
-        <Field grid="fives" average={roleWindow.average}>
+        <Field grid="fives" average={roleWindow.average} list="role-lens-heading">
           {(roleWindow.comparison?.roles ?? []).map(item => {
             const change = weeklyChange(item);
             return (
-              <Row key={item.role} className={`pl-row-role${item.label === activeRole ? ' is-selected' : ''}`} gutter={<>
+              <Row role="listitem" key={item.role} className={`pl-row-role${item.label === activeRole ? ' is-selected' : ''}`} gutter={<>
                 <span className="pl-n">{item.label}</span>
                 <b className="pl-val">{item.demandDisplay ?? '--'}</b>
                 <span className="pl-ch">{change.text}</span>
@@ -303,7 +304,7 @@ const PulseInstrument = ({
             );
           })}
           {roleWindow.average != null && (
-            <Row className="pl-row-avg" gutter={<>average of {displayScore(roleWindow.average)} across {roleWindow.measured} roles</>} />
+            <Row role="listitem" className="pl-row-avg" gutter={<>average of {displayScore(roleWindow.average)} across {roleWindow.measured} roles</>} />
           )}
           {marketRows}
         </Field>
@@ -359,7 +360,7 @@ const PulseInstrument = ({
               const expanded = expandedCard === card.id;
               return (
                 <button key={card.id} type="button" className={`pl-card pl-card-${card.id}`} disabled={isLoading} onClick={() => setExpandedCard(expanded ? null : card.id)} aria-expanded={expanded}>
-                  <span className="pl-card-copy"><strong>{card.title}</strong><span>{card.body}</span>{expanded && <small>{card.detail}</small>}</span>
+                  <span className="pl-card-copy"><strong>{card.title}</strong><span><Dates>{card.body}</Dates></span>{expanded && <small><Dates>{card.detail}</Dates></small>}</span>
                   <i className="pl-plus" aria-hidden="true" />
                 </button>
               );
@@ -401,14 +402,14 @@ const PulseInstrument = ({
               <li>Hiring activity was {componentScore(data.today.demand.score)}.</li>
               <li>{legacy ? 'Reported' : 'Weighted'} data coverage was {coverage}%.</li>
               {previous && <li>30 days earlier, {previous.overall} on {previous.date}.</li>}
-              {copy?.carry && <li>{copy.carry}</li>}
+              {copy?.carry && <li><Dates>{copy.carry}</Dates></li>}
             </ul>
           )}
           {receipt && <p className="pl-receipt">{receipt.count} of {receipt.possible} voting inputs</p>}
         </section>
         <section className="pl-lv pl-lv-read">
           <h3>What the data suggests</h3>
-          <p>{isLoading ? 'Interpretation will appear after the current evidence is verified.' : canAdvise ? `${marketSentence} ${roleSentence}` : marketSentence}</p>
+          <p><Dates>{isLoading ? 'Interpretation will appear after the current evidence is verified.' : canAdvise ? `${marketSentence} ${roleSentence}` : marketSentence}</Dates></p>
         </section>
         <section className="pl-lv pl-lv-cue">
           <h3>What to consider</h3>
@@ -454,7 +455,7 @@ const PulseInstrument = ({
       {roleWindow.comparison && <WeeklyRoleTable data={roleWindow.comparison} active={activeRole} />}
       <div className="pl-plot pl-plot-market">
         <Ruler />
-        <Field grid="fives">{marketRows}</Field>
+        <Field grid="fives" list="role-heading">{marketRows}</Field>
       </div>
       <p className="pl-note pl-note-in">Each source gets equal weight in the seven-day role score. Adzuna and Google Jobs can list the same US posting. The other figures describe the wider market on the reading date.</p>
     </div>
@@ -477,6 +478,11 @@ const PulseInstrument = ({
                     <span>{item.label}</span>
                   </button>
                 ))}
+                <button type="button" disabled={!canAdvise || unavailable} title={!canAdvise ? 'Ask needs a current reading' : undefined} onClick={() => {
+                  const question = document.getElementById('pulse-ask-question');
+                  question?.focus({ preventScroll: true });
+                  question?.scrollIntoView({ block: 'center' });
+                }}><span>Ask</span></button>
               </nav>
             )}
             <nav className="pulse-header-links pl-resources" aria-label="Resources">

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Field, Mark, Row, Ruler } from '@/components/scale/scale';
+import { Dates } from '@/components/Dates';
 import type { FWIData } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 import { onDataChange } from '@/lib/realtime';
@@ -73,8 +74,8 @@ export default function DataHealthCard({ reading }: { reading: FWIData | null })
           )}
           {receipt && (
             <div className="pulse-source-reading">
-              <p>On {reading.asOf}, {receipt.count} of {receipt.possible} inputs voted. The other {TRACKED.length - VOTERS.length} tracked inputs only affect coverage.</p>
-              {carried.map(v => <p key={v.source}>{names[v.source]} used its {v.date} observation.</p>)}
+              <p><Dates>{`On ${reading.asOf}, ${receipt.count} of ${receipt.possible} inputs voted. The other ${TRACKED.length - VOTERS.length} tracked inputs only affect coverage.`}</Dates></p>
+              {carried.map(v => <p key={v.source}><Dates>{`${names[v.source]} used its ${v.date} observation.`}</Dates></p>)}
               <p>Checks below show the latest collection. A later repair leaves the published score unchanged.</p>
             </div>
           )}

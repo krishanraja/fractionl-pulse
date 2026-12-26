@@ -1,6 +1,6 @@
 // Each of the six roles gets a crawlable page, even in an outage. Quote
 // only the validated snapshot, with its dates and underlying sample.
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const ROLES_API = 'https://dtlcprcpvdomrehbejhw.supabase.co/functions/v1/fwi-roles';
@@ -127,12 +127,12 @@ export const STYLES = `
 @font-face{font-family:"B612";src:url("/fonts/b612-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-400.woff2") format("woff2");font-weight:400;unicode-range:U+0028-0029;font-display:swap}
 @font-face{font-family:"Pulse Parens";src:url("/fonts/overpass-parens-700.woff2") format("woff2");font-weight:700;unicode-range:U+0028-0029;font-display:swap}
-@font-face{font-family:"Pulse Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica");font-weight:400;size-adjust:112%;ascent-override:86.2%;descent-override:22.3%;line-gap-override:0%}
-@font-face{font-family:"Pulse Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Helvetica Bold");font-weight:700;size-adjust:104%;ascent-override:92.8%;descent-override:24%;line-gap-override:0%}
-:root{--bg:#f8dedb;--surface:#f2ccc6;--fg:#0a1b3d;--dim:#37416b;--line:rgba(10,27,61,.22);--grid:#b9281f;--pad:16px;--note:.875rem}
+@font-face{font-family:"Pulse Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica");font-weight:400;size-adjust:109.4%;ascent-override:88.2%;descent-override:22.9%;line-gap-override:0%}
+@font-face{font-family:"Pulse Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Helvetica Bold");font-weight:700;size-adjust:101.9%;ascent-override:94.7%;descent-override:24.5%;line-gap-override:0%}
+:root{color-scheme:only light;--bg:#f8dedb;--surface:#f2ccc6;--fg:#0a1b3d;--dim:#37416b;--line:rgba(10,27,61,.22);--grid:#b9281f;--pad:16px;--note:.875rem}
 *{box-sizing:border-box}
 html{background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
+body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.55 "Pulse Parens","B612","Pulse Fallback",sans-serif;letter-spacing:-.008em;word-spacing:-.04em;-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums tabular-nums}
 h1,h2,h3{text-wrap:balance}
 p,li,dd{text-wrap:pretty}
 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
@@ -153,7 +153,7 @@ a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--fg);outline-off
 .back{gap:8px;text-decoration:none}
 .back svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
 .back:hover{text-decoration:underline}
-.facts{margin:0}
+.facts{margin:0 0 20px}
 .facts>div{display:grid;grid-template-columns:minmax(120px,1fr) 2fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .facts dt{font-weight:700}
 .facts dd{margin:0}
@@ -173,7 +173,7 @@ p{margin:0 0 12px}
 .of{color:var(--dim)}
 .chip{font-size:1.625rem;font-weight:700;letter-spacing:-.025em}
 .meta{color:var(--dim);margin-top:12px}
-.tablewrap{overflow-x:auto;margin:8px 0 4px}
+.tablewrap{overflow-x:auto;margin:8px 0 22px}
 table{width:100%;border-collapse:collapse;font-size:1rem;min-width:340px;overflow-wrap:break-word}
 th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:var(--note);color:var(--dim);font-weight:400;border-bottom:2px solid var(--fg)}
@@ -217,7 +217,8 @@ footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--fg);font-size
 .wrap>:is(.crumbs,.back,article,h1,footer),.wrap>article>h1{grid-column:1/-1;max-width:none}
 .wrap>:is(.panel,.roles,.list,.tablewrap,.onward),.wrap>article>:is(.panel,.tablewrap,.onward){max-width:none}
 .wrap h1{font-size:clamp(2.75rem,4.6vw,4.25rem);max-width:17em;margin:18px 0 20px -.04em}
-.wrap>h2,.wrap>article>h2{grid-column:1;position:relative;margin:34px 0 0;padding:20px 24px 0 0;border:0}
+/* A tall name in the gutter spreads over the lines beside it, so it opens no gap under the first. */
+.wrap>h2,.wrap>article>h2{grid-column:1;grid-row:span 4;position:relative;margin:34px 0 0;padding:20px 24px 0 0;border:0}
 .wrap>h2+*,.wrap>article>h2+*{margin-top:34px;padding-top:20px}
 .wrap>article>h2::before{content:"";position:absolute;top:0;left:0;width:100cqw;border-top:1px solid var(--fg)}
 .wrap>h2::before{content:"";position:absolute;top:0;left:0;width:calc(min(100vw,95rem) - 2*var(--pad));border-top:1px solid var(--fg)}
@@ -228,8 +229,35 @@ footer p{max-width:60rem}
 .scale .zn span:nth-child(-n+5){left:calc(var(--m)*1%);right:auto;transform:translateX(-50%)}
 .scale .sheet{height:120px}
 }
+@media print{.back,.crumbs{display:none!important}h2,h3{break-after:avoid}.panel,.scale,tr{break-inside:avoid}}
+/* High contrast: the figure keeps its lines and its mark, in the reader's own colours. */
+@media(forced-colors:active){
+.top img{forced-color-adjust:none;background:#f8dedb;padding:3px;height:20px}.top svg{fill:CanvasText}
+.scale .sheet{forced-color-adjust:none;border-color:CanvasText;background:none}
+.scale .sheet i{background:CanvasText;opacity:.5}
+.scale .sheet::before{border-top-color:CanvasText}.scale .sheet::after{background:CanvasText}
+.score{forced-color-adjust:none;color:CanvasText}
+.onward a.solid{border-color:LinkText}
+}
 @media(min-width:80rem){:root{--pad:40px;--gutter:384px}}
 `.trim();
+
+/**
+ * The faces of a page that ships as one document. Its running text travels inside it: these are the
+ * longest texts on the site, and a face that arrives late re-wraps a paragraph and moves everything
+ * under it (0.11 of layout shift on the methodology with the font held for 1.5 seconds, 0 this way).
+ * The cost is about 29 KB a page. The bold is asked for early and stands in at its own width until then.
+ */
+const inlined = (file, family, weight, range = '') =>
+  `@font-face{font-family:"${family}";src:url("data:font/woff2;base64,${readFileSync(new URL(`../public/fonts/${file}`, import.meta.url)).toString('base64')}") format("woff2");font-weight:${weight};font-display:block;${range}}`;
+export const FACES = inlined('b612-latin-400-normal.woff2', 'B612', 400) +
+  inlined('overpass-parens-400.woff2', 'Pulse Parens', 400, 'unicode-range:U+0028-0029');
+export const FONTS = '<link rel="preload" href="/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>';
+
+/** A day and its month stay on one line. Text only: tags, attributes and preformatted lines are left alone. */
+const SPLIT = /(\d{1,2}) ((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)( (\d{4}))?\b/g;
+export const holdDates = (html) => html.replace(/<pre[\s\S]*?<\/pre>|<[^>]+>|[^<]+/g, (part) => (part[0] === '<' ? part
+  : part.replace(SPLIT, (all, day, month, _, year) => `${day}&nbsp;${month}${year ? `&nbsp;${year}` : ''}`)));
 
 /** The product's own top rule, as the app draws it, for pages that ship without the app. */
 export const TOP = `<header class="top"><div><a href="/"><img src="/fractionl-wordmark.png" width="434" height="75" alt="Fractionl"><strong><svg viewBox="0 0 34 16" aria-hidden="true" focusable="false"><path d="M0 6.5h34v3H0zM0 2h3v12H0zM31 2h3v12h-3z"/><circle cx="19" cy="8" r="6"/></svg>Pulse</strong></a></div></header>`;
@@ -325,7 +353,8 @@ function rolePage(def, r, data, site) {
     '<link rel="shortcut icon" href="/favicon.ico">',
     '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
     `<link rel="alternate" type="application/rss+xml" title="Fractional Working Index weekly" href="${site}/feed.xml">`,
-    `<style>${STYLES}</style>`,
+    FONTS,
+    `<style>${STYLES}${FACES}</style>`,
     ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('');
 
@@ -391,7 +420,7 @@ function rolePage(def, r, data, site) {
     </footer>
   </main>`;
 
-  return `<!doctype html><html lang="en"><head>${head}</head><body>${TOP}${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head>${head}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 /**
