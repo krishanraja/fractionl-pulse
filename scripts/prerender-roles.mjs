@@ -140,11 +140,11 @@ a:hover{text-decoration-thickness:2px}
 a:focus-visible,.tablewrap:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
 .top{border-bottom:2px solid var(--fg)}
 .top>div{max-width:95rem;margin:0 auto;padding:0 var(--pad)}
-.top a{display:flex;align-items:center;gap:11px;width:max-content;max-width:100%;min-height:58px;text-decoration:none}
+.top a{display:flex;flex-wrap:wrap;align-items:center;gap:0 11px;width:max-content;max-width:100%;min-height:58px;text-decoration:none}
 .top img{display:block;height:14px;width:auto}
 .top strong{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:2px solid var(--fg);font-size:1.25rem;line-height:26px;letter-spacing:-.02em}
 .top svg{width:23px;height:14px;fill:var(--fg);flex:none}
-.wrap{max-width:44rem;margin:0 auto;padding:8px var(--pad) 40px;overflow-wrap:anywhere}
+.wrap{margin:0 auto;padding:8px var(--pad) 40px;overflow-wrap:anywhere}
 .back,.wrap>p>a,footer a[href^="/"],.crumbs a,.list a,.reference-links a{
  display:inline-flex;align-items:center;vertical-align:middle;min-height:44px;min-width:44px;max-width:100%;line-height:1.4
 }
@@ -162,6 +162,7 @@ h1{font-size:clamp(2.25rem,10.4vw,3.5rem);line-height:1;letter-spacing:-.042em;f
 h2{font-size:1.625rem;line-height:1.15;letter-spacing:-.025em;font-weight:700;margin:36px 0 10px;padding-top:16px;border-top:2px solid var(--fg)}
 h3{font-size:1.1875rem;line-height:1.25;letter-spacing:-.02em;font-weight:700;margin:22px 0 4px}
 p{margin:0 0 12px}
+.wrap :is(p,li,dd,pre){max-width:44rem}
 .lede{font-size:1.1875rem;line-height:1.4;margin-bottom:22px}
 .eyebrow{font-weight:700}
 .panel{border-block:2px solid var(--fg);padding:16px 0 18px;margin:20px 0}
@@ -191,7 +192,8 @@ td.dim,.dim{color:var(--dim)}
 .faq dt:first-child{margin-top:0}
 .faq dd{margin:0;color:var(--dim)}
 footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--fg);font-size:var(--note);color:var(--dim)}
-.scale{position:relative;margin:18px 0 6px;font-size:var(--note);line-height:22px}
+/* a figure for the eye, so its labels stop growing where they would meet; the words beside it say the same */
+.scale{position:relative;margin:18px 0 6px;font-size:min(var(--note),4.4vw);line-height:22px}
 .scale .zn{position:relative;height:44px}
 .scale .zn span{position:absolute;top:0;left:calc(var(--m)*1%);transform:translateX(-50%);color:var(--dim);white-space:nowrap}
 .scale .zn span:nth-child(even){top:22px}
@@ -206,7 +208,7 @@ footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--fg);font-size
 .scale .nm span:first-child{transform:none}.scale .nm span:last-child{transform:translateX(-100%)}
 @media(min-width:64rem){
 :root{--pad:28px;--note:.9375rem;--gutter:330px}
-.top a{gap:16px;min-height:64px}.top img{height:18px}
+.top a{gap:0 16px;min-height:64px}.top img{height:18px}
 .top strong{gap:9px;padding-left:16px;font-size:1.4375rem;line-height:30px}.top svg{width:34px;height:16px}
 .wrap{max-width:95rem;padding-bottom:56px}
 .wrap,.wrap>article{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr);column-gap:24px;align-items:start}

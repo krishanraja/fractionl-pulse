@@ -63,7 +63,7 @@ Pick one part, from the top unless you have a reason. Read its entry. Follow [Th
 - **Bad.** 20 December 2026: an empty feed fell back to zero, and the page called the market contracting (202faad).
 - **Check.** Blocks the merge: `npm run test:journeys` opens the screens in a browser, 45 checks on made-up readings, and `npm run test:references` opens the role pages with scripts off. They measure fit, dates, focus and failure messages. Content cut off inside a panel can pass, and nothing here knows whether anyone understands the page. Run by hand: `npm run test:e2e`, which also compares pictures with the reviewed ones.
 - **Judge.** Five readers who have never seen it. Nobody has asked them yet.
-- **Last result.** 24 December 2026: all 45 pass here. `npm run test:e2e` fails on this computer for one picture, by letter smoothing only. Understanding has never been measured.
+- **Last result.** 26 December 2026, after the new look ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)): all 45 pass, and the Linux pictures were taken again and looked at one by one. The Windows pictures still show an earlier design. Understanding has never been measured.
 - **Raise it.** Show the page to five people for one minute on a phone and write down their three answers. Change the one line most of them got wrong. Then check the question box on a real Android phone: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) asks for it and no result is recorded.
 - **Stop when.** Four of five answer all three correctly.
 
