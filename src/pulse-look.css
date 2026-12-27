@@ -478,7 +478,7 @@ body {
   .pl-top .pl-menu :is(a, button) { min-height: 50px; padding: 0; font-size: 1.0625rem; border-bottom: 1px solid var(--pl-rule); text-align: left; }
 
   .pl-main { padding-bottom: 40px; }
-  .pl-main :is(p, small):not(.pl-offer-status) { max-width: 44rem; }
+  .pl-main :is(p, small):not(.pl-offer-status, .pl-warning) { max-width: 44rem; }
   .pl-lede, .pl-rolelens-head, .pl-weeks-head { display: block; }
   /* The plot keeps its place at the right of every row, narrower. Words never sit on the sheet. */
   .pl-row { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); column-gap: 12px; }
@@ -834,17 +834,24 @@ body {
   .pl-plot-today .pl-facts { font-size: .9375rem; }
   .pl-asof .pl-icon { margin-left: -8px; }
 }
-/* A dated reading has its own line above the title, so the title takes one line for it. */
+/* A dated, overdue or unrefreshed reading has its own notice above the title, so the title takes one line for it. */
 @media (max-width: 1023.98px) and (orientation: portrait) {
-  .pl-pinned { flex-wrap: nowrap; gap: 4px 10px; padding: 4px 0; line-height: 1.35; }
-  .pl-pinned span { flex: 1; min-width: 0; }
-  .pl-pinned button { flex: none; }
-  .pl-pinned ~ .pl-index .pl-lede h1 { font-size: min(8.35vw, 2.75rem); line-height: 1.05; }
-  .pl-pinned ~ .pl-index .pl-lede h1 br { display: none; }
+  .pl-warning { flex-wrap: nowrap; gap: 4px 10px; padding: 4px 0; line-height: 1.35; }
+  .pl-warning > span { flex: 1; min-width: 0; }
+  .pl-warning button { flex: none; }
+  /* The overdue notice is a paragraph, so it is set to three lines beside its button. */
+  .pl-warning:not(.pl-pinned) { font-size: .9375rem; }
+  .pl-warning:not(.pl-pinned) button { padding: 0 12px; }
+  .pl-warning ~ .pl-index .pl-lede h1 { font-size: min(8.35vw, 2.75rem); line-height: 1.05; }
+  .pl-warning ~ .pl-index .pl-lede h1 br { display: none; }
 }
 @media (max-width: 359.98px) {
-  .pl-pinned { font-size: .875rem; gap: 4px 8px; }
-  .pl-pinned button { padding: 0 12px; }
+  .pl-warning { font-size: .875rem; gap: 4px 8px; }
+  .pl-warning button { padding: 0 12px; }
+}
+@media (max-width: 379.98px) and (orientation: portrait) {
+  .pl-warning:not(.pl-pinned) { font-size: .875rem; gap: 4px 8px; }
+  .pl-warning:not(.pl-pinned) button { padding: 0 8px; }
 }
 /* A short phone takes the title in one line, so the reading, its level and Copy citation share the first screen. */
 @media (max-width: 1023.98px) and (max-height: 780px) and (orientation: portrait) {
@@ -857,19 +864,30 @@ body {
   .pl-index .pl-num { top: 16px; font-size: 8rem; }
   .pl-index .pl-row-strip .pl-c { min-height: 36px; }
   .pl-index .pl-mark-tick::before { top: -11px; height: 22px; }
-  .pl-pinned ~ .pl-index .pl-reading { height: 134px; }
-  .pl-pinned ~ .pl-index .pl-plot-today .pl-sheet { height: 171px; }
-  .pl-pinned ~ .pl-index .pl-num:not(.is-long) { font-size: 6.25rem; }
+  .pl-warning { padding: 2px 0; }
+  .pl-warning ~ .pl-index .pl-lede { padding: 6px 0 0; }
+  .pl-warning ~ .pl-index .pl-reading { height: 134px; }
+  .pl-warning ~ .pl-index .pl-plot-today .pl-sheet { height: 171px; }
+  .pl-warning ~ .pl-index .pl-num:not(.is-long) { font-size: 6.25rem; }
+  .pl-warning ~ .pl-index .pl-plot-today .pl-facts { padding-bottom: 6px; }
+  .pl-warning ~ .pl-index .pl-cite-in { padding-top: 8px; }
 }
-@media (max-width: 1023.98px) and (max-height: 620px) and (orientation: portrait) {
+/* A narrow phone a little taller than that keeps the two-line title and gives up a little of the plot. */
+@media (max-width: 389.98px) and (min-height: 780.02px) and (max-height: 830px) and (orientation: portrait) {
+  .pl-index .pl-lede { padding: 10px 0 6px; }
+  .pl-index .pl-reading { height: 166px; }
+  .pl-index .pl-plot-today .pl-sheet { height: 211px; }
+  .pl-index .pl-num:not(.is-long) { top: 14px; font-size: 9.5rem; }
+}
+@media (max-width: 1023.98px) and (max-height: 700px) and (orientation: portrait) {
   .pl-index .pl-lede-deck { font-size: .875rem; line-height: 1.3; }
   /* One line of zone names: the two ends and the one the reading is in. */
   .pl-index .pl-zones { height: 22px; }
   .pl-index .pl-zones li.is-current span { top: 0; }
   .pl-index .pl-zones li:not(:first-child, :last-child, .is-current) { visibility: hidden; }
-  .pl-index .pl-reading, .pl-pinned ~ .pl-index .pl-reading { height: 104px; }
-  .pl-index .pl-plot-today .pl-sheet, .pl-pinned ~ .pl-index .pl-plot-today .pl-sheet { height: 135px; }
-  .pl-index .pl-num, .pl-pinned ~ .pl-index .pl-num:not(.is-long) { top: 13px; font-size: 5rem; }
+  .pl-index .pl-reading, .pl-warning ~ .pl-index .pl-reading { height: 104px; }
+  .pl-index .pl-plot-today .pl-sheet, .pl-warning ~ .pl-index .pl-plot-today .pl-sheet { height: 135px; }
+  .pl-index .pl-num, .pl-warning ~ .pl-index .pl-num:not(.is-long) { top: 13px; font-size: 5rem; }
   .pl-index .pl-bracket { bottom: 9px; height: 8px; }
   .pl-index .pl-reading::after { bottom: 2px; height: 22px; }
   .pl-index .pl-row-strip .pl-c { min-height: 30px; }
@@ -892,6 +910,15 @@ body {
   .pl-index .pl-reading { height: 158px; }
   .pl-index .pl-plot-today .pl-sheet { height: 203px; }
   .pl-index .pl-num { top: 12px; font-size: 8.5rem; }
+  .pl-top-in, .pl-thumb button { min-height: 48px; }
+  .pl-warning { flex-wrap: nowrap; padding: 2px 0; line-height: 1.35; }
+  .pl-warning > span { flex: 1; min-width: 0; }
+  .pl-warning button { flex: none; }
+}
+@media (max-width: 759.98px) and (max-height: 480px) and (orientation: landscape) {
+  .pl-index .pl-reading { height: 134px; }
+  .pl-index .pl-plot-today .pl-sheet { height: 179px; }
+  .pl-index .pl-num:not(.is-long) { font-size: 7rem; }
 }
 .pl-source-group { position: relative; }
 .pl-row-source time { white-space: nowrap; }
@@ -985,6 +1012,18 @@ body {
   .pl-cite { background: none; color: var(--pl-ink); box-shadow: none; clip-path: none; border-block: 2px solid var(--pl-ink); }
   .pl-row, .pl-card, .pl-lv, .pl-cite, .pl-plot-today, .pl-plot-days, .pl-offer { break-inside: avoid; }
   .pl-row-ruler, h1, h2, h3 { break-after: avoid; }
+  /* Rows take the height of their words, so the index keeps to three sheets. */
+  .pl-row:not(.pl-row-strip) > :is(.pl-g, .pl-c) { min-height: 0 !important; }
+}
+/* Paper always takes the one-column page. On a wide sheet its notes sit in three columns. */
+@media print and (min-width: 1024px) {
+  .pulse-mobile-trend .pl-row-day .pl-mark-tick { display: none; }
+  .pl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; align-items: start; margin-top: 24px; border-top: 2px solid var(--pl-ink); }
+  .pl-main { padding-bottom: 12px; }
+  .pl-foot { padding-block: 6px; }
+  .pl-card { display: block; min-height: 0; padding: 12px 0; border: 0; background: none; text-align: left; }
+  .pl-card-copy { display: grid; gap: 4px; }
+  .pl-card-copy strong { font-size: 1.1875rem; letter-spacing: -.02em; }
 }
 
 /* ---------- the reader's own high-contrast colours ----------

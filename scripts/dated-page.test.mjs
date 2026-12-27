@@ -46,6 +46,7 @@ test('one dated anonymous read, deferred app enhancement, no raw fields', async 
   assert.match(body,/Google Trends via DataForSEO used the observation from 2026-12-20/);
   assert.match(body,/Data coverage 93%\. https:\/\/pulse\.fractionl\.ai\/\?week=2026-12-22/);
   assert.match(body,/src="\/dated-entry\.js"/);
+  assert.match(body,/<p class="citation">[^<]*as of <span class="day">22 December 2026\.<\/span> Data coverage/);
   assert.doesNotMatch(body,/A private diagnostic|synthetic-public|trial_trends|public\.invalid/);
   assert.match(result.headers.get('content-type'),/^text\/html/);
   assert.equal(result.headers.get('cache-control'),'no-store');

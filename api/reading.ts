@@ -19,6 +19,7 @@ function documentFor(day: string | null, row: ArchiveRow | null, status: number,
     ? `Fractional Working Index on ${row.date} · ${score}${band ? ` (${band.low} to ${band.high})` : ''}, ${label(row.overall_score)}${simulated ? ' · Simulated supply' : ''}`
     : day ? `No verified reading for ${day}` : 'Invalid reading date';
   const carried = band ? row?.metadata?.votes?.filter(v => v.carried) : [];
+  // The full stop stays inside the date's span: the daily check reads this page with its tags taken out.
   const quote = row && line ? `
     <p class="date"><time datetime="${day}">${day}</time> · US fractional leadership</p>
     <h1>Fractional Working Index</h1>
@@ -27,9 +28,9 @@ function documentFor(day: string | null, row: ArchiveRow | null, status: number,
     <p>${band ? `Band ${band.low} to ${band.high}.` : 'Earlier method. Published without a band.'} Data coverage ${Math.round(row.confidence * 100)}%.</p>
     ${carried?.map(v => `<p>${escape(inputNames[v.source])} used the observation from ${v.as_of}.</p>`).join('') ?? ''}
     <h2>Citation</h2>
-    <p class="citation">${escape(line)}</p>
+    <p class="citation">${escape(line).replace(/\d{1,2} [A-Z][a-z]+ \d{4}\./g, '<span class="day">$&</span>')}</p>
     <p>This US index measures hiring activity, executive availability and market interest. It has yet to pass external validation. This page shows the latest verified version of the dated reading.</p>`
-    : `<h1>${day ? title.replace(day, `<span class="day">${day}</span>`) : title}</h1><p>${status === 400 ? 'Use a single calendar date in YYYY-MM-DD format, up to today.' :
+    : `<h1 class="withheld">${day ? title.replace(day, `<span class="day">${day}</span>`) : title}</h1><p>${status === 400 ? 'Use a single calendar date in YYYY-MM-DD format, up to today.' :
       status === 404 ? 'There is no public reading for that day.' : 'Pulse could not verify this date. Try again later.'} No other day has been substituted.</p>`;
 
   return `<!doctype html>
@@ -55,6 +56,7 @@ ${row ? `<link rel="canonical" href="${SITE}/reading?week=${day}">` : '<meta nam
   .reading-document p{max-width:44rem;margin:0 0 12px;text-wrap:pretty}
   .reading-document :is(.date,nav){font-weight:700}
   .reading-document h1{font-size:clamp(2.5rem,13.4vw,5.5rem);line-height:.94;letter-spacing:-.042em;margin:14px 0 22px -.04em;text-wrap:balance}
+  .reading-document h1.withheld{line-height:1.05}
   .reading-document .day{white-space:nowrap}
   .reading-document h2{font-size:1.625rem;line-height:1.15;letter-spacing:-.025em;margin:34px 0 10px}
   .reading-document .reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 24px;max-width:none;margin:0 0 20px;padding:26px 0 22px;border-block:2px solid #0a1b3d;font-size:2.75rem;line-height:1;font-weight:700;letter-spacing:-.04em}

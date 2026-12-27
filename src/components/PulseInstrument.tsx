@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import fractionlLogo from '@/assets/fractionl-logo-ink.png';
-import { useMediaQuery } from '@/hooks/use-mobile';
+import { useMediaQuery, usePrinting } from '@/hooks/use-mobile';
 import { useRoleBreakdown } from '@/hooks/useRoleBreakdown';
 import { FRACTIONAL_ROLES } from '@/hooks/useUserRole';
 import { displayScore, formatDelta } from '@/lib/format';
@@ -76,7 +76,9 @@ const PulseInstrument = ({
   const mainRef = useRef<HTMLElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
-  const compact = useMediaQuery('(max-width: 1023.98px)');
+  const narrow = useMediaQuery('(max-width: 1023.98px)');
+  const printing = usePrinting();
+  const compact = narrow || printing;
   useEffect(() => {
     if (!menuOpen) return;
     if (!compact) { setMenuOpen(false); return; }

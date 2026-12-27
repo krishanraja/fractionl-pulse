@@ -51,7 +51,7 @@ Krish chose this look from pictures on 25 December 2026. Pulse is a sheet of cha
 ### Phone and portrait tablet: below 1024px
 
 - A brand bar with a menu, and a bar at the thumb for Index, My role and Ask.
-- The number, its band and its votes use the full width. One line under the ticks names them. The level, its band, its change, the coverage and the date follow, then Copy citation, all above the bar at the thumb from 320 by 568 up. A phone 780 pixels high or less takes the title in one line for this. A dated reading at 320 by 568 is the one case where the button needs a short scroll.
+- The number, its band and its votes use the full width. One line under the ticks names them. The level, its band, its change, the coverage and the date follow, then Copy citation, all above the bar at the thumb from 320 by 568 up. A phone 780 pixels high or less takes the title in one line for this, and one 700 pixels high or less, such as an iPhone with its browser bars showing (390 by 664), also takes the smallest number. A dated, overdue or unrefreshed reading puts its notice beside its button and takes the one-line title at every height. At 320 by 568 a dated or overdue reading still needs a short scroll to the button. On a phone on its side the whole number is on the first screen, and the button is a scroll away.
 - Every later row keeps its place on the scale at the right. Names never sit on the plot. Zone names stand on two levels above the ruler, clear of every tick.
 - My role has its own view with a labelled picker. Keep a first example distinct from a saved choice. Offer **Use as my role** on an unsaved role link.
 - **Source status** reports individual inputs. **Sources and methods** explains a reading and how to check it.
@@ -88,7 +88,7 @@ Defined once on `:root` in `src/pulse-look.css`.
 
 There is one ground on every page, with no dark variant, and `color-scheme: only light` keeps form controls and scrollbars on it. Colour never carries a meaning alone.
 
-**On paper** the marks and the scale print, controls do not, and the citation is dark words between two rules. **In a reader's high-contrast colours** the grounds go, every mark is drawn in the text colour and the band in outline. `e2e/look.spec.ts` measures both from pixels.
+**On paper** the marks and the scale print, controls do not, and the citation is dark words between two rules. Paper always takes the one-column page, and the page switches to it in `beforeprint` (`usePrinting`), because a later switch leaves a blank sheet at the end. The index prints on three sheets of A4 or Letter. **In a reader's high-contrast colours** the grounds go, every mark is drawn in the text colour and the band in outline. `e2e/look.spec.ts` measures both from pixels.
 
 ### Type
 

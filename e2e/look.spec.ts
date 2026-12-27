@@ -77,7 +77,7 @@ test('Ask in the top bar puts the reader in the question box', async ({ page }) 
   await expect(page.locator('#pulse-ask-question')).toBeInViewport();
 });
 
-for (const [width, height] of [[320, 568], [344, 882], [360, 740], [390, 844], [1024, 768], [1280, 720], [1440, 900]]) {
+for (const [width, height] of [[320, 568], [344, 882], [360, 740], [375, 812], [390, 664], [390, 844], [1024, 768], [1280, 720], [1440, 900]]) {
   test(`the reading and Copy citation share the first screen at ${width} by ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await installFixtures(page);
@@ -86,6 +86,34 @@ for (const [width, height] of [[320, 568], [344, 882], [360, 740], [390, 844], [
     const nav = page.locator('.pulse-mobile-bottom-nav');
     const bar = await nav.count() ? await nav.boundingBox() : null;
     expect(box!.y + box!.height).toBeLessThanOrEqual(bar?.y ?? height);
+  });
+}
+
+for (const [width, height] of [[360, 740], [375, 812], [390, 664], [390, 844], [1280, 720], [1440, 900]]) {
+  test(`a dated or overdue reading keeps Copy citation on the first screen at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const fixture = await installFixtures(page);
+    for (const state of ['dated', 'overdue']) {
+      if (state === 'overdue') fixture.scores = fixture.scores.slice(4);
+      await page.goto(state === 'dated' ? '/?week=2026-12-20' : '/');
+      await expect(page.locator('.pl-warning')).toBeVisible();
+      const box = await page.getByRole('button', { name: 'Copy citation' }).boundingBox();
+      const nav = page.locator('.pulse-mobile-bottom-nav');
+      const bar = await nav.count() ? await nav.boundingBox() : null;
+      expect(box!.y + box!.height, state).toBeLessThanOrEqual(bar?.y ?? height);
+    }
+  });
+}
+
+for (const [width, height] of [[667, 375], [844, 390]]) {
+  test(`the whole number is on the first screen of a phone on its side at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installFixtures(page);
+    await page.goto('/');
+    await expect(page.locator('.pulse-score-number')).toHaveText('49');
+    const box = await page.locator('.pulse-score-number').boundingBox();
+    const bar = await page.locator('.pulse-mobile-bottom-nav').boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y);
   });
 }
 
@@ -127,6 +155,18 @@ for (const width of [390, 1440]) {
     if (width === 1440) expect(await painted(page, await around(page.locator('.pl-row-day .pl-mark-tick:not(.is-hollow)').last(), 8))).toBeGreaterThan(0.05);
   });
 }
+
+test('the page has its paper form before the browser counts the sheets', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installFixtures(page);
+  await page.goto('/');
+  await expect(page.locator('.pulse-score-number')).toHaveText('49');
+  await expect(page.locator('.pulse-desktop-index')).toBeVisible();
+  // The switch has to be done when the event returns: a later one leaves a blank sheet at the end.
+  expect(await page.evaluate(() => { dispatchEvent(new Event('beforeprint')); return Boolean(document.querySelector('.pulse-mobile-index')); })).toBe(true);
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('.pulse-desktop-index')).toBeVisible();
+});
 
 for (const width of [390, 1440]) {
   test(`nothing is drawn on the scale until there is a reading at ${width}px`, async ({ page }) => {
