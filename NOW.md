@@ -1,7 +1,7 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-26
+as_of: 2026-12-27
 head: 907a2dd
 lifecycle: live
 production_url: https://pulse.fractionl.ai
@@ -31,10 +31,11 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-26)
+## Where it is right now (as of 2026-12-27)
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-26, is 9.5/10 (reading 47, band 42 to 53); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 20 of 30 days (clears 2027-01-03), `trial_wikipedia` 25 (2027-01-09), `trial_trends` 20 (2027-01-20). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-20 at the earliest and reaches 30 days on 2027-02-18 (computed from the log).
 
+- Four small faults on the live site are fixed, and no number, data source or account changed. A band at the very top or bottom of the scale now reads "91 to 100" and no longer "91 to100". On a phone, when there is no reading 30 days earlier to compare with, data coverage stands beside the date again under a long level name such as Contracting. The share card for pages with no reading now describes the index in the front page's own words and says it is free to read without an account. The design notes now name the drawing the band mark really follows: a day in the seven-day chart. The North Star number did not move and this work was not meant to move it. (2026-12-27)
 - Pulse has a new look on every page: pink chart paper, one 0 to 100 scale that every figure is read against, and one typeface, B612. It covers the dashboard, the role pages, the answers, the methodology, pricing, sign in, the page for a missing address, the share cards, the icons, the badge other sites can embed and the two emails. No number, data source, account or price changed. The North Star number did not move and this work was not meant to move it; it puts the citation and its button on the first screen beside the reading. One change for Krish to overrule if he wants: the role pages, the answers, the methodology and the changelog used to turn dark for a visitor whose computer or phone is set to dark, and now they stay on the same pink paper as every other page. (2026-12-26)
 - The two lines in the North Star file that say which of Krish's goals this project helps, and what the project is for, are now plain sentences that make sense to someone who has never seen it. The North Star, its number, target and date are unchanged. (2026-12-25)
 - Two more inputs failed on 24 and 25 December after the 23 December release. Wikipedia: Wikimedia leaves out a day on which a page had no views, and the new common-week rule read that gap as unmeasured. A gap before a page's newest reading now counts as zero; days after it stay unknown. Daily interpretation: the reason was not kept, so its cause is not established. The likeliest is an annotated citation, which the new exact-ID check refuses, so the model now picks from the measured IDs and the run's receipt names why an answer was not used. (2026-12-25)
@@ -47,6 +48,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What changed recently
 
+- 2026-12-27 Tests now cover every band that can stand at an end of the scale, all five levels at seven phone widths, and the words on the share card.
 - 2026-12-26 Ten dashboard components that no page had used for months were removed with their styles. The browser no longer asks Google for a font.
 - 2026-12-24 Seven guides corrected against the code. One outside test of the index is overdue and a second is now due, with no result recorded for either; the manual names both.
 - 2026-12-23 Krish approved the Google Trends guard change: from the reading of 24 December the anomaly guard judges Google Trends on no spread narrower than its own unit, 10 points. Replayed on six held days, two would have been scored (17 and 22 December) and four stay held. Production migrations 029 to 033 passed readback, but the first edge job stopped before deployment because its test step lacked dependencies; the workflow now installs the locked packages and retries pending functions.
@@ -64,7 +66,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 
 ## What is next and what is waiting on Krish
 
-- Next (2026-12-26): After the merge, open the live home page, one dated page and one share card, and compare them with docs/DESIGN_SYSTEM.md. The reading itself still waits on the first scheduled run named on 25 December.
+- Next (2026-12-27): After the merge, open https://pulse.fractionl.ai/og-image.png and check that it carries the new words.
 - Hold: the dashboard fix of 2026-12-20 (#121) was tested on fixtures only. Cleared by opening https://pulse.fractionl.ai and checking that its score and date match `/fwi-api/current`; any session with a browser can do it.
 - Decision for Krish: whether to adopt the peer-relative test as the data-quality §5 floor rule; both absolute bands are structurally unreachable (`docs/DATA_QUALITY_STRATEGY.md`, commit `12bad4f`).
 - Decision for Krish: whether to re-specify the `sec_exec_transitions` collected value as a 7-day filing count instead of the 90-day count, with an effective date and no restatement; proposed in `docs/DATA_QUALITY_STRATEGY.md`, re-run at n >= 30 weeks (about 2026-12-28).
@@ -72,7 +74,7 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - Decision for Krish: the Apify allowance behind the GoFractional collector (a rejected proxied run is retried once without a proxy, which does not address the allowance).
 - Decision for Krish: the commercial gate of 31 October 2026 (`docs/CORPORATE_STRATEGY.md` section 8) passed with no result recorded here: 25 conversations, 10 letters of intent, 5 paid pilots. The strategy says to reposition or stop the paid benchmark if it fails. Krish records the counts, sets a new gate, or stops the offer.
 - Decision for Krish: `docs/FLEET_WIRING.md` and the governance ownership map still say "Mindmaker OS"; the OS was renamed Mindmake on 2026-08-29. Renaming is a naming call, not drift the steward resolves.
-- North Star check (2026-12-26): holds.
+- North Star check (2026-12-27): holds.
 
 ## Read next
 
