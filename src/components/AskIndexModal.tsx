@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2, MessageCircleQuestion, X } from 'lucide-react';
+import { ArrowRight, Loader2, X } from 'lucide-react';
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
+import { Dates } from '@/components/Dates';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { useMediaQuery } from '@/hooks/use-mobile';
 import { emitEvent } from '@/lib/attribution';
@@ -200,7 +201,6 @@ export default function AskIndexModal({ open, onOpenChange, defaultRole, initial
         }}
         data-short={visualViewport.height != null && visualViewport.height <= 480 ? 'true' : undefined}>
         <header className="pulse-overlay-header">
-          <div className="pulse-overlay-heading-mark" aria-hidden="true"><MessageCircleQuestion /></div>
           <div>
             <DialogTitle>Ask the Index</DialogTitle>
             <DialogDescription>OpenAI receives your question. Leave out names and confidential details.</DialogDescription>
@@ -247,16 +247,16 @@ export default function AskIndexModal({ open, onOpenChange, defaultRole, initial
                   <button className="pulse-note-link" type="button" onClick={cancel}>Stop request</button>
                 </>
               ) : message ? <p id="ask-feedback" role="alert">{message}</p> : review?.state === 'ready' && basis ? (
-                <p id="ask-feedback" role="status">Updated reading for {basis.date}. The FWI is {basis.fwi_score} ({basis.band.low} to {basis.band.high}). Review your question and send it again.</p>
+                <p id="ask-feedback" role="status"><Dates>Updated reading for {basis.date}. The FWI is {basis.fwi_score} ({basis.band.low} to {basis.band.high}). Review your question and send it again.</Dates></p>
               ) : answer ? (
                 <>
                   <dl>
                     <dt>Fact</dt>
-                    <dd id="ask-feedback">{answer.fact}</dd>
+                    <dd id="ask-feedback"><Dates>{answer.fact}</Dates></dd>
                     <dt>Interpretation</dt>
-                    <dd>{answer.interpretation}</dd>
+                    <dd><Dates>{answer.interpretation}</Dates></dd>
                     <dt>Action</dt>
-                    <dd>{answer.action}</dd>
+                    <dd><Dates>{answer.action}</Dates></dd>
                   </dl>
                   <small>AI interpretation can be mistaken. Check the evidence before making a decision.</small>
                 </>

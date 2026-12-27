@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { installFixtures } from './fixtures';
 
-const ACCEPTANCE_WIDTHS = [320, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920];
+const ACCEPTANCE_WIDTHS = [320, 344, 375, 390, 412, 430, 768, 1024, 1100, 1200, 1280, 1440, 1920];
 
 // The reviewed reference renderer is Linux Chromium. Keep the same
 // interaction assertions on every engine, and attach the other images
@@ -51,7 +51,7 @@ for (const width of ACCEPTANCE_WIDTHS) {
     const indexSurface = page.locator(width < 1024 ? '.pulse-mobile-index' : '.pulse-desktop-index');
     await expect(width < 1024 ? indexSurface.locator('.pulse-mobile-score') : indexSurface.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(indexSurface.locator(width < 1024 ? '.pulse-mobile-score > strong' : '.pulse-score-number')).toHaveText('49');
-    await expect(indexSurface.getByText('Band 44 to 54')).toBeVisible();
+    await expect(indexSurface.getByRole('link', { name: /Band 44 to 54/ })).toBeVisible();
     await expect(indexSurface.locator(width < 1024 ? '.pulse-mobile-coverage' : '.pulse-score-meta')).toContainText('93%');
     await expectNoHorizontalOverflow(page);
     await expect(indexSurface.getByText('US fractional leadership', { exact: true })).toBeVisible();
@@ -70,7 +70,7 @@ test.describe('mobile Pulse overlays', () => {
   });
 
   test('Sources and methods is branded, scrollable, and never covered by navigation', async ({ page }) => {
-    await expect(page.getByText('Band 44 to 54').filter({visible:true})).toBeVisible();
+    await expect(page.getByRole('link', { name: /Band 44 to 54/ })).toBeVisible();
     const trigger = page.getByRole('button', { name: 'Sources and methods' }).first();
     await trigger.click();
 
@@ -84,8 +84,9 @@ test.describe('mobile Pulse overlays', () => {
       title: getComputedStyle(element.querySelector('h2')!).fontFamily,
       control: getComputedStyle(element.querySelector('summary')!).fontFamily,
     }));
-    expect(fonts.title.toLowerCase()).toContain('georgia');
-    expect(fonts.control.toLowerCase()).toContain('arial');
+    // One face on every surface: B612, shipped from this origin.
+    expect(fonts.title.toLowerCase()).toContain('b612');
+    expect(fonts.control.toLowerCase()).toContain('b612');
 
     await page.locator('.pulse-method-scroll').evaluate((element) => element.scrollTo(0, element.scrollHeight));
     const footer = page.locator('.pulse-method-footer');
@@ -102,7 +103,7 @@ test.describe('mobile Pulse overlays', () => {
   });
 
   test('Ask the Index follows the visible viewport and exposes the streamed answer', async ({ page }) => {
-    await expect(page.getByText('Band 44 to 54').filter({visible:true})).toBeVisible();
+    await expect(page.getByRole('link', { name: /Band 44 to 54/ })).toBeVisible();
     await page.locator('.pulse-mobile-bottom-nav').getByRole('button', { name: 'Ask' }).click();
     const surface = page.locator('.pulse-ask-surface');
     const input = page.getByLabel('What are you deciding?');
@@ -162,8 +163,8 @@ test.describe('Pulse navigation and design-system integrity', () => {
       editorial: getComputedStyle(element.querySelector('#sources-heading')!).fontFamily,
       sourceRadius: getComputedStyle(element.querySelector('.pulse-source-row')!).borderRadius,
     }));
-    expect(typography.ui.toLowerCase()).toContain('arial');
-    expect(typography.editorial.toLowerCase()).toContain('georgia');
+    expect(typography.ui.toLowerCase()).toContain('b612');
+    expect(typography.editorial.toLowerCase()).toContain('b612');
     expect(typography.sourceRadius).toBe('0px');
 
     await page.getByRole('button', { name: /how the index is calculated/i }).click();
@@ -188,7 +189,7 @@ test.describe('Pulse navigation and design-system integrity', () => {
     await installFixtures(page);
     await page.goto('/');
 
-    const rail = page.locator('.pulse-desktop-rail');
+    const rail = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(rail.getByRole('button', { name: /sources/i })).toHaveCount(1);
     await expect(rail.getByRole('button', { name: 'Methods', exact: true })).toHaveCount(0);
     await expect(rail.getByRole('button', { name: 'Sources', exact: true })).toBeVisible();

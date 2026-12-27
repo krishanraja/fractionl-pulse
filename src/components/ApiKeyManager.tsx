@@ -150,13 +150,13 @@ function KeySession({ owner, close }: { owner?: string; close: () => void }) {
   };
 
   const contents = (
-    <div className="ph-no-capture min-w-0 space-y-4 text-sm">
+    <div className="ph-no-capture min-w-0 space-y-4">
       {fresh && (
-        <div className="space-y-2 rounded-lg border border-primary/40 p-3">
+        <div className="space-y-2 border-2 border-primary p-3">
           <label className="font-medium" htmlFor="new-key">Save this key now. It appears only once.</label>
           <textarea
             id="new-key" ref={secret} rows={3} readOnly spellCheck={false} autoComplete="off"
-            className="block w-full resize-none break-all rounded border border-muted-foreground bg-background p-2 font-mono text-base"
+            className="block w-full resize-none break-all rounded border border-muted-foreground bg-background p-2 text-base"
             onFocus={e => e.target.select()} value={fresh}
           />
           <p role="status">{manual ? 'Clipboard unavailable. Copy the selected key manually.' :
@@ -184,7 +184,7 @@ function KeySession({ owner, close }: { owner?: string; close: () => void }) {
       )}
       {pending && <p role="status" tabIndex={-1} ref={waiting}>{pending === 'GET' ? 'Loading active keys…' :
         pending === 'POST' ? 'Stay here while we create the key and check your list…' : 'Stay here while we check revocation…'}</p>}
-      {error && <p ref={feedback} tabIndex={-1} role="alert" className="font-medium text-red-800 dark:text-red-200">{error}</p>}
+      {error && <p ref={feedback} tabIndex={-1} role="alert" className="font-bold text-destructive">{error}</p>}
       {notice && <p ref={feedback} tabIndex={-1} role="status">{notice}</p>}
       {error === expired && !fresh && (
         <Button asChild className={button}><Link to="/login?next=api">Sign in again</Link></Button>
@@ -198,7 +198,7 @@ function KeySession({ owner, close }: { owner?: string; close: () => void }) {
           {keys.length === 0 && !pending && <p>No active keys.</p>}
           <ul className="space-y-2">
             {keys.map(key => (
-              <li key={key.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+              <li key={key.id} className="flex flex-wrap items-center justify-between gap-2 border-t p-3 px-0">
                 <div>
                   <span className="font-medium">{key.label}</span>
                   <p className="text-muted-foreground">{key.usage}</p>
@@ -238,7 +238,7 @@ function KeySession({ owner, close }: { owner?: string; close: () => void }) {
 
   return (
     <Dialog open onOpenChange={next => { if (!next) dismiss(); }}>
-      <DialogContent className="ph-no-capture max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-lg grid-cols-[minmax(0,1fr)] overflow-y-auto p-5 [overflow-wrap:anywhere] sm:p-6"
+      <DialogContent overlayClassName="pulse-overlay-backdrop" className="pl-keys ph-no-capture max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-lg grid-cols-[minmax(0,1fr)] overflow-y-auto p-5 [overflow-wrap:anywhere] sm:p-6"
         onCloseAutoFocus={event => { event.preventDefault(); document.getElementById('api-manager')?.focus(); }}
         onPointerDownOutside={event => {
           if (fresh) event.preventDefault();

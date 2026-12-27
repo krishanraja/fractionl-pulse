@@ -1,6 +1,7 @@
 import { ChevronDown, ExternalLink, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { Dates } from '@/components/Dates';
 import { useMediaQuery } from '@/hooks/use-mobile';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { SUPABASE_FUNCTIONS_URL } from '@/lib/supabase';
@@ -33,7 +34,8 @@ const MethodologyContent = ({ weights, date, link, archived }: Pick<MethodologyD
       <span>In plain English</span>
       <h3 id="method-overview-heading">One score for current market conditions</h3>
       {archived && <p>Your reading predates this method. <a href="/changelog">Check the historical changes</a> before comparing it with a later day.</p>}
-      <p>Pulse combines US hiring, executive availability and market attention on a scale of 0 to 100. It has yet to pass validation against an outside measure. It cannot predict fees or future hiring. <a href="/methodology">Full methodology</a> &middot; <a href="/changelog">Changelog</a> &middot; <a href="/answers/how-to-cite-the-fractional-working-index">How to cite</a></p>
+      <p>Pulse combines US hiring, executive availability and market attention on a scale of 0 to 100. It has yet to pass validation against an outside measure. It cannot predict fees or future hiring.</p>
+      <p className="pulse-method-links"><a href="/methodology">Full methodology</a> &middot; <a href="/changelog">Changelog</a> &middot; <a href="/answers/how-to-cite-the-fractional-working-index">How to cite</a></p>
     </section>
 
     <section className="pulse-method-section" aria-labelledby="method-measures-heading">
@@ -41,10 +43,10 @@ const MethodologyContent = ({ weights, date, link, archived }: Pick<MethodologyD
         <span>01</span>
         <h3 id="method-measures-heading">What goes into the score</h3>
       </div>
-      <p className="pulse-method-context">{date ? `Weights on ${date}.` : 'Standard weights.'}
+      <p className="pulse-method-context"><Dates>{date ? `Weights on ${date}.` : 'Standard weights.'}
         {link != null && ` The fixed adjustment of ${link} points links this series to the method used before 26 October 2026.`}
         {weights.supply === 0 && ' Supply was unmeasured. Its weight passed to the two measured pillars.'}
-      </p>
+      </Dates></p>
       <div className="pulse-method-measures">
         <article>
           <div><span>Hiring demand</span><strong>{percent(weights.demand)}%</strong></div>

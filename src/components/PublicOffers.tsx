@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Check } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import PageTop from '@/components/layout/PageTop';
 import SiteFooter from '@/components/layout/SiteFooter';
 
 type Action = 'public' | 'partner' | 'enterprise';
@@ -92,80 +91,53 @@ const TIERS: Array<{
 // state. Only the interactive page inserts the optional key manager.
 export default function PublicOffers({ children }: { children?: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background">
-      <main className="container-width px-4 py-8 [overflow-wrap:anywhere] sm:py-12">
-        <Link
-          to="/"
-          className="mb-8 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft size={15} aria-hidden="true" /> Back to the index
-        </Link>
-
-        <header className="mx-auto mb-10 max-w-2xl text-center">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            Pulse by Fractionl
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            A free public index and a private benchmark pilot
-          </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
-            A slow month raises a question for placement firms. Is the market shifting, or are searches taking longer at your firm? The public index tracks hiring signals. The proposed pilot tests whether a private comparison could help.
-          </p>
+    <div className="pl-root pl-page">
+      <PageTop />
+      <main className="pl-main [overflow-wrap:anywhere]">
+        <header className="pl-viewhead">
+          <h1>A free public index and a private benchmark pilot</h1>
+          <div className="pl-lede-deck">
+            <p className="pl-scope">Pulse by Fractionl</p>
+            <p>A slow month raises a question for placement firms. Is the market shifting, or are searches taking longer at your firm? The public index tracks hiring signals. The proposed pilot tests whether a private comparison could help.</p>
+          </div>
         </header>
 
-        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="pl-offers">
           {TIERS.map((tier) => (
             <article
               id={tier.action}
               key={tier.name}
               aria-labelledby={`${tier.action}-title`}
               tabIndex={-1}
-              className={`glass-card relative flex min-w-0 scroll-mt-5 flex-col p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tier.highlight ? 'ring-2 ring-primary/50' : ''}`}
+              className={`pl-offer${tier.highlight ? ' is-open' : ''}`}
             >
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <span className="rounded-full border border-border/70 bg-background/50 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  {tier.status}
-                </span>
-                {tier.highlight && (
-                  <span className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                    Start here
-                  </span>
-                )}
-              </div>
+              <p className="pl-offer-status">
+                <span><i className={`pl-state${tier.highlight ? ' is-on' : ''}`} aria-hidden="true" />{tier.status}</span>
+                {tier.highlight && <span>Start here</span>}
+              </p>
 
-              <h2 id={`${tier.action}-title`} className="text-base font-semibold text-foreground">{tier.name}</h2>
-              <div className="mb-2 mt-2 flex flex-wrap items-baseline gap-2">
-                <span className="text-3xl font-bold tracking-tight text-foreground">{tier.price}</span>
-                <span className="text-xs text-muted-foreground">{tier.cadence}</span>
-              </div>
-              <p className="mb-5 min-h-12 text-xs leading-5 text-muted-foreground">{tier.blurb}</p>
+              <h2 id={`${tier.action}-title`}>{tier.name}</h2>
+              <p className="pl-offer-price">
+                <strong>{tier.price}</strong>
+                <span>{tier.cadence}</span>
+              </p>
+              <p className="pl-offer-blurb">{tier.blurb}</p>
 
-              <ul className="flex-1 space-y-2.5">
-                {tier.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2 text-xs leading-5 text-foreground/80">
-                    <Check size={14} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                    <span>{feature}</span>
-                  </li>
-                ))}
+              <ul>
+                {tier.features.map((feature) => <li key={feature}>{feature}</li>)}
               </ul>
 
               {tier.action !== 'public' && (
-                <p className="mt-5 text-xs leading-5 text-muted-foreground">
-                  Share the decision you face and an approximate annual volume. <strong className="text-foreground">Do not send records, personal details or fees.</strong>
+                <p className="pl-offer-note">
+                  Share the decision you face and an approximate annual volume. <strong>Do not send records, personal details or fees.</strong>
                 </p>
               )}
-              <Button
-                asChild
-                variant={tier.highlight ? 'default' : 'outline'}
-                className="mt-6 h-auto min-h-11 w-full whitespace-normal text-center lg:h-auto"
-              >
-                {tier.action === 'public'
-                  ? <Link to="/">{tier.cta}</Link>
-                  : <a href={makeLink(tier.action)}>{tier.cta}</a>}
-              </Button>
+              {tier.action === 'public'
+                ? <Link className="pl-btn" to="/">{tier.cta}</Link>
+                : <a className="pl-btn pl-btn-line" href={makeLink(tier.action)}>{tier.cta}</a>}
               {tier.action !== 'public' && (
-                <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                  Review and send in your mail app, or write to <span className="select-all text-foreground">{contact}</span>.
+                <p className="pl-offer-note">
+                  Review and send in your mail app, or write to <span className="select-all">{contact}</span>.
                 </p>
               )}
             </article>
@@ -173,18 +145,18 @@ export default function PublicOffers({ children }: { children?: ReactNode }) {
         </div>
 
         {children ?? (
-          <p id="api" className="mx-auto mt-6 max-w-2xl text-center text-sm">
+          <p id="api" className="pl-offer-terms">
             The REST API and MCP tools are free. Enable JavaScript to manage an optional API key.
           </p>
         )}
 
-        <div className="mx-auto mt-8 max-w-2xl text-center text-xs leading-5 text-muted-foreground">
+        <div className="pl-offer-terms">
           <p>The pilot is a proposed offer. A paid annual membership is unavailable.</p>
           <p>Membership requires ten active partners and 500 verified engagements in twelve months. Every published comparison also needs adequate coverage, independent firms and privacy checks.</p>
         </div>
       </main>
 
-      <SiteFooter />
+      <SiteFooter variant="instrument" />
     </div>
   );
 }

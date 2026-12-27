@@ -25,6 +25,7 @@
 // subset of Markdown the posts use, and the validator rejects anything else
 // that would render badly.
 
+import { FACES, FONTS, TOP, holdDates } from './prerender-roles.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -376,23 +377,27 @@ export function validateAnswers(posts, { today = new Date().toISOString().slice(
 // ---------------------------------------------------------------------------
 
 const ANSWER_STYLES = `
-.crumbs{font-size:.875rem;color:var(--dim);margin:0 0 4px;border-bottom:1px solid var(--line);padding-bottom:8px}
-.crumbs a{text-decoration:none;font-weight:600;justify-content:center}
+.crumbs{color:var(--dim)}
+.crumbs a{color:var(--fg);font-weight:700;text-decoration:none;justify-content:center}
 .crumbs a:hover{text-decoration:underline}
-.answer{font:1.125rem/1.55 Georgia,"Times New Roman",serif;margin:0;color:var(--fg)}
-.byline{font-size:.875rem;color:var(--dim);margin:6px 0 1rem}
+.crumbs a:first-child{justify-content:flex-start}
+.answer{font-size:1.1875rem;line-height:1.45;margin:0}
+.byline{color:var(--dim);margin:0 0 1rem}
+article h1{font-size:clamp(1.75rem,8.4vw,3.5rem)}
 article h2{scroll-margin-top:16px}
 article a,article code{overflow-wrap:anywhere}
-article ul,article ol{padding-left:20px;margin:0 0 12px}
+article ul,article ol{padding-left:1.2em;margin:0 0 12px}
+article ul{list-style:square}
 article li{margin:0 0 6px}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--line);padding:1px 5px;border-radius:5px}
-pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
-pre code{background:none;padding:0;font-size:inherit}
-.list{list-style:none;padding:0;margin:12px 0 0}
+code{font:inherit;background:var(--surface);padding:1px 5px}
+pre{margin:0 0 12px;border:2px solid var(--fg);padding:14px 16px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:1rem;line-height:1.5}
+pre code{background:none;padding:0}
+.list{list-style:none;padding:0;margin:0}
 .list li{border-top:1px solid var(--line);padding:12px 0 18px}
-.list a{font-size:1.125rem;font-weight:600;text-decoration:none;padding-block:6px}
+.list a{font-size:1.1875rem;font-weight:700;letter-spacing:-.02em;text-decoration:none;padding-block:6px}
 .list a:hover{text-decoration:underline}
-.list p{font-size:.9375rem;margin:2px 0 0}.list time{font-size:.8125rem;color:var(--dim)}
+.list p{max-width:44rem;margin:2px 0 0}.list time{font-size:var(--note);color:var(--dim)}
+@media(min-width:64rem){.wrap .byline{grid-column:1;margin:0;padding-right:24px}.wrap .byline+*{margin-top:0}.wrap>article>.byline time{white-space:nowrap}}
 `.trim();
 
 function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = [], ld, styles, markdown }) {
@@ -404,7 +409,7 @@ function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = 
     `<link rel="canonical" href="${canonical}">`,
     '<meta name="author" content="Fractionl">',
     '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">',
-    '<meta name="theme-color" content="#111827">',
+    '<meta name="theme-color" content="#0a1b3d">',
     `<meta property="og:type" content="${ogType}">`,
     '<meta property="og:site_name" content="Pulse by Fractionl">',
     '<meta property="og:locale" content="en_GB">',
@@ -429,7 +434,8 @@ function head({ title, description, canonical, site, ogType, ogAlt, extraMeta = 
     '<link rel="manifest" href="/site.webmanifest">',
     `<link rel="alternate" type="application/rss+xml" title="Pulse answers" href="${site}/answers/feed.xml">`,
     ...(markdown ? [`<link rel="alternate" type="text/markdown" href="${markdown}">`] : []),
-    `<style>${styles}</style>`,
+    FONTS,
+    `<style>${styles}${FACES}</style>`,
     ...ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('');
 }
@@ -640,7 +646,7 @@ function answerPage(p, posts, site, baseStyles) {
     ${FOOTER}
   </main>`;
 
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 function indexPage(posts, site, baseStyles) {
@@ -702,7 +708,7 @@ function indexPage(posts, site, baseStyles) {
     </div>
     ${FOOTER}
   </main>`;
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 function rfc822(iso) {
@@ -902,7 +908,7 @@ function standingPage(p, site, baseStyles) {
     </div>
     ${FOOTER}
   </main>`;
-  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en-GB"><head>${h}</head><body>${TOP}${holdDates(body)}</body></html>`;
 }
 
 // {{name}} placeholders in a standing page are filled at build time from live

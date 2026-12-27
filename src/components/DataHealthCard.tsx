@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Clock, Database } from 'lucide-react';
+import { Field, Mark, Row, Ruler } from '@/components/scale/scale';
+import { Dates } from '@/components/Dates';
 import type { FWIData } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 import { onDataChange } from '@/lib/realtime';
@@ -56,33 +57,35 @@ export default function DataHealthCard({ reading }: { reading: FWIData | null })
   const voting = healthy.filter(r => r.pillar !== 'context').length;
   const receipt = reading?.receipt;
   const carried = receipt?.votes.filter(v => v.carried) ?? [];
+  const cast = reading?.days?.find(day => day.date === reading.asOf)?.votes ?? [];
   return (
-    <div className="pulse-source-register">
-      <header className="pulse-register-header">
-        <span className="pulse-register-icon" aria-hidden="true"><Database /></span>
+    <div className="pulse-source-register pl-sources">
+      <header className={`pl-sources-head${query.isLoading ? ' is-pending' : ''}`}>
         <div>
           <h2 ref={title} tabIndex={-1}>Source health</h2>
           <p role="status">{query.isLoading ? 'Checking the latest deliveries…'
             : query.isError ? 'Source checks unavailable.' : empty ? 'No checks have been reported.'
             : `${voting} of ${VOTERS.length} voting inputs healthy · ${healthy.length} of ${TRACKED.length} healthy overall`}</p>
+          <p className="pl-sources-count"><strong>{TRACKED.length} tracked</strong></p>
         </div>
-        <strong className="pulse-register-count">{TRACKED.length} tracked</strong>
+        <div className="pl-sources-reading">
+          {reading?.pinned && !receipt && (
+            <p className="pulse-source-reading">The checks below cover today’s inputs. The selected date used an earlier method.</p>
+          )}
+          {receipt && (
+            <div className="pulse-source-reading">
+              <p><Dates>{`On ${reading.asOf}, ${receipt.count} of ${receipt.possible} inputs voted. The other ${TRACKED.length - VOTERS.length} tracked inputs only affect coverage.`}</Dates></p>
+              {carried.map(v => <p key={v.source}><Dates>{`${names[v.source]} used its ${v.date} observation.`}</Dates></p>)}
+              <p>Checks below show the latest collection. A later repair leaves the published score unchanged.</p>
+            </div>
+          )}
+        </div>
       </header>
-      {reading?.pinned && !receipt && (
-        <p className="pulse-source-reading">The checks below cover today’s inputs. The selected date used an earlier method.</p>
-      )}
-      {receipt && (
-        <div className="pulse-source-reading">
-          <p>On {reading.asOf}, {receipt.count} of {receipt.possible} inputs voted. The other {TRACKED.length - VOTERS.length} tracked inputs only affect coverage.</p>
-          {carried.map(v => <p key={v.source}>{names[v.source]} used its {v.date} observation.</p>)}
-          <p>Checks below show the latest collection. A later repair leaves the published score unchanged.</p>
-        </div>
-      )}
       {query.isError || empty ? (
-        <div className="pulse-register-empty">
+        <div className="pl-empty">
           <p>{query.isError ? 'We could not load the source checks. Try again or review the methodology.'
             : 'The register has no current health records. The status of these inputs is unknown.'}</p>
-          <button type="button" className="pulse-role-retry" aria-disabled={query.isFetching}
+          <button type="button" className="pl-btn pl-btn-line" aria-disabled={query.isFetching}
             onClick={event => {
               if (query.isFetching) return;
               // The button disappears as soon as React Query re-enters
@@ -94,34 +97,58 @@ export default function DataHealthCard({ reading }: { reading: FWIData | null })
           </button>
         </div>
       ) : query.isLoading ? (
-        <div className="pulse-source-loading" aria-hidden="true">{[1, 2, 3].map(item => <span key={item} />)}</div>
+        // The register holds its room: every tracked input by name, with no status and no mark until its check is read.
+        <div className="pulse-source-loading pl-plot pl-plot-sources" aria-hidden="true">
+          <Ruler />
+          <Field grid="fives">
+            {Object.entries(pillars).map(([key, heading]) => (
+              <section key={key} className="pl-source-group">
+                <Row className="pl-row-group" gutter={<h3>{heading}</h3>} />
+                {checks.filter(r => r.pillar === key).map(item => (
+                  <Row key={item.source} className="pl-row-source" gutter={<><i /><strong>{names[item.source] ?? item.source}</strong></>} />
+                ))}
+              </section>
+            ))}
+          </Field>
+        </div>
       ) : (
-        <div className="pulse-source-groups">
-          {Object.entries(pillars).map(([key, heading]) => (
-            <section key={key} className="pulse-source-group">
-              <h3>{heading}</h3>
-              <div className="pulse-source-grid">
-                {checks.filter(r => r.pillar === key).map(item => {
-                  const vote = receipt?.votes.find(v => v.source === item.source);
-                  const healthy = item.status === 'healthy';
-                  const Icon = healthy ? CheckCircle2 : item.status === 'failed' ? AlertCircle : Clock;
-                  return (
-                    <article key={item.source} className={`pulse-source-row ${healthy ? 'is-healthy' : 'is-stale'}`}>
-                      <span className="pulse-source-status-icon" aria-hidden="true"><Icon /></span>
-                      <div>
-                        <strong>{names[item.source] ?? item.source}</strong>
-                        <span>{states[item.status]}{item.checked && ` · ${utc(item.checked)}`}</span>
-                        {!healthy && item.success && <span>Last success · {utc(item.success)}</span>}
-                        {key !== 'context' && receipt && (
-                          <span>{vote ? `${vote.carried ? 'Carried from' : 'Vote dated'} ${vote.date}` : 'No vote in this reading'}</span>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+        // Status is a word and a shape beside each input. Where an input voted,
+        // its vote is on the same scale as the reading it went into.
+        <div className="pl-plot pl-plot-sources pulse-source-groups">
+          <Ruler />
+          <Field grid="fives" band={reading?.today.range} needle={receipt ? reading?.today.overall : null}>
+            {Object.entries(pillars).map(([key, heading]) => (
+              <section key={key} className="pulse-source-group pl-source-group">
+                <Row className="pl-row-group" gutter={<h3>{heading}</h3>} />
+                <div className="pulse-source-grid">
+                  {checks.filter(r => r.pillar === key).map(item => {
+                    const vote = receipt?.votes.find(v => v.source === item.source);
+                    const value = cast.find(v => v.source === item.source)?.value;
+                    const healthy = item.status === 'healthy';
+                    return (
+                      <article key={item.source} className={`pulse-source-row pl-row pl-row-source ${healthy ? 'is-healthy' : 'is-stale'}`}>
+                        <div className="pl-g">
+                          <i className={`pl-status pl-status-${healthy ? 'healthy' : item.status === 'failed' ? 'failed' : 'attention'}`} aria-hidden="true" />
+                          <div>
+                            <strong>{names[item.source] ?? item.source}</strong>
+                            <span><b>{states[item.status]}</b>{item.checked && <> <i>·</i> <time dateTime={item.checked}>{utc(item.checked)}</time></>}</span>
+                            {!healthy && item.success && <span>Last success <i>·</i> <time dateTime={item.success}>{utc(item.success)}</time></span>}
+                            {key !== 'context' && receipt && (
+                              <span><Dates>{vote ? `${vote.carried ? 'Carried from' : 'Vote dated'} ${vote.date}` : 'No vote in this reading'}</Dates></span>
+                            )}
+                          </div>
+                          {value !== undefined && <b className="pl-val">{value}</b>}
+                        </div>
+                        <div className="pl-c">
+                          {value !== undefined && <Mark v={value} hollow={vote?.carried} />}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </Field>
         </div>
       )}
     </div>

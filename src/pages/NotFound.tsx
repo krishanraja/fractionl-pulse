@@ -1,20 +1,30 @@
 import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
 import SiteFooter from '@/components/layout/SiteFooter';
+import PageTop from '@/components/layout/PageTop';
+import { Field, Ruler } from '@/components/scale/scale';
 
 const NotFound = () => {
   useEffect(() => { document.title = 'Page not found | Pulse by Fractionl'; }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <main className="flex flex-1 flex-col items-center justify-center p-6 text-center [overflow-wrap:anywhere]">
-        <p className="mb-2 text-sm text-muted-foreground">Pulse · 404</p>
-        <h1 className="mb-4 text-3xl font-bold">Page not found</h1>
-        <Link to="/" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">
-          Return to the Fractional Working Index
-        </Link>
+    <div className="pl-root pl-page">
+      <PageTop />
+      <main className="pl-main [overflow-wrap:anywhere]">
+        <div className="pl-viewhead">
+          <h1>Page not found</h1>
+          <div className="pl-lede-deck"><p className="pl-scope">Pulse · 404</p></div>
+        </div>
+        <div className="pl-lost">
+          <p><Link to="/" className="pl-btn">Return to the Fractional Working Index</Link></p>
+          {/* A number with no place on the scale stands at its far end, with no needle. */}
+          <div className="pl-plot pl-plot-key" aria-hidden="true">
+            <Ruler />
+            <Field grid="edges"><div className="pl-row"><div className="pl-g" /><div className="pl-c"><strong className="pl-num">404</strong></div></div></Field>
+          </div>
+        </div>
       </main>
-      <SiteFooter />
+      <SiteFooter variant="instrument" />
     </div>
   );
 };

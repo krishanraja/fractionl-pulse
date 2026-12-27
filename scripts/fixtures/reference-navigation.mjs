@@ -72,3 +72,31 @@ test('readers can reach reference navigation at phone sizes without JavaScript',
     await browser.close();
   }
 });
+
+test('a role page keeps its needle on paper and in high contrast', async () => {
+  const engine = process.env.PULSE_BROWSER || 'chromium';
+  const driver = [chromium, firefox, webkit].find(browser => browser.name() === engine);
+  const browser = await driver.launch({ executablePath: process.env[`PLAYWRIGHT_${engine.toUpperCase()}_EXECUTABLE_PATH`] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 }, javaScriptEnabled: false, serviceWorkers: 'block' });
+    // A drawn needle needs a reading. Without one the page says so and has no scale.
+    const html = documents.get('/fractional-cfo').toString();
+    if (!html.includes('class="sheet"')) return;
+    await page.route('**/*', route => new URL(route.request().url()).pathname === '/fractional-cfo'
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    await page.goto(origin + '/fractional-cfo');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.sheet').evaluate(e => getComputedStyle(e).getPropertyValue('print-color-adjust')), 'exact');
+    await page.emulateMedia({ media: 'screen', forcedColors: 'active' });
+    const colours = await page.locator('.sheet').evaluate(e => ({
+      needle: getComputedStyle(e, '::after').backgroundColor, ground: getComputedStyle(document.body).backgroundColor,
+      point: getComputedStyle(e, '::before').borderTopColor, side: getComputedStyle(e, '::before').borderLeftColor,
+    }));
+    assert.notEqual(colours.needle, colours.ground);
+    assert.notEqual(colours.point, colours.ground);
+    // The point is a triangle only while its sides stay clear.
+    assert.equal(colours.side, 'rgba(0, 0, 0, 0)');
+  } finally {
+    await browser.close();
+  }
+});

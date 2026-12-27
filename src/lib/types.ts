@@ -22,10 +22,22 @@ export interface FWIData {
     link: number;
     votes: { source: string; date: string; carried: boolean }[];
   } | null;
+  /** One entry per published day in the seven-day window, oldest first. Each
+   *  carries what that day's row published: reading, band, coverage and votes. */
+  days?: DayReading[];
   monthly: MonthlyData;
   today: TodayData;
   movers: Mover[];
   context?: FWIContext;
+}
+
+export interface DayVote { source: string; pillar: 'demand' | 'supply' | 'culture'; value: number; date: string; carried: boolean }
+export interface DayReading {
+  date: string;
+  overall: number;
+  range: { low: number; high: number } | null;
+  coverage: number;
+  votes: DayVote[];
 }
 
 export interface MonthlyData {

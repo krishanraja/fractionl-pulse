@@ -82,13 +82,17 @@ export default {
         },
       },
       fontFamily: {
-        primary: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        display: ['Inter', 'system-ui', 'sans-serif'],
+        primary: ['Pulse Parens', 'B612', 'Pulse Fallback', 'sans-serif'],
+        display: ['Pulse Parens', 'B612', 'Pulse Fallback', 'sans-serif'],
       },
       borderRadius: {
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "var(--radius)",
+        sm: "var(--radius)",
+        xl: "var(--radius)",
+        "2xl": "var(--radius)",
+        "3xl": "var(--radius)",
+        full: "var(--radius)",
       },
       keyframes: {
         "accordion-down": {

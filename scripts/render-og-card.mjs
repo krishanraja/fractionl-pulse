@@ -1,6 +1,6 @@
-// Renders the static social card (public/og-image.png, 1200x630) and the
-// maskable app icon (public/android-chrome-maskable-512x512.png) from HTML
-// with headless Chromium. Run by hand when the brand or the promise changes:
+// Renders the static social card (public/og-image.png, 1200x630) and every app
+// icon from public/favicon.svg, with headless Chromium. Run by hand when the
+// look, the mark or the promise changes:
 //
 //   npm run og:render
 //   CHROME=/path/to/chrome npm run og:render   (use a specific Chromium)
@@ -12,64 +12,49 @@
 // docs/CORPORATE_STRATEGY.md, and the card carries no number, so it cannot go
 // stale.
 import { chromium } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const pub = join(root, 'public');
+const inline = (file, type) => `data:${type};base64,${readFileSync(join(pub, file)).toString('base64')}`;
+const ICON = readFileSync(join(pub, 'favicon.svg'), 'utf8');
 
-// The mark, exactly as public/favicon.svg draws it.
-const MARK = `<svg viewBox="0 0 320 330" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <defs><linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD99A"/><stop offset="1" stop-color="#FEC15F"/></linearGradient></defs>
-  <g fill="url(#amber)"><path d="M0 0h156v156H0z"/><path d="M174 0l146 50v78l-146 28z"/><path d="M0 174h156v156H0z"/><path d="M174 174l62 22v67l-62 24z"/></g>
-</svg>`;
-
-const BANDS = [
-  ['Contracting', '#ff6b6b'],
-  ['Cooling', '#ff9350'],
-  ['Stable', '#f2c14e'],
-  ['Growing', '#4ade80'],
-  ['Surging', '#38d39b'],
-];
-
+// The colours, face and scale of src/pulse-look.css.
+const ZONES = [['Contracting', 30], ['Cooling', 15], ['Stable', 15], ['Growing', 15], ['Surging', 25]];
 const card = `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"B612";src:url("${inline('fonts/b612-latin-400-normal.woff2', 'font/woff2')}");font-weight:400}
+@font-face{font-family:"B612";src:url("${inline('fonts/b612-latin-700-normal.woff2', 'font/woff2')}");font-weight:700}
 *{box-sizing:border-box;margin:0}
-body{width:1200px;height:630px;background:#111827;color:#F8F4EA;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;position:relative;overflow:hidden}
-.glow{position:absolute;right:-220px;top:-260px;width:760px;height:760px;border-radius:50%;background:radial-gradient(circle,rgba(254,197,103,.13),rgba(254,197,103,0) 65%)}
-.wrap{position:absolute;inset:0;padding:68px 72px 60px}
-.eyebrow{font-size:21px;font-weight:700;letter-spacing:.2em;color:#FEC567}
-h1{font-size:64px;line-height:1.06;letter-spacing:-.035em;font-weight:700;margin-top:34px;max-width:790px}
-.sub{font-size:25px;line-height:1.4;color:#B9C1D0;margin-top:24px;max-width:700px}
-.mark{position:absolute;right:84px;top:118px;width:228px}
-.scale{position:absolute;left:72px;right:72px;bottom:96px}
-.bar{display:flex;gap:6px}
-.bar div{flex:1;height:10px;border-radius:5px}
-.labels{display:flex;gap:6px;margin-top:12px}
-.labels span{flex:1;font-size:16px;font-weight:600;color:#8F9AAD;letter-spacing:.02em}
-.foot{position:absolute;left:72px;right:72px;bottom:44px;display:flex;justify-content:space-between;font-size:19px;color:#8F9AAD}
-.foot b{color:#F8F4EA;font-weight:600}
+body{position:relative;width:1200px;height:630px;overflow:hidden;background:#f8dedb;color:#0a1b3d;font-family:"B612";word-spacing:-.04em;-webkit-font-smoothing:antialiased}
+body>*{position:absolute;left:56px}
+.brand{top:44px;display:flex;align-items:center;gap:12px;font-size:28px;line-height:1;font-weight:700;letter-spacing:-.02em}
+.brand svg{width:44px;height:20px;fill:#0a1b3d}
+h1{top:104px;left:52px;width:1120px;font-size:78px;line-height:1;font-weight:700;letter-spacing:-.042em}
+.names{top:290px;width:1088px;display:flex;font-size:23px;line-height:38px;color:#37416b}
+.names span{text-align:center;white-space:nowrap}
+.sheet{top:330px;width:1088px;height:164px;border-block:3px solid #0a1b3d;background:linear-gradient(90deg,transparent 0 30%,#f2ccc6 30% 45%,transparent 45% 60%,#f2ccc6 60% 75%,transparent 75%)}
+.sheet i{position:absolute;top:0;bottom:0;width:1px;background:#cb645d}
+.sub{top:518px;width:1100px;font-size:22px;line-height:1;letter-spacing:-.012em;white-space:nowrap}
+.foot{top:570px;width:1088px;display:flex;justify-content:space-between;font-size:22px;line-height:1;color:#37416b}
+.foot b{color:#0a1b3d}
 </style></head><body>
-<div class="glow"></div>
-<div class="wrap">
-  <div class="eyebrow">PULSE BY FRACTIONL</div>
-  <h1>Read the fractional leadership market like an instrument.</h1>
-  <p class="sub">The Fractional Working Index: a free 0 to 100 reading of demand, role movement and evidence strength.</p>
-</div>
-<div class="mark">${MARK}</div>
-<div class="scale">
-  <div class="bar">${BANDS.map(([, c]) => `<div style="background:${c}"></div>`).join('')}</div>
-  <div class="labels">${BANDS.map(([n]) => `<span>${n}</span>`).join('')}</div>
-</div>
-<div class="foot"><span><b>pulse.fractionl.ai</b></span><span>Free index, API and MCP tools</span></div>
+<div class="brand"><svg viewBox="0 0 34 16"><path d="M0 6.5h34v3H0zM0 2h3v12H0zM31 2h3v12h-3z"/><circle cx="19" cy="8" r="6"/></svg>Pulse by Fractionl</div>
+<h1>Read the fractional leadership<br>market like an instrument.</h1>
+<div class="names">${ZONES.map(([name, share]) => `<span style="width:${share}%">${name}</span>`).join('')}</div>
+<div class="sheet">${[30, 45, 60, 75].map(n => `<i style="left:${n}%"></i>`).join('')}</div>
+<p class="sub">The Fractional Working Index: a free 0 to 100 reading of demand, role movement and evidence strength.</p>
+<div class="foot"><b>pulse.fractionl.ai</b><span>Free index, API and MCP tools</span></div>
 </body></html>`;
 
-// Maskable icon: full-bleed navy, mark inside the central 80% safe zone so a
-// circular or squircle mask never clips it (the existing icons put the mark at
-// 64%, which a circle mask clips at the corners).
-const maskable = `<!doctype html><html><head><style>
-*{margin:0}body{width:512px;height:512px;background:#111827;display:flex;align-items:center;justify-content:center}
-svg{width:236px;height:auto;transform:translateX(6px)}
-</style></head><body>${MARK}</body></html>`;
+// Maskable icon: the mark sits inside the central 80% safe zone, so a circular
+// or squircle mask never clips it. The other icons keep the favicon's own size.
+const maskable = ICON.replace('translate(96 91)', 'translate(144 134) scale(.7375)');
+const ICONS = [
+  ['favicon.png', 32, ICON], ['favicon-64.png', 64, ICON], ['apple-touch-icon.png', 180, ICON],
+  ['android-chrome-192x192.png', 192, ICON], ['android-chrome-512x512.png', 512, ICON],
+  ['android-chrome-maskable-512x512.png', 512, maskable],
+];
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 try {
@@ -78,9 +63,35 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(pub, 'og-image.png'), type: 'png' });
 
-  await page.setViewportSize({ width: 512, height: 512 });
-  await page.setContent(maskable, { waitUntil: 'load' });
-  await page.screenshot({ path: join(pub, 'android-chrome-maskable-512x512.png'), type: 'png' });
+  // Links made before 26 December 2026 can still point at the vector card. It holds the same picture.
+  writeFileSync(join(pub, 'og-image.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Pulse by Fractionl"><image width="1200" height="630" href="${inline('og-image.png', 'image/png')}"/></svg>\n`);
+
+  const icon = async (size, svg) => {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
+    return page.screenshot({ type: 'png' });
+  };
+  for (const [file, size, svg] of ICONS) writeFileSync(join(pub, file), await icon(size, svg));
+
+  // favicon.ico holds three PNG sizes behind the plain ICO directory.
+  const sizes = [16, 32, 48];
+  const images = [];
+  for (const size of sizes) images.push(await icon(size, ICON));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let offset = head.length;
+  sizes.forEach((size, i) => {
+    const at = 6 + 16 * i;
+    head.writeUInt8(size, at);
+    head.writeUInt8(size, at + 1);
+    head.writeUInt16LE(1, at + 4);
+    head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(images[i].length, at + 8);
+    head.writeUInt32LE(offset, at + 12);
+    offset += images[i].length;
+  });
+  writeFileSync(join(pub, 'favicon.ico'), Buffer.concat([head, ...images]));
 } finally {
   await browser.close();
 }
@@ -89,4 +100,4 @@ const size = (f) => {
   const b = readFileSync(join(pub, f));
   return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
 };
-console.log(`og:render wrote public/og-image.png (${size('og-image.png')}) and public/android-chrome-maskable-512x512.png (${size('android-chrome-maskable-512x512.png')})`);
+console.log(`og:render wrote ${['og-image.png', ...ICONS.map(([file]) => file)].map(f => `public/${f} (${size(f)})`).join(', ')} and public/favicon.ico`);

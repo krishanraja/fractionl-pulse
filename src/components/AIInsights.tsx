@@ -1,8 +1,9 @@
 import { useEffect, useReducer } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { BrainCircuit, Lightbulb, Sparkles, Target } from 'lucide-react';
+import { Dates } from '@/components/Dates';
 import { useMovers } from '@/hooks/useFWIData';
+import { Arrow } from '@/components/scale/icons';
 import { inputNames } from '../../supabase/functions/_shared/input-names.ts';
 import { readPolicy, readSignal } from '@/lib/readPolicy';
 import { onDataChange } from '@/lib/realtime';
@@ -10,10 +11,10 @@ import { supabase } from '@/lib/supabase';
 import { currentInterpretation, withRoles, type Basis } from '../../supabase/functions/_shared/interpretation.ts';
 
 const kinds = {
-  summary: { icon: BrainCircuit, label: 'Market read' },
-  trend: { icon: Target, label: 'Pattern to watch' },
-  opportunity: { icon: Lightbulb, label: 'Possible opening' },
-  recommendation: { icon: Sparkles, label: 'What to consider' },
+  summary: { label: 'Market read' },
+  trend: { label: 'Pattern to watch' },
+  opportunity: { label: 'Possible opening' },
+  recommendation: { label: 'What to consider' },
 };
 
 async function fetchCachedInsights({ signal }: { signal: AbortSignal }) {
@@ -69,19 +70,18 @@ export default function AIInsights({ basis, loading }: { basis?: Basis | null; l
 
   if (!current || !basis) {
     return (
-      <div className="pulse-register-empty pulse-insight-register">
-        <BrainCircuit aria-hidden="true" />
-        <p role="status">
+      <div className={`pulse-register-empty pulse-insight-register pl-empty${waiting ? ' is-waiting' : ''}`}>
+        <p role="status"><Dates>
           {waiting ? 'Checking the reading and its supporting sources…'
             : failed ? 'We couldn’t check the latest interpretation. The index is still available.'
             : !basis ? 'Interpretation needs a current reading. Check the latest date on the index.'
             : `No verified interpretation is available for the ${basis.date} reading. Notes expire after 12 hours or when the evidence changes.`}
-        </p>
+        </Dates></p>
         {failed && !waiting ? (
-          <button type="button" className="pulse-method-entry" onClick={retry} aria-disabled={fetching}>
+          <button type="button" className="pl-btn pl-btn-line" onClick={retry} aria-disabled={fetching}>
             {fetching ? 'Checking interpretation…' : 'Retry interpretation'}
           </button>
-        ) : !waiting && <Link className="pulse-note-link" to="/">View the index</Link>}
+        ) : !waiting && <Link className="pl-btn pl-btn-line" to="/">View the index</Link>}
       </div>
     );
   }
@@ -89,45 +89,47 @@ export default function AIInsights({ basis, loading }: { basis?: Basis | null; l
   const generated = new Date(current.generated_at).toISOString();
   const expires = new Date(current.valid_until).toISOString();
   return (
-    <div className="pulse-insight-register">
-      <header className="pulse-register-header">
-        <span className="pulse-register-icon" aria-hidden="true"><BrainCircuit /></span>
+    <div className="pulse-insight-register pl-insights">
+      <header className="pl-sources-head">
         <div>
           <h2>FWI {basis.fwi_score} · Band {basis.band.low} to {basis.band.high}</h2>
           <p>
             <time dateTime={basis.date}>{basis.date}</time> · {Math.round(basis.coverage * 100)}% data coverage
           </p>
-          <p>Coverage is the weighted share of inputs received. AI can make mistakes.</p>
+          <p className="pl-sources-count"><strong className="is-current">Current</strong></p>
         </div>
-        <strong className="pulse-register-count is-current">Current</strong>
+        <div className="pl-sources-reading">
+          <p>Coverage is the weighted share of inputs received. AI can make mistakes.</p>
+          <p className="pulse-register-updated">
+            Generated <time dateTime={current.generated_at}>{generated.slice(11, 16)}</time> UTC · Expires{' '}
+            <time dateTime={current.valid_until}>
+              {expires.slice(0, 10) !== basis.date && expires.slice(0, 10) + ' '}{expires.slice(11, 16)}
+            </time> UTC
+          </p>
+        </div>
       </header>
-      <p className="pulse-register-updated">
-        Generated <time dateTime={current.generated_at}>{generated.slice(11, 16)}</time> UTC · Expires{' '}
-        <time dateTime={current.valid_until}>
-          {expires.slice(0, 10) !== basis.date && expires.slice(0, 10) + ' '}{expires.slice(11, 16)}
-        </time> UTC
-      </p>
-      <div className="pulse-insights-grid">
+      <div className="pulse-insights-grid pl-insight-list">
         {current.insights.map(insight => {
-          const { icon: Icon, label } = kinds[insight.type];
+          const { label } = kinds[insight.type];
           return (
-            <article key={insight.type} className={`pulse-insight-card is-${insight.type}`}>
+            <article key={insight.type} className={`pulse-insight-card pl-insight is-${insight.type}`}>
               <header>
-                <span className="pulse-insight-icon" aria-hidden="true"><Icon /></span>
                 <span className="pulse-insight-kind">{label}</span>
               </header>
-              <h3>{insight.title}</h3>
-              <p>{insight.body}</p>
-              <footer aria-label="Related sources">
-                {insight.relatedSignals.map(source => (
-                  <span key={source}>{source === basis.date ? 'FWI ' + source : inputNames[source]}</span>
-                ))}
-              </footer>
+              <div>
+                <h3>{insight.title}</h3>
+                <p><Dates>{insight.body}</Dates></p>
+                <footer aria-label="Related sources">
+                  {insight.relatedSignals.map(source => (
+                    <span key={source}>{source === basis.date ? 'FWI ' + source : inputNames[source]}</span>
+                  ))}
+                </footer>
+              </div>
             </article>
           );
         })}
       </div>
-      <Link className="pulse-note-link" to="/?view=data">Check the underlying sources</Link>
+      <Link className="pl-more" to="/?view=data">Check the underlying sources <Arrow /></Link>
     </div>
   );
 }

@@ -1,12 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fractionl">
-  <defs>
-    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFD99A"/>
-      <stop offset="1" stop-color="#FEC15F"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="96" fill="#111827"/>
-  <g fill="url(#amber)" transform="translate(96 72)">
+  <rect width="512" height="512" fill="#0a1b3d"/>
+  <g fill="#f8dedb" transform="translate(96 91)">
     <path d="M0 0h156v156H0z"/>
     <path d="M174 0l146 50v78l-146 28z"/>
     <path d="M0 174h156v156H0z"/>

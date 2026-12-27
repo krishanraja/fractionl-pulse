@@ -7,7 +7,7 @@ const Privacy = () => (
     <h2>Who we are</h2>
     <p>
       Pulse is operated by Mindmaker LLC, a United States company, and Mindmaker Ltd, a United Kingdom company
-      (together, "Mindmaker", "we", "us"). Mindmaker LLC and Mindmaker Ltd are responsible for the personal
+      (together, “Mindmaker”, “we”, “us”). Mindmaker LLC and Mindmaker Ltd are responsible for the personal
       information described in this policy.
     </p>
 
@@ -22,8 +22,8 @@ const Privacy = () => (
       <li>
         <strong>Browser storage.</strong> Pulse keeps a random visitor identifier, how you first arrived (referrer,
         landing page and any campaign tags in the link), your chosen role and your display preferences in your
-        browser's local storage. The identifier and arrival details can be sent with a small number of product events
-        (for example sign-up) to Pulse's own event service.
+        browser’s local storage. The identifier and arrival details can be sent with a small number of product events
+        (for example sign-up) to Pulse’s own event service.
       </li>
       <li>
         <strong>Analytics.</strong> We use PostHog to count page views and page exits. It loads after your first

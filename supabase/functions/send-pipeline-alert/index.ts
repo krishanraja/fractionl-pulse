@@ -57,24 +57,20 @@ serve(async (req) => {
     const isCritical = severity === 'critical';
     const detailRows = Object.entries(details || {})
       .map(([k, v]) =>
-        `<tr><td style="padding:6px 12px;color:#6b7280;font-size:13px;border-bottom:1px solid #f3f4f6;">${escapeMarkup(k)}</td><td style="padding:6px 12px;font-size:13px;border-bottom:1px solid #f3f4f6;">${escapeMarkup(v ?? 'N/A')}</td></tr>`
+        `<tr><td style="padding:9px 16px 9px 0;color:#37416b;font-size:15px;vertical-align:top;border-top:1px solid #c5b3bb;">${escapeMarkup(k)}</td><td style="padding:9px 0;font-size:15px;border-top:1px solid #c5b3bb;">${escapeMarkup(v ?? 'N/A')}</td></tr>`
       )
       .join('');
 
     const html = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;">
-        <div style="background:${isCritical ? '#dc2626' : '#f59e0b'};color:white;padding:16px 20px;border-radius:8px 8px 0 0;">
-          <h2 style="margin:0;font-size:16px;">${isCritical ? 'Pipeline Failed' : 'Pipeline Warning'}: Pulse by Fractionl</h2>
-        </div>
-        <div style="border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px;">
-          <p style="margin:0 0 16px;color:#374151;font-size:14px;">${escapeMarkup(subject)}</p>
-          <table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:6px;">
-            <tbody>${detailRows}</tbody>
-          </table>
-          <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">
-            Check status: <a href="https://pulse.fractionl.ai/api/health" style="color:#6366f1;">pulse.fractionl.ai/api/health</a>
-          </p>
-        </div>
+      <div style="background:#f8dedb;color:#0a1b3d;font-family:B612,Verdana,Geneva,sans-serif;max-width:560px;margin:0 auto;padding:28px 28px 24px;">
+        <h2 style="margin:0 0 16px;padding:0 0 16px;border-bottom:2px solid #0a1b3d;font-size:24px;line-height:1.15;letter-spacing:-0.6px;">${isCritical ? 'Pipeline Failed' : 'Pipeline Warning'}: Pulse by Fractionl</h2>
+        <p style="margin:0 0 18px;font-size:17px;line-height:1.5;">${escapeMarkup(subject)}</p>
+        <table style="width:100%;border-collapse:collapse;color:#0a1b3d;border-bottom:2px solid #0a1b3d;">
+          <tbody>${detailRows}</tbody>
+        </table>
+        <p style="margin:18px 0 0;font-size:15px;line-height:1.5;">
+          Check status: <a href="https://pulse.fractionl.ai/api/health" style="color:#0a1b3d;">pulse.fractionl.ai/api/health</a>
+        </p>
       </div>`;
 
     const send = (from: string, to: string[]) =>

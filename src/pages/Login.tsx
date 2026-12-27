@@ -7,8 +7,8 @@ import { ArrowRight } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { FRACTIONAL_ROLES } from '@/hooks/useUserRole';
 import { authFlow } from '@/lib/authFlow';
-import fractionlLogo from '@/assets/fractionl-logo.png';
-import fractionlIcon from '@/assets/fractionl-icon.png';
+import PageTop from '@/components/layout/PageTop';
+import { Field, Ruler } from '@/components/scale/scale';
 import SiteFooter from '@/components/layout/SiteFooter';
 
 type Mode = 'login' | 'signup' | 'reset' | 'recovery';
@@ -20,7 +20,7 @@ const titles = {
 };
 const submitText = { login: 'Sign in', signup: 'Create account', reset: 'Send recovery link', recovery: 'Update password' };
 const action = 'h-auto min-h-11 w-full whitespace-normal px-[12px] lg:h-auto';
-const switchStyle = 'inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4';
+const switchStyle = 'inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4';
 
 const Login = () => {
   const { search, hash } = useLocation();
@@ -118,16 +118,16 @@ const Login = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <main className="flex flex-1 [overflow-wrap:anywhere]">
-        <div className="flex min-w-0 flex-1 items-center justify-center px-[18px] py-8 sm:p-8">
-          <div className="ph-no-capture w-full min-w-0 max-w-sm space-y-6">
-            <div className="space-y-4 text-center">
-              <img src={fractionlLogo} alt="Fractionl" className="mx-auto h-10 max-w-full object-contain" />
+    <div className="pl-root pl-page pl-login flex min-h-screen flex-col">
+      <PageTop />
+      <main className="pl-main pl-login-main [overflow-wrap:anywhere]">
+        <div className="pl-login-form">
+          <div className="ph-no-capture min-w-0 space-y-6">
+            <div className="space-y-4">
               <div>
-                <h1 tabIndex={-1} ref={heading} className="text-xl font-semibold text-foreground">{titles[success ?? mode]}</h1>
+                <h1 tabIndex={-1} ref={heading} className="pl-login-title">{titles[success ?? mode]}</h1>
                 {!success && (
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="text-muted-foreground">
                     {mode === 'reset' ? 'Enter your account email to request a recovery link.'
                       : mode === 'recovery' ? 'Use at least eight characters and a unique password.'
                       : flow.api ? 'Manage your optional API key. The index and API are free to read without a key.'
@@ -137,8 +137,8 @@ const Login = () => {
               </div>
             </div>
             {success ? (
-              <div className="space-y-4 text-center">
-                <p className="text-sm text-muted-foreground" role="status">
+              <div className="space-y-4">
+                <p className="text-muted-foreground" role="status">
                   {success === 'confirmation'
                     ? <>Look for a confirmation link at <strong>{email}</strong>. If you already have an account, sign in below.</>
                     : success === 'sent'
@@ -196,7 +196,7 @@ const Login = () => {
                     </div>
                   )}
                   {error && (
-                    <p ref={errorRef} id="auth-error" role="alert" tabIndex={-1} className="text-sm font-medium text-red-800 dark:text-red-200">{error}</p>
+                    <p ref={errorRef} id="auth-error" role="alert" tabIndex={-1} className="font-bold text-destructive">{error}</p>
                   )}
                   <Button type="submit" className={action} disabled={busy}>
                     {pending === 'email' ? 'Working…' : submitText[mode]}
@@ -214,7 +214,7 @@ const Login = () => {
                     {pending === 'google' ? 'Opening Google…' : 'Continue with Google'}
                   </Button>
                 )}
-                <div className="text-center text-sm text-muted-foreground">
+                <div className="text-muted-foreground">
                   {mode === 'login'
                     ? <>New to Pulse?{' '}<button disabled={busy} onClick={() => switchMode('signup')} className={switchStyle}>Create account</button></>
                     : mode === 'recovery'
@@ -223,33 +223,35 @@ const Login = () => {
                 </div>
               </>
             )}
-            <div className="border-t border-border pt-2 text-center">
+            <div className="border-t border-border pt-2">
               <Link className={switchStyle} to="/">Read the free index</Link>
             </div>
           </div>
         </div>
 
-        <aside className="hidden min-w-0 flex-1 items-center justify-center bg-gradient-to-br from-primary/5 via-secondary/10 to-primary/5 p-12 lg:flex">
-          <div className="max-w-md space-y-8">
-            <img src={fractionlIcon} alt="" className="h-20 w-20 object-contain" />
-            <h2 className="text-3xl font-semibold leading-tight text-foreground">
-              A daily reading on fractional leadership
-            </h2>
-            <p className="leading-relaxed text-foreground">
+        <aside className="pl-login-aside">
+          <div>
+            <h2>A daily reading on fractional leadership</h2>
+            <p>
               Compare hiring activity, executive availability and market interest. Check the date, coverage and uncertainty band before citing a reading.
             </p>
-            <dl className="flex flex-wrap gap-4 text-center text-foreground">
+            {/* The scale every reading is placed on, with no figure on it: a reading is never printed here. */}
+            <div className="pl-plot pl-plot-key" aria-hidden="true">
+              <Ruler zones />
+              <Field grid="edges"><div className="pl-row"><div className="pl-g" /><div className="pl-c" /></div></Field>
+            </div>
+            <dl className="pl-login-facts">
               {[['Index scale', '0–100'], ['Pillars', '3'], ['Refresh', 'Daily']].map(([label, value]) => (
-                <div className="glass-card flex min-w-0 flex-1 flex-col-reverse p-4" key={label}>
-                  <dt className="mt-1 text-sm">{label}</dt>
-                  <dd className="text-2xl font-bold">{value}</dd>
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
                 </div>
               ))}
             </dl>
           </div>
         </aside>
       </main>
-      <SiteFooter />
+      <SiteFooter variant="instrument" />
     </div>
   );
 };

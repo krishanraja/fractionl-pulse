@@ -156,9 +156,14 @@ test('manual citation on a clipboard refusal preserves a dated link and disclose
   await expect(main.getByText('No 30-day comparison', {exact:true}).filter({visible:true})).toBeVisible();
   const figure = page.getByRole('figure');
   await expect(figure.getByText('6 of 7 readings')).toBeVisible();
-  await expect(figure.locator('svg line')).toHaveCount(4);
-  await figure.getByRole('button',{name:'Copy citation'}).press('Enter');
-  const fallback = figure.getByRole('textbox');
+  // Each day keeps its own row. The missing day is an empty row, never joined to its neighbours.
+  await expect(figure.locator('.pl-row-day')).toHaveCount(7);
+  await expect(figure.locator('.pl-row-day.is-gap')).toHaveCount(1);
+  await expect(figure.locator('.pl-row-day.is-gap .pl-mark')).toHaveCount(0);
+  await expect(figure.locator('.pl-row-day:not(.is-gap) .pl-mark-dot')).toHaveCount(6);
+  const cite = page.getByRole('region', {name:'Citation'});
+  await cite.getByRole('button',{name:'Copy citation'}).press('Enter');
+  const fallback = cite.getByRole('textbox');
   await expect(fallback).toBeFocused();
   await expect(fallback).toHaveValue(/49 \(band 44 to 54\), Stable, as of 22 December 2026\. Data coverage 93%/);
   expect(await fallback.evaluate((t: HTMLTextAreaElement)=>t.selectionStart===0&&t.selectionEnd===t.value.length)).toBe(true);
@@ -166,7 +171,7 @@ test('manual citation on a clipboard refusal preserves a dated link and disclose
   expect(citation.endsWith('?week='+today)).toBe(true);
   for (const width of [1280, 390]) {
     await page.setViewportSize({width,height:800});
-    await expect(figure).toHaveClass(width === 390 ? 'pulse-mobile-trend' : 'pulse-timeline');
+    await expect(figure).toHaveClass(width === 390 ? /pulse-mobile-trend/ : /pulse-timeline/);
     await expect(fallback).toHaveValue(citation);
     await expect(fallback).toBeFocused();
     expect(await fallback.evaluate((t: HTMLTextAreaElement)=>t.selectionStart===0&&t.selectionEnd===t.value.length)).toBe(true);
@@ -189,7 +194,7 @@ test('a denied clipboard keeps the selected citation clear of both phone bars, i
   }));
   await page.goto('/');
   const copy = page.getByRole('button',{name:'Copy citation'});
-  const field = page.getByRole('figure').getByRole('textbox');
+  const field = page.getByRole('region', {name:'Citation'}).getByRole('textbox');
   for (const height of [568,568,256]) {
     await page.setViewportSize({width:320,height});
     await page.evaluate(()=>window.scrollTo(0,0));
@@ -459,7 +464,7 @@ test('closing explanations after rotation restores focus to a visible control', 
   await page.keyboard.press('Enter');
   await expect(dialog.locator('details[open]')).toHaveCount(1);
   await page.setViewportSize({width:1280, height:780});
-  await expect(page.locator('.pulse-desktop-rail')).toBeVisible();
+  await expect(page.locator('nav.pl-views')).toBeVisible();
   await expect(page.locator('.pulse-method-sheet')).toBeVisible();
   await expect(dialog.locator('details[open]')).toHaveCount(1);
   await focusVisible(section);
