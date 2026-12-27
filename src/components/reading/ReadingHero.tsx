@@ -34,7 +34,7 @@ export function ReadingHero({ data, compact, isLoading, refreshing, level, cover
           <div key={isLoading ? 'waiting' : 'reading'} className={`pl-g pl-facts ${compact ? 'pulse-mobile-coverage' : 'pulse-score-meta'}`}>
             <p className={`pl-level${level.length > 8 ? ' is-long' : ''}`}>{!isLoading && <ZoneShape name={level} />}{level}</p>
             {/* The line keeps its place while the reading is retrieved, so nothing below it moves. */}
-            <div className="pl-facts-pair">
+            <div className={`pl-facts-pair${!isLoading && delta === null ? ' is-apart' : ''}`}>
             {range ? (
               <p><a className="pl-range" href="/methodology#what-a-reading-is"
                 aria-label={`Band ${range.low} to ${range.high}: how much the reading depends on which sources voted`}>
@@ -56,7 +56,8 @@ export function ReadingHero({ data, compact, isLoading, refreshing, level, cover
             <Numeral value={isLoading ? null : score} className="pulse-score-number" />
             {range && (
               <span className={`pl-bracket${range.low < 8 ? ' is-low' : range.high > 92 ? ' is-high' : ''}`} style={vars({ '--a': range.low, '--b': range.high })} aria-hidden="true">
-                <b>{range.low}</b><b>{range.high}</b>
+                {/* At either end of the scale both limits stand on the side that has room, as one line of words. */}
+                {range.low < 8 || range.high > 92 ? <b>{range.low} to {range.high}</b> : <><b>{range.low}</b><b>{range.high}</b></>}
               </span>
             )}
           </div>

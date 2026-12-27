@@ -1,0 +1,4 @@
+Status: Four small faults on the live site are fixed, and no number, data source or account changed. A band at the very top or bottom of the scale now reads "91 to 100" and no longer "91 to100". On a phone, when there is no reading 30 days earlier to compare with, data coverage stands beside the date again under a long level name such as Contracting. The share card for pages with no reading now describes the index in the front page's own words and says it is free to read without an account. The design notes now name the drawing the band mark really follows: a day in the seven-day chart. The North Star number did not move and this work was not meant to move it.
+Next: After the merge, open https://pulse.fractionl.ai/og-image.png and check that it carries the new words.
+Changed: Tests now cover every band that can stand at an end of the scale, all five levels at seven phone widths, and the words on the share card.
+North Star check (2026-12-27): holds.

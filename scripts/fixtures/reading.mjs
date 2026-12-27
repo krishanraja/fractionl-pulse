@@ -5,8 +5,8 @@ import {
 } from '../../supabase/functions/_shared/fwi-method.ts';
 
 export function reading(date = '2026-12-22', options = {}) {
-  const { shift = 0, constant, withoutSupply = false, offset = -9.5, carry = 'trial_trends' } = options;
-  const values = [55, 41, 87, 99, 64, 38, 64, 40, 44, 52];
+  const { shift = 0, constant, withoutSupply = false, offset = -9.5, carry = 'trial_trends',
+    values = [55, 41, 87, 99, 64, 38, 64, 40, 44, 52] } = options;
   const votes = Object.entries(V2_SOURCES).map(([source, pillar], i) => ({
     source, pillar,
     value: constant ?? values[i] + (pillar === 'demand' ? 2 * shift : 0),
