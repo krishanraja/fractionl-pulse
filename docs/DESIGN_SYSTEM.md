@@ -69,7 +69,7 @@ The acceptance widths are 320, 344, 375, 390, 412, 430, 768, 1024, 1100, 1200, 1
 | `public/og-image.png`, `public/og-image.svg` | The share card for pages with no reading, written by `npm run og:render`. The second address only keeps older links working |
 | `api/og.ts`, `api/_card-fonts.ts` | The live share card: the reading on the scale, with its own copy of B612 |
 
-The band mark beside the word Pulse is a reading and its band, drawn as it is under the number.
+The band mark beside the word Pulse is a reading and its band: the dot is the reading and the bar is the band, as each day is drawn in the seven-day chart, with an upright at each end. The big number is drawn differently: a thicker bar with one upright line through it.
 
 ### Colour
 

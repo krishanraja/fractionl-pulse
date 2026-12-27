@@ -226,13 +226,10 @@ body {
 .pl-bracket b { position: absolute; top: 50%; transform: translateY(-50%); font-size: 1.0625rem; line-height: 1; font-weight: 700; }
 .pl-bracket b:first-child { right: 100%; margin-right: 10px; }
 .pl-bracket b:last-child { left: 100%; margin-left: 10px; }
-/* At either end of the scale both limits stand on the side that has room. */
+/* At either end of the scale both limits are one line of words, on the side that has room. */
 .pl-bracket:is(.is-low, .is-high) b { white-space: nowrap; }
-.pl-bracket:is(.is-low, .is-high) b:first-child::after { content: " to"; }
-.pl-bracket.is-low b:first-child { right: auto; left: 100%; margin: 0 0 0 10px; }
-.pl-bracket.is-low b:last-child { margin-left: 3.05em; }
-.pl-bracket.is-high b:first-child { margin-right: 2.6em; }
-.pl-bracket.is-high b:last-child { left: auto; right: 100%; margin: 0 10px 0 0; }
+.pl-bracket.is-low b { right: auto; left: 100%; margin: 0 0 0 10px; }
+.pl-bracket.is-high b { left: auto; right: 100%; margin: 0 10px 0 0; }
 .pl-reading::after { content: ""; position: absolute; bottom: 7px; height: 34px; left: calc(var(--v) * 1%); width: 3px; margin-left: -1.5px; background: var(--pl-ink); z-index: 1; }
 .pl-plot-rolenum .pl-reading::after, .pl-reading.is-empty::after { content: none; }
 .pl-facts-pair { display: contents; }
@@ -823,6 +820,17 @@ body {
 @media (min-width: 600px) and (max-width: 1023.98px) {
   .pl-plot-today .pl-facts { display: grid; grid-template-columns: 1fr auto; }
   .pl-facts-pair { display: flex; gap: 24px; align-self: center; }
+}
+@media (max-width: 599.98px) {
+  /* Coverage and the date always share the last line, whatever the line above them holds. */
+  .pl-plot-today .pl-facts::after { content: ""; flex-basis: 100%; order: 1; }
+  .pl-plot-today .pl-facts-pair ~ * { order: 2; }
+}
+@media (max-width: 459.98px) {
+  /* "No 30-day comparison" is longer than a figure. Beside a short level it stands under the band; under a long one, or
+     on a narrow phone, the two take one line of their own. */
+  .pl-facts-pair.is-apart { display: flex; flex: 1 0 min-content; flex-flow: row-reverse wrap; justify-content: space-between; column-gap: 8vw; }
+  .pl-facts-pair.is-apart > p { white-space: nowrap; }
 }
 @media (max-width: 339.98px) { .pl-plot-today .pl-facts.pl-g { font-size: .875rem; gap: 0 6px; } .pl-row-signal .pl-g strong { font-size: .9375rem; } }
 @media (max-width: 599.98px) { #signals-heading { min-height: 2em; } }

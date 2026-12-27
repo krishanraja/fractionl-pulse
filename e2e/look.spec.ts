@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { installFixtures } from './fixtures';
+import { installFixtures, today } from './fixtures';
+import { reading } from '../scripts/fixtures/reading.mjs';
 
 // What a person would see, measured from the rendered page. A style rule can be
 // present and still lose, so these read boxes and pixels, never class names alone.
@@ -230,5 +231,74 @@ for (const width of [320, 344, 390, 1100]) {
     await page.goto('/');
     await expect(page.locator('.pl-warning')).toContainText('2026-12-18');
     expect(await split(), 'overdue').toEqual([]);
+  });
+}
+
+test('a band at either end of the scale reads "91 to 100", with both its spaces', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installFixtures(page);
+  await page.goto('/');
+  await expect(page.locator('.pl-bracket b')).toHaveCount(2);
+  // Every pair of limits that puts both numbers on one side of the bar.
+  const lines = await page.evaluate(async () => {
+    const { draw } = await import(/* @vite-ignore */ '/e2e/plot.tsx' as string) as typeof import('./plot');
+    const pairs: [number, number][] = [];
+    for (let low = 0; low < 8; low++) for (let high = low; high <= 30; high++) pairs.push([low, high]);
+    for (let high = 93; high <= 100; high++) for (let low = 70; low <= high; low++) pairs.push([low, high]);
+    const out: { want: string; said: string; clear: boolean; inside: boolean }[] = [];
+    for (const [low, high] of pairs) {
+      const at = document.createElement('div');
+      at.className = 'pl-index';
+      document.querySelector('main')!.append(at);
+      draw(at, low, high);
+      while (!at.querySelector('.pl-bracket')) await new Promise(requestAnimationFrame);
+      const label = at.querySelector('.pl-bracket')!, texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      // The gap a reader sees on each side of "to", from where the letters really stand.
+      const letters: { c: string; left: number; right: number }[] = [];
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        for (let i = 0; i < node.nodeValue!.length; i++) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const { left, right } = range.getBoundingClientRect();
+          if (node.nodeValue![i].trim()) letters.push({ c: node.nodeValue![i], left, right });
+        }
+      }
+      letters.sort((a, b) => a.left - b.left);
+      const bar = label.getBoundingClientRect(), sheet = at.querySelector('.pl-field .pl-c')!.getBoundingClientRect();
+      out.push({
+        want: `${low} to ${high}`, said: letters.map((l, i) => (i && l.left - letters[i - 1].right > 2 ? ' ' : '') + l.c).join(''),
+        clear: letters[0].left >= bar.right || letters.at(-1)!.right <= bar.left,
+        inside: letters[0].left >= sheet.left && letters.at(-1)!.right <= sheet.right,
+      });
+      at.remove();
+    }
+    return out;
+  });
+  expect(lines.length).toBeGreaterThan(300);
+  for (const line of lines) expect(line, line.want).toMatchObject({ said: line.want, clear: true, inside: true });
+});
+
+for (const width of [320, 344, 360, 390, 430, 480, 599]) {
+  test(`coverage stands under the change, on the date's line, with no 30-day comparison at ${width}px`, async ({ page }) => {
+    test.slow(); // five levels
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = await installFixtures(page);
+    const votes = [55, 41, 87, 99, 64, 38, 64, 40, 44, 52];
+    for (const [level, size] of [['Contracting', 0.4], ['Cooling', 0.75], ['Stable', 1], ['Growing', 1.45], ['Surging', 1.9]] as const) {
+      fixture.scores = [reading(today, { values: votes.map(v => Math.min(100, Math.round(v * size))) })];
+      await page.goto('/');
+      const plot = page.locator('.pl-plot-today');
+      await expect(plot.locator('.pl-level')).toHaveText(level);
+      const box = async (what: Locator) => (await what.boundingBox())!;
+      const comparison = await box(plot.getByText('No 30-day comparison')), range = await box(plot.locator('.pl-range'));
+      const coverage = await box(plot.getByText('data coverage')), date = await box(plot.locator('.pl-asof'));
+      const edge = (await box(plot)).x;
+      expect(coverage.x - edge, `${level}: coverage starts at the left edge`).toBeLessThan(2);
+      expect(coverage.y, `${level}: under the change`).toBeGreaterThanOrEqual(comparison.y + comparison.height - 1);
+      expect(coverage.y, `${level}: under the band`).toBeGreaterThanOrEqual(range.y + range.height - 4);
+      expect(Math.abs(coverage.y + coverage.height / 2 - date.y - date.height / 2), `${level}: beside the date`).toBeLessThan(14);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
   });
 }

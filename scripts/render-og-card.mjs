@@ -8,9 +8,10 @@
 // Not part of the build: Vercel has no browser, and the PNGs are committed.
 // The homepage and role pages keep their live-number cards from /api/og; this
 // card serves every page that has no live reading of its own (pricing, terms,
-// privacy, the answer hub). The copy is the approved public promise from
-// docs/CORPORATE_STRATEGY.md, and the card carries no number, so it cannot go
-// stale.
+// privacy, the answer hub). The headline is the approved public promise from
+// docs/CORPORATE_STRATEGY.md, the line under the scale is the front page's and
+// the last one the sign-in page's (scripts/og-card.test.mjs holds them to it).
+// The card carries no number, so it cannot go stale.
 import { chromium } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -35,7 +36,7 @@ h1{top:104px;left:52px;width:1120px;font-size:78px;line-height:1;font-weight:700
 .names span{text-align:center;white-space:nowrap}
 .sheet{top:330px;width:1088px;height:164px;border-block:3px solid #0a1b3d;background:linear-gradient(90deg,transparent 0 30%,#f2ccc6 30% 45%,transparent 45% 60%,#f2ccc6 60% 75%,transparent 75%)}
 .sheet i{position:absolute;top:0;bottom:0;width:1px;background:#cb645d}
-.sub{top:518px;width:1100px;font-size:22px;line-height:1;letter-spacing:-.012em;white-space:nowrap}
+.sub{top:518px;width:1100px;font-size:22px;line-height:1;letter-spacing:-.017em;white-space:nowrap}
 .foot{top:570px;width:1088px;display:flex;justify-content:space-between;font-size:22px;line-height:1;color:#37416b}
 .foot b{color:#0a1b3d}
 </style></head><body>
@@ -43,8 +44,8 @@ h1{top:104px;left:52px;width:1120px;font-size:78px;line-height:1;font-weight:700
 <h1>Read the fractional leadership<br>market like an instrument.</h1>
 <div class="names">${ZONES.map(([name, share]) => `<span style="width:${share}%">${name}</span>`).join('')}</div>
 <div class="sheet">${[30, 45, 60, 75].map(n => `<i style="left:${n}%"></i>`).join('')}</div>
-<p class="sub">The Fractional Working Index: a free 0 to 100 reading of demand, role movement and evidence strength.</p>
-<div class="foot"><b>pulse.fractionl.ai</b><span>Free index, API and MCP tools</span></div>
+<p class="sub">The Fractional Working Index: a daily measure of hiring activity, executive availability and market interest.</p>
+<div class="foot"><b>pulse.fractionl.ai</b><span>Free to read without an account</span></div>
 </body></html>`;
 
 // Maskable icon: the mark sits inside the central 80% safe zone, so a circular
