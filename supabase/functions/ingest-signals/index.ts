@@ -18,6 +18,9 @@ import { guardPromoted, persistFree, trendsRowFor, writePromotedHealth } from '.
 import { matchesMonthlyRecord, monthlyRecord } from '../_shared/monthly-record.ts';
 import { RELEASE_DAY, fetchOfficialSeries } from '../_shared/official-supply.ts';
 import { preparedJobs, jobResults } from '../_shared/job-receipt.ts';
+import { recoverJobs } from '../_shared/job-recovery.ts';
+import { listRequests, requestState, type ProviderRequest } from '../_shared/dataforseo-requests.ts';
+import { partialInputs } from '../_shared/partial.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 import { BACKSTOP_CALLER, missingInputs, scoredSource } from '../_shared/backstop.ts';
 import { signalWindow } from '../_shared/signal-window.ts';
@@ -27,7 +30,7 @@ import { MEASUREMENT_FLAGS, calendarDay, flaggedObservation, indexValue } from '
 import { repairFree, repairHealth, verified, type HealthReceipt, type Status } from './repair.ts';
 import { providerError, blsRejection } from '../_shared/provider-error.ts';
 import { ACCOUNT_REFUSAL } from '../_shared/account-refusal.ts';
-import { reconcileLive, liveError, liveObservation, type LiveReceipts, type SignalResult } from './live.ts';
+import { reconcileLive, liveError, liveObservation, type AskSupplier, type LiveReceipts, type SignalResult } from './live.ts';
 import { claimCollection, finishCollection, messageOf, writeScore } from './run.ts';
 
 const corsHeaders = {
@@ -437,7 +440,7 @@ async function collectAdzunaSignals(date: string): Promise<SignalResult[]> {
   return results;
 }
 
-async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[]> {
+async function collectDataForSeoJobsSignals(date: string, resubmit: boolean): Promise<SignalResult[]> {
   if (!DATAFORSEO_LOGIN || !DATAFORSEO_PASSWORD) {
     return [{ source: 'serpapi_jobs', signal_type: 'demand', category: 'aggregate',
       raw_value: 0, normalized_value: 15, success: false, error: 'DataForSEO credentials are not configured' }];
@@ -445,6 +448,10 @@ async function collectDataForSeoJobsSignals(date: string): Promise<SignalResult[
   console.log('[DataForSEO Jobs] Retrieving prepared Google Jobs tasks...');
   const results: SignalResult[] = [];
   let totalJobs = 0;
+
+  // Settle an unconfirmed submission with the supplier first. The last slot of
+  // the day never buys: no later run would read the result.
+  await recoverJobs(supabase, { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD }, date, { resubmit }).catch(() => 'unknown');
 
   // A refused submission has no tasks to fetch, but its account failure is
   // evidence for the first-day watch. Never retrieve results from that row.
@@ -998,7 +1005,23 @@ async function collectPDLSupplySignals(date: string): Promise<SignalResult[]> {
   return results;
 }
 
-async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveReceipts): Promise<SignalResult[]> {
+// Ask DataForSEO, for free, whether it received one live request. The two lists
+// are read at most once per run, because the supplier allows ten reads a minute.
+const linkedInQuery = (role: string) => `site:linkedin.com/in "${role}"`;
+function supplierCheck(): AskSupplier {
+  const lists = new Map<string, Promise<ProviderRequest[] | null>>();
+  return async (input, category, started) => {
+    const trends = input === 'trial_trends_raw', family = trends ? 'keywords_data' : 'serp';
+    if (!lists.has(family)) {
+      lists.set(family, listRequests(family, started, { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD }));
+    }
+    const terms = JSON.stringify(GOOGLE_TRENDS_TERMS);
+    return requestState(await lists.get(family)!, trends ? '/google_trends/explore/live' : '/serp/google/organic/live', started,
+      sent => trends ? JSON.stringify(sent.keywords) === terms : sent.keyword === linkedInQuery(`fractional ${category.toUpperCase()}`));
+  };
+}
+
+async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveReceipts, ask: AskSupplier): Promise<SignalResult[]> {
   if (!DATAFORSEO_LOGIN || !DATAFORSEO_PASSWORD) {
     return [{ source: 'serpapi_linkedin', signal_type: 'supply', category: 'aggregate',
       raw_value: 0, normalized_value: 10, success: false, error: 'DataForSEO credentials are not configured' }];
@@ -1031,7 +1054,7 @@ async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveRece
       try {
         const tasks = await dataForSeoPost<Record<string, unknown>>(
           '/serp/google/organic/live/advanced',
-          [{ keyword: `site:linkedin.com/in "${role}"`, location_code: 2840, language_code: 'en', depth: 10 }],
+          [{ keyword: linkedInQuery(role), location_code: 2840, language_code: 'en', depth: 10 }],
           { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
         );
         const count = parseOrganicCount(tasks[0]);
@@ -1070,7 +1093,7 @@ async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveRece
           success: false, error: liveError(error),
         };
       }
-    })));
+    }, ask)));
   results.push(...perRole);
   for (const r of perRole) if (r.success) totalResults += r.raw_value;
 
@@ -1618,6 +1641,7 @@ serve(async (req) => {
   let records = 0, stage = 'collection';
   let confidence: number | null = null;
   const live: LiveReceipts = {};
+  const ask = supplierCheck();
   const details: Record<string, unknown> = { live };
   const healthErrors: string[] = [];
   const pending: HealthReceipt[] = [];
@@ -1678,7 +1702,7 @@ serve(async (req) => {
       freeResults,
     ] = await Promise.all([
       whenWanted('adzuna', () => t(collectAdzunaSignals(today), [failedSignal('adzuna', 'demand', 'aggregate')], 'adzuna'), [] as SignalResult[]),
-      whenWanted('serpapi_jobs', () => t(collectDataForSeoJobsSignals(today), [failedSignal('serpapi_jobs', 'demand', 'aggregate')], 'serpapi_jobs'), [] as SignalResult[]),
+      whenWanted('serpapi_jobs', () => t(collectDataForSeoJobsSignals(today, caller !== BACKSTOP_CALLER), [failedSignal('serpapi_jobs', 'demand', 'aggregate')], 'serpapi_jobs'), [] as SignalResult[]),
       whenWanted<SignalResult | null>('sec_edgar', () => t(collectSecEdgarSignal(today), failedSignal('sec_edgar', 'demand', 'vc_pipeline'), 'sec_edgar'), null),
       // Retired from the composite at the seam, but its raw value keeps being
       // collected into the trial lane: rescored against its own history it
@@ -1687,7 +1711,7 @@ serve(async (req) => {
         ? whenWanted<SignalResult | null>('trial_trends', () => t(
             liveObservation(supabase, today, 'trial_trends_raw', 'search_interest', live, async () => ({
               ...await collectDataForSeoTrendsSignal(today), source: 'trial_trends_raw', signal_type: 'candidate',
-            })), failedSignal('trial_trends_raw', 'candidate', 'search_interest'), 'trial_trends'), null)
+            }), ask), failedSignal('trial_trends_raw', 'candidate', 'search_interest'), 'trial_trends'), null)
         : t(collectDataForSeoTrendsSignal(today), failedSignal('serpapi_trends', 'momentum', 'search_interest'), 'serpapi_trends'),
       whenWanted<SignalResult | null>('newsapi', () => t(collectNewsApiSignal(today), failedSignal('newsapi', 'momentum', 'media_coverage'), 'newsapi'), null),
       unlessRetired('mediastack', () => t(collectMediastackSignal(today), failedSignal('mediastack', 'momentum', 'media_coverage'), 'mediastack'), null),
@@ -1697,7 +1721,7 @@ serve(async (req) => {
       unlessRetired('hn', () => t(collectHNSignal(today), failedSignal('hn', 'momentum', 'community_discourse'), 'hn'), null),
       unlessRetired('brave_news', () => t(collectBraveNewsSignal(today), failedSignal('brave_news', 'momentum', 'media_coverage'), 'brave_news'), null),
       unlessRetired('brave_web', () => t(collectBraveWebMentionsSignal(today), failedSignal('brave_web', 'momentum', 'web_discourse'), 'brave_web'), null),
-      whenWanted('serpapi_linkedin', () => t(collectDataForSeoLinkedInSupply(today, live), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'), [] as SignalResult[]),
+      whenWanted('serpapi_linkedin', () => t(collectDataForSeoLinkedInSupply(today, live, ask), [failedSignal('serpapi_linkedin', 'supply', 'aggregate')], 'serpapi_linkedin'), [] as SignalResult[]),
       unlessRetired('brave_talent', () => t(collectBraveTalentSupply(today), [] as SignalResult[], 'brave_talent'), [] as SignalResult[]),
       unlessRetired('gofractional', () => t(collectGoFractionalSupply(today), failedSignal('gofractional', 'supply', 'marketplace'), 'gofractional'), null),
       whenWanted<SignalResult | null>('sec_exec_transitions', () => t(collectSecExecTransitions(today), failedSignal('sec_exec_transitions', 'context', 'exec_transitions'), 'sec_exec_transitions'), null),
@@ -1968,6 +1992,11 @@ serve(async (req) => {
     }
     const acceptedRows = distinctObservations(persisted);
     const measured = dailySourceValue(acceptedRows);
+    // Some of an input's searches can fail while the input still counts. Say
+    // which ones, so a day measured on fewer searches is never read as whole.
+    const partial = partialInputs(acceptedRows, dataForSeoTrendsResult?.success ? dataForSeoTrendsResult.metadata : undefined);
+    details.partial_day = Object.keys(partial).length > 0;
+    if (details.partial_day) details.partial = partial;
     const weighted = new Set(acceptedRows.filter(r => Object.hasOwn(weightsFor(today), r.source) &&
       indexValue(r.normalized_value) && Number.isFinite(r.raw_value) &&
       (!retiredNow || !Object.hasOwn(V2_SOURCES, r.source) || Object.hasOwn(measured, r.source))).map(r => String(r.source)));
@@ -2024,7 +2053,9 @@ serve(async (req) => {
     }
     if (backstop) {
       stage = 'live receipt';
-      details.reconciled_live_receipts = await reconcileLive(supabase, today);
+      const settled = await reconcileLive(supabase, today, ask);
+      details.reconciled_live_receipts = settled.recovered;
+      if (settled.lost.length) details.lost_live_requests = settled.lost;
     }
     if (Object.values(live).some(state => state === 'unconfirmed' || state === 'unknown')) {
       stage = 'live receipt';
@@ -2043,7 +2074,7 @@ serve(async (req) => {
     return Response.json({
       success: true, date: today, signals_collected: signalRecords.length, signals_failed: failedSignals.length,
       records_inserted: records, sources_healthy: healthyCount, confidence, fwi_result: fwiResult,
-      degraded, missing,
+      degraded, missing, ...(details.partial_day ? { partial } : {}),
       ...(backstop ? { repair: attempted, recovered: attempted.filter(source => weighted.has(source)) } : {}),
     }, { headers: corsHeaders });
   } catch (error) {

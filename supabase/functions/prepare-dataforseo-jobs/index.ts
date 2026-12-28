@@ -4,6 +4,7 @@ import { providerError } from '../_shared/provider-error.ts';
 import { DataForSeoError, dataForSeoPost, JOBS_REQUEST, TRIAL_DEPTH } from '../_shared/dataforseo.ts';
 import { JOB_ROLES as FRACTIONAL_ROLES, preparedJobs, separateJobs, matchJobs, type JobReceipt } from '../_shared/job-receipt.ts';
 import { liveCollectionDay } from '../_shared/collection-window.ts';
+import { recoverJobs } from '../_shared/job-recovery.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 
 const corsHeaders = {
@@ -15,6 +16,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const DATAFORSEO_LOGIN = Deno.env.get('DATAFORSEO_LOGIN') || '';
 const DATAFORSEO_PASSWORD = Deno.env.get('DATAFORSEO_PASSWORD') || '';
+
+const CREDENTIALS = { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD };
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
@@ -57,12 +60,21 @@ serve(async (req) => {
     });
   }
 
+  // A receipt nobody could confirm is settled with the supplier, not by a person.
+  const recovered = async (resubmit: boolean) => {
+    const outcome = await recoverJobs(supabase, CREDENTIALS, targetDate, { resubmit });
+    return outcome === 'adopted' || outcome === 'resubmitted'
+      ? Response.json({ success: true, idempotent: false, date: targetDate, recovered: outcome }, { headers: corsHeaders }) : null;
+  };
+
   let run: { id: string } | null = null;
   if (existing) {
     const metadata = existing.metadata as Record<string, unknown> | null;
     const tasks = Array.isArray(metadata?.tasks) ? metadata?.tasks : [];
     if (existing.status === 'success' && preparedJobs(metadata, false)) {
       if (metadata?.trial_state === 'pending') {
+        const settled = await recovered(false);
+        if (settled) return settled;
         return Response.json({ error: 'Production accepted. Trial receipt unconfirmed.', retry_suppressed: true, run_id: existing.id }, { status: 409, headers: corsHeaders });
       }
       return new Response(JSON.stringify({ success: true, idempotent: true, date: targetDate, tasks, trial_state: metadata?.trial_state }), {
@@ -77,8 +89,10 @@ serve(async (req) => {
         // Prior receipts used this locally generated prefix.
         !Object.hasOwn(metadata, 'rejected_without_tasks') && existing.error.startsWith('DataForSEO HTTP 401:'));
     if (!retryRejectedAuth || !isDefinitiveAuthRejection) {
+      const settled = await recovered(true);
+      if (settled) return settled;
       return new Response(JSON.stringify({
-        error: 'A submission ledger already exists for this date. Reconcile it before any paid resubmission.',
+        error: 'A submission ledger already exists for this date and the supplier could not confirm it. Nothing was bought again.',
         run_id: existing.id,
         status: existing.status,
         date: targetDate,
@@ -233,10 +247,14 @@ serve(async (req) => {
         tasks: acceptedTasks,
         reported_task_ids: reportedIds,
         rejected_without_tasks: error instanceof DataForSeoError && error.rejectedWithoutTasks,
-        retry_policy: 'manual_reconciliation_required',
+        retry_policy: 'supplier_check_before_resubmission',
       },
     }).eq('id', run.id).eq('status', 'running');
-    console.error('[DataForSEO Jobs Prepare] submission failed; automatic retry suppressed:', message);
+    console.error('[DataForSEO Jobs Prepare] submission failed; nothing is bought again before the supplier is asked:', message);
+    // Ask at once whether it arrived. Buying again waits for the 05:40 run,
+    // because a request this recent can still be on its way.
+    const settled = receiptError ? null : await recovered(false);
+    if (settled) return settled;
     return new Response(JSON.stringify({
       error: message,
       run_id: run.id, receipt_error: !!receiptError,

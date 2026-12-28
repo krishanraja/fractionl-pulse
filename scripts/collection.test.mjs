@@ -246,7 +246,9 @@ for (const [problem, manual] of [
     const raw = 'DO_NOT_RETAIN in a diagnostic';
     const normal = edge.fetch;
     let n = 0;
-    edge.fetch = async (_, opts) => {
+    edge.fetch = async (url, opts) => {
+      // Asking the supplier what it received is free and is not a submission.
+      if (/\/(id_list|tasks_ready)$/.test(url)) return new Response(null, { status: 503 });
       n++;
       assert.equal(opts.redirect, 'error');
       if (problem === '401 text without a response') throw Error('DataForSEO HTTP 401: ' + raw);

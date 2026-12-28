@@ -167,7 +167,7 @@ A reading more than three standard deviations from its last eight stored reading
 - 4 culture sources, one per kind of attention (NewsAPI, Hacker News, Wikipedia, Google Trends)
 - 2 demand sources for jobs (Adzuna, DataForSEO Google Jobs)
 
-Single-source disruptions do not take the index down. Three inputs (Google Jobs, LinkedIn and Google Trends) rest on one provider, DataForSEO: when it refused the login from 13 November 2026, all three went dark for six days.
+Single-source disruptions do not take the index down. Three inputs (Google Jobs, LinkedIn and Google Trends) rest on one provider, DataForSEO: when it refused the login from 13 November 2026, all three went dark for six days. A costed shortlist of second sources is [proposed for a decision](DATA_QUALITY_STRATEGY.md#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier).
 
 ### Idempotent writes
 
@@ -181,7 +181,7 @@ Every ingest run updates `data_source_health.{status, last_checked, last_success
 
 Every cron + manual run writes a `pipeline_runs` row with status, records inserted, confidence, error, and metadata (which sources succeeded, which failed). Two views — `pipeline_health` and `data_quality_summary` — expose this for the dashboard.
 
-DataForSEO Google Jobs uses a two-stage ledger. `prepare-dataforseo-jobs` submits six idempotent daily tasks at 05:00 UTC and stores task IDs in `pipeline_runs`; `ingest-signals` retrieves the completed results at 06:00 UTC. A running, failed, or ambiguous submission ledger blocks automatic paid resubmission until it is manually reconciled. The only retry override, `retry_rejected_auth=true`, is manual and applies solely to a definitive HTTP 401 ledger with zero task IDs; ambiguous submissions remain blocked.
+DataForSEO Google Jobs uses a two-stage ledger. `prepare-dataforseo-jobs` submits six idempotent daily tasks at 05:00 UTC and stores task IDs in `pipeline_runs`; `ingest-signals` retrieves the completed results at 06:00 UTC. An unconfirmed submission is settled by asking DataForSEO, for free, which tagged tasks it holds: found tasks are adopted, tasks proven missing are bought once more at most, and an unclear answer buys nothing and raises an alert ([operations](PULSE_OPERATIONS.md#how-a-lost-paid-receipt-is-settled)). The manual override `retry_rejected_auth=true` applies solely to a definitive HTTP 401 ledger with zero task IDs.
 
 ### Email alerts
 
