@@ -7,10 +7,13 @@
 // score fell from 10, and the score had never been 10. This names the failure
 // on the day it happens.
 //
-// Two rules, both read from evidence a stranger can check (the citability
+// Three rules, all read from evidence a stranger can check (the citability
 // record and the public `data_source_health` table):
 //   account  the provider refused Pulse's account today (login, key or
 //            billing). Only Krish can fix it, so it fires on day one.
+//   unconfirmed  a paid request was sent and the supplier could not say whether
+//            it arrived. Nothing was bought again. Fires on day one, because
+//            the day's reading is lost unless someone checks.
 //   missed   the input delivered nothing today or yesterday, whatever the
 //            cause. One missed day is noise; two in a row is an incident.
 // Pure: no network, no clock. scripts/input-watch.mjs supplies the evidence.
@@ -18,7 +21,7 @@
 import { VOTERS, verifiedDelivery } from '../supabase/functions/_shared/source-health.ts';
 import { calendarDay, instant, verifiedTime } from '../supabase/functions/_shared/reading.ts';
 import { ACCOUNT_REFUSAL } from '../supabase/functions/_shared/account-refusal.ts';
-import { providerError } from '../supabase/functions/_shared/provider-error.ts';
+import { providerError, UNCONFIRMED_PURCHASE } from '../supabase/functions/_shared/provider-error.ts';
 export { ACCOUNT_REFUSAL };
 
 // An older health row may include unfiltered vendor text. Neither the
@@ -66,7 +69,7 @@ const day = (ts) => (typeof ts === 'string' ? ts.slice(0, 10) : null);
  * @param {string} args.today YYYY-MM-DD
  * @param {Record<string, {missed?: string[]}>} args.inputs citability --json `inputs`
  * @param {Array<{source: string, status?: string, last_success?: string, last_checked?: string, metadata?: {last_error?: string, provider?: string}}>} args.health
- * @returns {Array<{source: string, rule: 'account'|'missed', detail: string, last_success: string|null, provider: string|null}>}
+ * @returns {Array<{source: string, rule: 'account'|'unconfirmed'|'missed', detail: string, last_success: string|null, provider: string|null}>}
  */
 export function findInputAlerts({ today, inputs, health }) {
   const yesterday = shift(today, -1);
@@ -82,6 +85,8 @@ export function findInputAlerts({ today, inputs, health }) {
       && day(h.last_checked) === today && h.status !== 'healthy' && (lastSuccess !== today || h.status === 'degraded');
     if (refusedToday) {
       alerts.push({ source, rule: 'account', detail: lastError, last_success: lastSuccess, provider });
+    } else if (lastError === UNCONFIRMED_PURCHASE && day(h.last_checked) === today && h.status !== 'healthy') {
+      alerts.push({ source, rule: 'unconfirmed', detail: lastError, last_success: lastSuccess, provider });
     } else if (missed.has(today) && missed.has(yesterday)) {
       alerts.push({ source, rule: 'missed', detail: lastError || 'no row collected and no error recorded', last_success: lastSuccess, provider });
     }
@@ -92,6 +97,7 @@ export function findInputAlerts({ today, inputs, health }) {
 /** Markdown for the issue: what failed, and what only Krish can do. */
 export function alertBody({ today, alerts, runUrl }) {
   const account = alerts.filter((a) => a.rule === 'account');
+  const unconfirmed = alerts.filter((a) => a.rule === 'unconfirmed');
   const missed = alerts.filter((a) => a.rule === 'missed');
   const row = (a) => `| \`${a.source}\` | ${a.provider ?? '–'} | ${a.last_success ?? 'never'} | ${a.detail.replace(/\|/g, '\\|').slice(0, 220)} |`;
   const table = (list) => ['| Input | Provider | Last success | Last error |', '|---|---|---|---|', ...list.map(row)];
@@ -103,6 +109,13 @@ export function alertBody({ today, alerts, runUrl }) {
       'Check the provider account, access permissions and existing budget limits. A cost warning does not authorise spending. If credentials changed, update the matching Supabase Edge Function secret. No redeploy is needed.',
       '',
       ...table(account),
+      '',
+    ] : []),
+    ...(unconfirmed.length ? [
+      '### A paid request the supplier could not confirm',
+      'The request may or may not have been charged. Nothing was bought again. Look for the day\'s tags in the DataForSEO account before anyone buys a replacement.',
+      '',
+      ...table(unconfirmed),
       '',
     ] : []),
     ...(missed.length ? [

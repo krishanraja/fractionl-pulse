@@ -3,7 +3,14 @@ import { ACCOUNT_REFUSAL } from './account-refusal.ts';
 // A failed response, exception or redirect may include a request URL,
 // account details or part of a payload. Publish a category, never an excerpt.
 // Stable strings also work when an older health row reaches the input watch.
+// Bought or not bought: the supplier's own list could not settle it.
+export const UNCONFIRMED_PURCHASE = 'Paid request could not be confirmed with the supplier';
+export const NEVER_RECEIVED = 'DataForSEO never received this request';
+export const REPLY_LOST = 'DataForSEO holds this request but its reply was lost';
+
 const fixed = new Set([
+  UNCONFIRMED_PURCHASE,
+  NEVER_RECEIVED, REPLY_LOST,
   'Provider request failed', 'Provider response could not be verified', 'Provider request timed out',
   'Provider credentials rejected', 'Provider credentials are not configured', 'Provider connection failed',
   'Incomplete OpenAlex results', 'NewsAPI rejected query', 'Missing household counts', 'Invalid household counts',

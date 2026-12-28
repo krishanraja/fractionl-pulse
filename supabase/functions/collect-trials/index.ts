@@ -33,6 +33,7 @@ import {
 import { fetchWithRetry } from '../_shared/fetch-retry.ts';
 import { trialWindow } from '../_shared/collection-window.ts';
 import { preparedJobs, jobResults } from '../_shared/job-receipt.ts';
+import { recoverJobs } from '../_shared/job-recovery.ts';
 import { providerError } from '../_shared/provider-error.ts';
 import { refuseUnlessService } from '../_shared/service-auth.ts';
 
@@ -288,6 +289,13 @@ serve(async (req) => {
         { status: error?.code === '23505' ? 409 : 503, headers: corsHeaders });
     }
     batchId = data.id;
+  }
+
+  // 40 minutes after the paid submission: if its receipt is still unconfirmed,
+  // settle it with the supplier in time for the 06:00 collection.
+  if (!backfilled && want('trial_google_jobs')) {
+    const outcome = await recoverJobs(supabase, DATAFORSEO, today, { resubmit: true }).catch(() => 'unknown' as const);
+    if (outcome !== 'nothing_to_settle') console.log(`[trials] Google Jobs submission check: ${outcome}`);
   }
 
   const attempt = async (source: string, fn: () => Promise<Row[]>) => {

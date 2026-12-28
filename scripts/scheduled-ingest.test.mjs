@@ -66,7 +66,7 @@ const earlier = addDays(today, -1);
 
 beforeEach(async () => {
   traffic.length = 0;
-  dbFault = remoteFault = pause = pageCap = undefined;
+  dbFault = remoteFault = pause = pageCap = edge.supplier = undefined;
   at(earlier, '05:00');
   await db.exec('truncate signals, fwi_scores, movers, pipeline_runs, measurement_revisions, data_source_health, cached_insights');
   await put('fwi_scores', { date: METHOD_V2_EFFECTIVE, overall_score: 50, demand_score: 50,
@@ -1271,7 +1271,7 @@ for (const code of [401, 403, 429, 503]) {
       assert.equal(data[0].status, 'failed');
       assert.doesNotMatch(JSON.stringify(data), new RegExp(marker));
       const alerts = findInputAlerts({ today, inputs: { serpapi_jobs: { missed: [today] } }, health: data });
-      assert.deepEqual(alerts.map(a => a.rule), code === 401 || code === 403 ? ['account'] : [], time);
+      assert.deepEqual(alerts.map(a => a.rule), code === 401 || code === 403 ? ['account'] : ['unconfirmed'], time);
     }
     assert.equal(traffic.filter(c => c.path.endsWith('/task_post')).length, 1);
   });

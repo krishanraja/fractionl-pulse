@@ -13,12 +13,46 @@ const census = [
   ...years.map((year, i) => `A,NAICS54,BA_BA,US,${year},${months.map((_, n) => 1000 + i * 5 + n)}`),
 ].join('\n');
 
+function supplierReads(memory, pathname, body) {
+  const envelope = result => Response.json({ status_code: 20000, tasks: [{ id: 'read', status_code: 20000, result }] });
+  if (pathname.endsWith('/id_list')) {
+    if (memory.unreadable) return new Response(null, { status: 503 });
+    const family = pathname.split('/')[2];
+    const { datetime_from: from, datetime_to: to, limit, offset } = body[0];
+    if (memory.failsAfter !== undefined && offset >= memory.failsAfter) return new Response(null, { status: 503 });
+    const inside = memory.sent.filter(r => r.url.includes(`/${family}/`) && r.datetime_posted >= from && r.datetime_posted <= to);
+    return envelope(inside.slice(offset, offset + limit));
+  }
+  if (pathname.endsWith('/tasks_ready')) {
+    if (memory.unreadable) return new Response(null, { status: 503 });
+    return envelope(memory.unfinished ? null : memory.sent.filter(r => r.url.endsWith('/jobs/task_post')).map(r => ({ id: r.id, tag: r.metadata.tag })));
+  }
+}
+
 export function sources(fixture, calculate, log, fail) {
   return async (url, options) => {
     const { hostname, pathname, search, searchParams } = new URL(url);
     const body = options?.body && JSON.parse(options.body);
     const name = hostname === 'api.dataforseo.com' ? pathname.split('/').slice(3, 6).join('/') : hostname;
     log.push({ name, path: pathname, method: options?.method || 'GET' });
+    // Tests that need the supplier's own memory set `fixture.supplier`. Its
+    // `lose` drops the reply to a request the supplier did receive.
+    const memory = hostname === 'api.dataforseo.com' ? fixture.supplier : null;
+    if (memory) {
+      const reply = supplierReads(memory, pathname, body);
+      if (reply) return reply;
+      if (options?.method === 'POST') {
+        const stamp = new Date(fixture.now).toISOString().slice(0, 19).replace('T', ' ') + ' +00:00';
+        if (!memory.refuse?.({ pathname, body })) {
+          for (const metadata of body) {
+            if (memory.drop?.(metadata)) continue;
+            const id = (pathname.endsWith('/task_post') ? 'job-' + metadata.tag : 'live-' + memory.sent.length) ;
+            memory.sent.push({ id, url: 'https://api.dataforseo.com' + pathname, datetime_posted: stamp, cost: 0.0006, metadata });
+          }
+        }
+        if (memory.refuse?.({ pathname, body }) || memory.lose?.({ pathname, body })) throw new Error('The operation timed out');
+      }
+    }
     const fault = fail({ hostname, pathname, search, searchParams, body });
     if (fault) return fault;
     if (url.startsWith(origin + '/functions/v1/calculate-fwi')) {

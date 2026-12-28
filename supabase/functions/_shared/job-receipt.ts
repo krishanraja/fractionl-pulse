@@ -25,12 +25,16 @@ function matchesRequest(value: unknown, trial: boolean, required: boolean) {
 }
 
 function matchesReply(task: DataForSeoTask, role: typeof JOB_ROLES[number], date: string, trial: boolean) {
-  if (task.data === undefined) return true;
+  return task.data === undefined || echoesRequest(task.data, role, date, trial);
+}
+
+/** An echo of our request may leave fields out. It may not contradict them. */
+export function echoesRequest(data: Record<string, unknown>, role: typeof JOB_ROLES[number], date: string, trial: boolean) {
   const tag = `${trial ? 'pulse-trial' : 'pulse'}:${date}:${role.category}`;
-  return matchesRequest(task.data, trial, false) &&
-    (task.data.tag === undefined || task.data.tag === tag) &&
-    (task.data.keyword === undefined ||
-      (typeof task.data.keyword === 'string' && task.data.keyword.toLowerCase() === role.phrase.toLowerCase()));
+  return matchesRequest(data, trial, false) &&
+    (data.tag === undefined || data.tag === tag) &&
+    (data.keyword === undefined ||
+      (typeof data.keyword === 'string' && data.keyword.toLowerCase() === role.phrase.toLowerCase()));
 }
 
 export function separateJobs(primary: JobReceipt[], trial: JobReceipt[]) {
@@ -67,15 +71,15 @@ export function jobResults(
 
 // Match the echo of our own request, never the order in which a vendor
 // returned results. Retain the IDs separately if the batch needs reconciliation.
-export function matchJobs(tasks: DataForSeoTask[], date: string, trial: boolean): JobReceipt[] {
+export function matchJobs(tasks: DataForSeoTask[], date: string, trial: boolean, roles = JOB_ROLES): JobReceipt[] {
   const prefix = trial ? 'pulse-trial' : 'pulse';
   const receipts = tasks.map(task => {
-    const role = JOB_ROLES.find(r => task.data?.tag === `${prefix}:${date}:${r.category}`);
+    const role = roles.find(r => task.data?.tag === `${prefix}:${date}:${r.category}`);
     if (!role || !task.id || !matchesReply(task, role, date, trial)) {
       throw new Error('Unmatched job response. Reconcile the submission IDs.');
     }
     return { id: task.id, ...role };
   });
-  if (!completeJobs(receipts)) throw new Error('Expected one distinct task ID for each of the six roles');
+  if (roles === JOB_ROLES ? !completeJobs(receipts) : receipts.length !== roles.length) throw new Error('Expected one distinct task ID for each of the six roles');
   return receipts;
 }

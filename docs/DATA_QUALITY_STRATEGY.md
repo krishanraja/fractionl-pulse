@@ -1,6 +1,7 @@
 # Data Quality & Evolution Strategy
 
 **Status:** Active. **Owner:** Krish. **Adopted:** 2026-09-21.
+**Waiting for a decision:** [section 7](#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier), 28 December 2026.
 **Companion:** `docs/WEEKLY_PIPELINE_AUDIT.md` (is it working) — this file is
 *is it getting better*. The two are deliberately separate; see §6.
 
@@ -614,3 +615,67 @@ the next week rather than consuming it.
 Both sessions are read-only against production. Everything here is a proposal
 until Krish decides, because every item in §1 to §4 changes what the published
 number means, and that is his call and not an agent's.
+
+---
+
+## 7. Proposal, 28 December 2026: an input stuck at 100, and three inputs on one supplier
+
+**Status:** a proposal waiting for Krish. Nothing in this section is built, and no published number changes until he decides. Both parts change the method, so both need a new method version.
+
+### The first problem: the LinkedIn input can no longer move
+
+One of the ten inputs estimates how many people on LinkedIn describe themselves as a fractional CFO, CMO, CTO or COO. It uses Google's estimated number of results for each role. A formula turns that number into a score from 0 to 100, and the formula reaches 100 at 10,000 profiles (`normalizeSupplyCount` in `ingest-signals/index.ts`).
+
+The smallest of the four roles now counts about 45,000. Every role therefore scores 100 every day. The real numbers still go up and down, and the index cannot see it. The daily quality check has flagged the input as not moving since 20 December. The North Star streak needs 10 out of 10 for citability, and that needs every input to move, so the streak cannot start while this stands.
+
+The formula has been left exactly as it is. A different formula is a different measurement.
+
+### Two ways to fix it
+
+| | Option A: compare each role with its own recent past | Option B: keep the formula, raise its ceiling |
+|---|---|---|
+| **How it scores** | 50 means "the same as the last 28 days". Higher or lower means above or below that, by how unusual the day is (`50 + 10z`, the rule Google Trends already uses in this index) | The same logarithm, reaching 100 at 1,000,000 profiles in place of 10,000 |
+| **A role at 45,000 today** | About 50, moving daily | 78 |
+| **What a 10% rise does** | Depends on how much the count normally moves | Adds 0.7 of a point, so it rounds to one point or none |
+| **Can it get stuck again?** | Only if the count itself stops moving | At one million profiles. It may also look still for weeks, because small changes round away |
+| **Main weakness** | It shows change, not size. A steady rise fades back to 50. It would also turn noise in Google's estimate into movement | It may pass the movement check only just, or not at all |
+
+### What it does to history
+
+Nothing already published is changed under either option. The new version starts on a chosen day, called a seam, as the version of 26 October did. Each row keeps the version it was made under.
+
+Supply is 20% of the index and has three inputs, so this input is about 6.7% of the whole. If it fell from 100 to 50, the index would drop by about 3.3 points for no real reason. At 78 it would drop by about 1.5 points. A linking step, measured over 28 days before the seam as in October, removes that jump. These two figures are arithmetic from the weights. They have not been replayed on stored data.
+
+The daily profile counts are already stored, so both options can be replayed on past days at no cost before anyone decides.
+
+### Recommendation
+
+Option A, on one condition: the replay has to show that its movement is real and not only noise in Google's estimate. The replay should run both options over the stored counts since 26 October and put them through the six checks every new input passes (`npm run trial`). The day-to-day noise matters because Google's estimate is known to be unstable: in September the same role read about 50 on one day and about 40,000 on the next. If option A only follows noise, the honest answer is that this input is not good enough, and a replacement is needed, not a new formula.
+
+### The second problem: three inputs, one supplier
+
+Google Jobs, LinkedIn and Google Trends all come through one company, DataForSEO. When it refused the login on 13 November, all three went dark for six days.
+
+A second source gives one of two things, and they should not be confused. A **stand-in** asks the same question through another company, so the reading survives an outage. A **replacement** asks a different question, so it is a new input with its own history and its own scale. Mixing two suppliers' numbers in one series without a rule would create jumps that mean nothing.
+
+Prices below were read on the suppliers' own pages on 28 December 2026. Free and official sources come first.
+
+| Source | For which input | Cost for our use | What it is good for | What stands in the way |
+|---|---|---|---|---|
+| [Google Trends API](https://developers.google.com/search/apis/trends) (official) | Google Trends | The page gives no price | The best candidate. The official source, five years of history, and one steady scale in place of a new 0 to 100 scale on every request | An early test version. Krish would have to apply, and Google chooses who gets in |
+| [Companies House](https://developer-specs.company-information.service.gov.uk/guides/rateLimiting) (official, UK) | A replacement for part of LinkedIn | The page gives no price; 600 requests every five minutes | A register, so counts are exact | Measures new companies in the UK, not people on LinkedIn. A new input for a US-weighted index |
+| [Reed jobs API](https://www.reed.co.uk/developers/jobseeker) (UK job board) | A replacement for part of Google Jobs | The page gives no price; a free sign-up for a key is offered | Real job adverts from one board, up to 100 a page | UK only, and the index's job searches are US |
+| [Brave Search](https://api-dashboard.search.brave.com/documentation/pricing), already used here | LinkedIn stand-in | $5 for 1,000 searches with $5 of credit a month. Four searches a day is about $0.60 a month | Already connected, and independent of Google | It gives a page of results and no total. The earlier version of this input sat at the page limit and was retired for that on 26 October |
+| [SerpApi](https://serpapi.com/pricing) | Stand-in for all three | Free up to 250 searches a month. Jobs and Trends need about 210. Adding LinkedIn makes about 330, which is the $25 a month plan | One connection would cover the whole outage | The company this index left in August 2026 when its allowance ran out. It reads the same Google pages, so it protects against an outage at DataForSEO and not against Google changing. The price page does not say that every plan includes Jobs and Trends, so check first |
+
+Ruled out: [Google's Custom Search API](https://developers.google.com/custom-search/v1/overview) is closed to new customers and ends for existing ones on 1 January 2027. Adzuna is already an input of its own, so it cannot also stand in for Google Jobs.
+
+**Recommendation.** Apply for the Google Trends API now, because it costs nothing to ask and is the only official source for one of the three. For Google Jobs and LinkedIn, collect SerpApi beside DataForSEO in the test lane for 28 days, starting on the free plan with Jobs only, and compare the two. Whether it may stand in, and by what rule, is a method decision to take on that evidence.
+
+### What Krish has to decide
+
+1. Whether to run the free replay of options A and B on the stored counts. Recommended: yes.
+2. After the replay, which option becomes the new method version, and from which Monday. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
+3. Whether to apply for the Google Trends API. The application is made in his name.
+4. Whether a second supplier may be collected in the test lane, and with what monthly limit. Recommended: SerpApi's free plan, $0.
+5. Whether a stand-in may ever count towards the published index on a day the first supplier fails, and if so how the two are put on one scale.
