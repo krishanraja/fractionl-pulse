@@ -4,6 +4,11 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-28 (steward)
+
+- reconciled at `f8f447a`: `NOW.md` re-stamped. Product commits since `907a2dd` are #148 and #151 (already recorded by the closeout folds) and the 2026-12-27 citability line (9.5/10, reading 47, band 42 to 51); `serpapi_linkedin` moves to 21 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
+- fixed: audit findings `too_long`, `recent_too_many` and `where_too_many`; four dated bullets (2026-12-24 and 2026-12-25) of "Where it is right now" and the 2026-12-09 and 2026-12-14 bullets rolled below into their own days.
+
 ## 2026-12-26 (steward)
 
 - reconciled at `907a2dd`: `NOW.md` re-stamped. The only product commit since `137d200` is the 2026-12-26 citability line (9.5/10, reading 47, band 42 to 53); `serpapi_linkedin` moves to 20 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The canon sync (#147) touched only the canon block. The five stale stamps in the digest were not re-read.
@@ -12,11 +17,15 @@ describes current behaviour; NOW.md and the state doc do.
 
 ## 2026-12-25 (steward)
 
+- rolled from NOW.md: Two more inputs failed on 24 and 25 December after the 23 December release. Wikipedia: Wikimedia leaves out a day on which a page had no views, and the new common-week rule read that gap as unmeasured. A gap before a page's newest reading now counts as zero; days after it stay unknown. Daily interpretation: the reason was not kept, so its cause is not established. The likeliest is an annotated citation, which the new exact-ID check refuses, so the model now picks from the measured IDs and the run's receipt names why an answer was not used. (2026-12-25)
+- rolled from NOW.md: The two lines in the North Star file that say which of Krish's goals this project helps, and what the project is for, are now plain sentences that make sense to someone who has never seen it. The North Star, its number, target and date are unchanged. (2026-12-25)
+- rolled from NOW.md: The North Star file now names the goal of Krish's that this repository serves, and says in one line what the repository is there to do. Its North Star, number, target and date are unchanged. (2026-12-25)
 - reconciled at `3acd39c`: `NOW.md` re-stamped. Product commits since `a71e291` are the quality manual (#140, already recorded by the closeout fold) and the 2026-12-24 citability line (9.5/10, reading 48, band 42 to 53); delivery dates moved to `trial_wikipedia` 2026-12-31 and `trial_trends` 2027-01-18 (read from the log), so the earliest streak start is 2027-01-18. The five stale stamps in the digest were not re-read.
 - fixed: audit finding `recent_too_many`; two 2026-12-08 bullets rolled below.
 
 ## 2026-12-24 (steward)
 
+- rolled from NOW.md: The first scheduled collection after the 23 December release lost the day's Google Trends reading: a new 25-second limit cut the paid request off at 25.1 s, and an unconfirmed paid request is never repeated. The depth-100 jobs input hit a new 15-second limit, and Reddit failed because a web search without a result list was read as a broken answer. Trends now has 50 seconds, inside the 55 each source gets, the jobs read has 30, and an empty answer that names its query counts as zero. The Wikipedia input and the daily interpretation also failed that morning; their causes are not established. (2026-12-24)
 - reconciled at `a71e291`: `NOW.md` re-stamped. Product commits since `cd8e740` are the 23 December releases (#128, #132 to #138), already recorded by the closeout folds; the 2026-12-23 line (9.5/10, reading 49 with band 44 to 54) moves `serpapi_linkedin` to 18 of 30 days (read from the log). The five stale stamps in the digest were not re-read.
 - fixed: audit finding `where_too_many`; the dated bullets of "Where it is right now" rolled below into their own days.
 
@@ -59,6 +68,14 @@ describes current behaviour; NOW.md and the state doc do.
 ## 2026-12-15 (steward)
 
 - reconciled at `1d1bf1d`: `NOW.md` re-stamped. Product commits since `bafc749` are #110 and #111 (atomic weekly Radar generation, migration 027, already recorded in NOW.md by the closeout fold) and the daily citability line (2026-12-15, 8.5/10, reading 51 with band 47 to 55). Fixed a stale sentence that still called the Radar change unmerged. The five stale stamps in the digest were not re-read.
+
+## 2026-12-14
+
+- rolled from NOW.md: 2026-12-14 This protects evidence consistency: a failed or stale publish can no longer replace a complete generation. The live citability streak was not remeasured.
+
+## 2026-12-09
+
+- rolled from NOW.md: 2026-12-09 both secrets that blocked the 2026-12-08 closeout now work, so merged function changes deploy on merge again and ai-observatory needs no further wiring. The tokens Krish pasted into the 2026-12-08 session (two Supabase, one GitHub) are to be revoked.
 
 ## 2026-12-08 (steward)
 
