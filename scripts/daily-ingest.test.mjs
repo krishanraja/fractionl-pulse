@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reading as fullReading } from './fixtures/reading.mjs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 
@@ -116,3 +117,35 @@ test('two slow failures leave bounded time for the final attempt and terminal re
   assert.equal(logs[0].completed_at,'2026-12-22T06:03:30.000Z');
   assert.equal(logs[1].metadata.ok,true);
 });
+
+for (const [name, answer, severity, subject, shown] of [
+  ['published', () => Response.json([fullReading('2026-12-22')]), 'warning', 'Reading published for 2026-12-22, but some data collection failed', /^\d+ \(\d+ to \d+\)$/],
+  ['absent', () => Response.json([]), 'critical', 'No reading published yet for 2026-12-22: data collection failed', /08:00 UTC/],
+  ['unreadable', () => new Response('no', { status: 503 }), 'critical', 'Data collection failed for 2026-12-22, and we could not check whether a reading was published', /Could not check/],
+  ['invalid', () => Response.json([{ ...fullReading('2026-12-22'), overall_score: 3 }]), 'critical', 'Data collection failed for 2026-12-22, and we could not check whether a reading was published', /Could not check/],
+]) {
+  test('a failed collection says what happened to the reading: ' + name, async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T06:01:00Z') });
+    const alerts = [], logs = [];
+    t.mock.method(globalThis, 'fetch', async (url, opts) => {
+      const action = new URL(url).pathname.split('/').at(-1);
+      if (action === 'ingest-signals') return Response.json({ error: 'late', retry_suppressed: true }, { status: 502 });
+      if (action === 'fwi_scores') return answer();
+      if (action === 'pipeline_runs') logs.push(JSON.parse(opts.body));
+      if (action === 'send-pipeline-alert') {
+        alerts.push(JSON.parse(opts.body));
+        return Response.json({ ok: true, from: 'primary', id: 'acknowledged' });
+      }
+      return new Response(null, { status: 201 });
+    });
+    const reply = await run({ headers: { authorization: 'Bearer fixture' } }, {
+      status: code => ({ json: body => ({ code, body }) }),
+    });
+    // The run itself still counts as failed, whatever the email says.
+    assert.equal(reply.code, 500);
+    assert.equal(logs[0].status, 'error');
+    assert.deepEqual(alerts.map(a => [a.severity, a.subject]), [[severity, subject]]);
+    assert.deepEqual([logs[0].metadata.alert_expected.subject, logs[1].metadata.subject], [subject, subject]);
+    assert.match(alerts[0].details['Published reading'], shown);
+  });
+}
