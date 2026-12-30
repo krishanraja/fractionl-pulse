@@ -672,9 +672,32 @@ Ruled out: [Google's Custom Search API](https://developers.google.com/custom-sea
 
 **Recommendation.** Apply for the Google Trends API now, because it costs nothing to ask and is the only official source for one of the three. For Google Jobs and LinkedIn, collect SerpApi beside DataForSEO in the test lane for 28 days, starting on the free plan with Jobs only, and compare the two. Whether it may stand in, and by what rule, is a method decision to take on that evidence.
 
+### Replay result, 30 December 2026
+
+Krish approved the replay on 30 December. It read stored rows only, and nothing published changed.
+
+**LinkedIn: option A fails its condition.** The usable record is short. Until 12 November most rows held about 50, the number of results on one page. Real totals begin on 22 November, and all four roles answer from 10 December. Since then the counts have climbed almost in a straight line: the CFO count grew 1.8% a day, with 2.8% of noise around the line. Any steady climb scored against its own past sits near 66, whatever its speed. Option A's vote did exactly that: 66 to 66.5 from 18 to 30 December. Its small daily changes are noise.
+
+**Option B moves slowly and in the right direction.** With each role held at its last answer for up to seven days, the vote runs from 81.3 on 10 December to 83.5 on 30 December, and the largest role scores 91. It would lower the index by about 1.1 to 1.3 points before linking. Neither option shows that the number of fractional leaders is really growing 49% in 25 days, which the CFO count implies. Google's estimate may be measuring Google. Option B repairs the scale. It does not prove the input.
+
+**Adzuna: hold each missing role at its last answer for up to seven days.** The input averages whichever roles answered, so its vote changes when a role goes missing. All 66 days from 26 October to 30 December then have all six roles.
+
+| Over those 66 days | As published | Roles held |
+|---|---|---|
+| Adzuna vote, range | 29.0 to 77.5 | 45.7 to 53.8 |
+| Adzuna vote, average daily change | 8.6 | 0.4 |
+| Index, average daily change | 1.6 | 0.8 |
+| Index, average level | 47.3 | 47.4 |
+
+About half of the index's daily movement came from which Adzuna roles answered. The average level does not change. The CFO role still scores 100, because its count is above that formula's ceiling too. This rule does not repair that.
+
+**Google Jobs: not ready for a ruling.** The deeper trial version, with roles held, runs from 49.8 to 63.7 against 34.3 to 44.7 for the live one. It would raise the index by about 2.8 points before linking, and it still has to pass the entry gate.
+
+**Recommendation, replacing the one above:** option B for LinkedIn and the seven-day role hold for both LinkedIn and Adzuna, in one new method version from Monday 11 January 2027. Not yet done: the linking offset, the six entry checks on the new scores, and the code.
+
 ### What Krish has to decide
 
-1. Whether to run the free replay of options A and B on the stored counts. Recommended: yes.
+1. Done on 30 December: the free replay of options A and B on the stored counts.
 2. After the replay, which option becomes the new method version, and from which Monday. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
 3. Whether to apply for the Google Trends API. The application is made in his name.
 4. Whether a second supplier may be collected in the test lane, and with what monthly limit. Recommended: SerpApi's free plan, $0.
