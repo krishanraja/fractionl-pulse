@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   DataForSeoError,
   DEEP_JOBS_TIMEOUT_MS,
+  LINKEDIN_TIMEOUT_MS,
   TRENDS_TIMEOUT_MS,
   dataForSeoGet,
   dataForSeoPost,
@@ -175,6 +176,8 @@ test('slow DataForSEO reads get the time they need, inside the ingest budget', a
   const ingest = source('ingest-signals');
   const budget = Number(ingest.match(/PER_COLLECTOR_MS = ([\d_]+)/)?.[1].replaceAll('_', ''));
   assert.ok(TRENDS_TIMEOUT_MS > 25000 && TRENDS_TIMEOUT_MS < budget, `trends ${TRENDS_TIMEOUT_MS}, budget ${budget}`);
+  assert.ok(LINKEDIN_TIMEOUT_MS > 25000 && LINKEDIN_TIMEOUT_MS < budget, `linkedin ${LINKEDIN_TIMEOUT_MS}, budget ${budget}`);
+  assert.match(ingest, /organic\/live\/advanced'[\s\S]{0,400}timeoutMs: LINKEDIN_TIMEOUT_MS/);
   assert.match(ingest, /google_trends\/explore\/live'[\s\S]{0,600}timeoutMs: TRENDS_TIMEOUT_MS/);
   assert.match(source('collect-trials'), /task_get\/advanced[^\n]*timeoutMs: DEEP_JOBS_TIMEOUT_MS/);
 });

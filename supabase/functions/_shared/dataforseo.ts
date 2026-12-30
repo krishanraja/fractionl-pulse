@@ -107,6 +107,10 @@ async function parseResponse<T>(response: Response, onTaskIds?: (ids: string[]) 
 // reading and could not be retried. Ingest gives each source 55 seconds, so
 // this stays below that. A depth-100 jobs result is a free read, but large.
 export const TRENDS_TIMEOUT_MS = 50000;
+// The live LinkedIn searches slowed the same way. From 24 to 30 December 2026
+// the answers that arrived took 10 to 24 seconds, and nine paid searches were
+// cut off at 25.1 s. One lost answer fails the whole run's receipt.
+export const LINKEDIN_TIMEOUT_MS = 50000;
 export const DEEP_JOBS_TIMEOUT_MS = 30000;
 
 export async function dataForSeoPost<T>(
