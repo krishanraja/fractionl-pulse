@@ -22,7 +22,9 @@ export interface ProviderRequest {
 export type RequestState = 'sent' | 'absent' | 'unknown';
 
 const MINUTE = 60000;
-const PAGE = 1000, PAGES = 5, READ_MS = 10000;
+// These reads are free and only run after an answer was lost. At 10 seconds the
+// 08:00 check of 2026-12-30 gave up too, and left the day's receipts open.
+const PAGE = 1000, PAGES = 5, READ_MS = 25000;
 // The supplier's clock and ours can differ a little.
 const CLOCK_MS = 2 * MINUTE;
 // A slow request can still be on its way. Nothing is called absent before this.

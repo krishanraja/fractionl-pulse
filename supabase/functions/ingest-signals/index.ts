@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   dataForSeoGet,
   dataForSeoPost,
+  LINKEDIN_TIMEOUT_MS,
   TRENDS_TIMEOUT_MS,
   depthReceipt,
   JOBS_REQUEST,
@@ -1056,6 +1057,7 @@ async function collectDataForSeoLinkedInSupply(_date: string, receipts: LiveRece
           '/serp/google/organic/live/advanced',
           [{ keyword: linkedInQuery(role), location_code: 2840, language_code: 'en', depth: 10 }],
           { login: DATAFORSEO_LOGIN, password: DATAFORSEO_PASSWORD },
+          { timeoutMs: LINKEDIN_TIMEOUT_MS },
         );
         const count = parseOrganicCount(tasks[0]);
         if (count === 0) throw new Error('Empty LinkedIn estimate');
