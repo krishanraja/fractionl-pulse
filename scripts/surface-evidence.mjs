@@ -3,7 +3,7 @@
 import { label } from '../supabase/functions/_shared/calculation.ts';
 import { calendarDay } from '../supabase/functions/_shared/reading.ts';
 import { citationText, SITE } from '../supabase/functions/_shared/publication.ts';
-import { PILLAR_WEIGHTS, V2_SOURCES } from '../supabase/functions/_shared/fwi-method.ts';
+import { METHOD_V3_ID, PILLAR_WEIGHTS, V2_SOURCES } from '../supabase/functions/_shared/fwi-method.ts';
 import { citingDay, displaysReading, linkPublished, publicationText } from './reading-evidence.mjs';
 
 // These controlled templates also run in a no-install reporting job. Skip
@@ -118,7 +118,7 @@ export function methodologyPage(page, owner) {
 export function changelogPage(page, method) {
   const html = markup(page);
   const body = article(html);
-  const seam = part(body, /^26 October 2026:\s*method v2\b/i);
+  const seam = part(body, method?.id === METHOD_V3_ID ? /^11 January 2027:\s*method v3\b/i : /^26 October 2026:\s*method v2\b/i);
   return /\bFractional Working Index changelog\b/i.test(one(body, /<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)) &&
     !/\{\{/.test(html) && (text(body).match(/\bFixed at the first v2 run\b/gi) || []).length === 1 &&
     linkPublished(seam, method);

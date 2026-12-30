@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { addDays, unsupportedVotes } from './fwi-method.ts';
+import { addDays, EVIDENCE_DAYS, unsupportedVotes } from './fwi-method.ts';
 import { signalWindow } from './signal-window.ts';
 import { isDueReading } from './reading.ts';
 import { comparableDay, publishedReading } from './published.ts';
@@ -30,7 +30,7 @@ export async function verifySupport(client: SupabaseClient, evidence: Evidence) 
   const votes = evidence.votes.map(([source, pillar, asOf, value, carried]) =>
     ({ source, pillar, asOf, value, carried }));
   const rows = await signalWindow(client, {
-    from: addDays(evidence.date, -13), through: evidence.date, sources: votes.map(v => v.source),
+    from: addDays(evidence.date, 1 - EVIDENCE_DAYS), through: evidence.date, sources: votes.map(v => v.source),
   });
   return unsupportedVotes(evidence.date, votes, rows).length === 0;
 }

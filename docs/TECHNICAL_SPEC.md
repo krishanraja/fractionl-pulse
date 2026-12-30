@@ -414,6 +414,8 @@ DataForSEO supply-intent Trends (`serpapi_supply_trends`) was retired 2026-09-21
 
 **Method v2, since 2026-10-26** (`calculateV2` in `supabase/functions/calculate-fwi/v2.ts`): one vote per source, the mean of its rows that day; a missing source holds its last vote for up to 7 days; each pillar is the mean of its votes; the weighted sum takes the fixed link of -9.5 measured at the seam and is rounded to a whole number. The band is the interquartile range of 500 seeded draws that resample each pillar's votes. A public account is at `/methodology`.
 
+**Method v3, built for 2027-01-11 and switched off:** LinkedIn counts score on a log scale to 1,000,000, and a missing LinkedIn or Adzuna role holds its own last answer for up to 7 days. `methodFor(date)` picks the method. The checks and the steps to switch it on are in [DATA_QUALITY_STRATEGY.md](DATA_QUALITY_STRATEGY.md) section 8.
+
 **Method v1, until 2026-10-25:**
 
 ```

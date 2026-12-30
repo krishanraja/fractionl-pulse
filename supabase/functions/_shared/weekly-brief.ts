@@ -36,7 +36,7 @@ function weekText(start: string, delta: number | null) {
 export function weeklyMarkdown(brief: WeeklyBrief) {
   const { date, overall, demand, supply, culture, confidence, delta, previous_date: prior,
     movers: roles, sources_healthy: healthy, source_count_note: caveat, methodology_url: methodUrl } = brief;
-  const p = { ...publicationDetails(overall, brief.band, confidence, brief.carried, brief.votes_cast),
+  const p = { ...publicationDetails(date, overall, brief.band, confidence, brief.carried, brief.votes_cast),
     freshness: brief.freshness, citation: brief.citation, url: brief.url };
   const weekStart = addDays(date, -7);
   const weekly = brief.week.delta;

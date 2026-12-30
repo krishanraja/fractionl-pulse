@@ -14,7 +14,7 @@
 //        per source: window, last accepted reading, lags, the consumer's last
 //        receipt, and one state (see CoverageState).
 
-import { validVotes, METHOD_V2_ID } from './fwi-method.ts';
+import { METHODS, validVotes } from './fwi-method.ts';
 import { flaggedObservation, fraction, validBand } from './reading.ts';
 import { entryFor, membership } from './source-registry.ts';
 
@@ -122,7 +122,7 @@ export function toExportRow(r: RevisionRow): ExportRow {
     // or extra keys in a vote must never enter a downstream receipt.
     if (fraction(md.confidence)) provenance.coverage = md.confidence;
     const method = md.method as { id?: string } | null;
-    if (method?.id === METHOD_V2_ID) provenance.method_id = method.id;
+    if (method && METHODS.some(m => m.id === method.id)) provenance.method_id = method.id;
     if (validBand(num(r.normalized_value), md.band)) {
       provenance.band = { low: md.band.low, high: md.band.high };
     }

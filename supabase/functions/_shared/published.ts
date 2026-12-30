@@ -1,8 +1,8 @@
 // One contract for a stored reading shown to a person or served as data.
 // The public checker uses the same reconstruction with API-shaped votes.
 import {
-  addDays, band, compositeFromVotes, coverageFor, LINK_WINDOW_DAYS, METHOD_V2_EFFECTIVE,
-  METHOD_V2_ID, validVotes, V2_SOURCES, type SourceVote, type Pillar,
+  addDays, band, compositeFromVotes, coverageFor, methodFor, METHODS, METHOD_V2_EFFECTIVE,
+  validVotes, V2_SOURCES, type SourceVote, type Pillar,
 } from './fwi-method.ts';
 import { calendarDay, flaggedObservation, fraction, indexValue, validBand } from './reading.ts';
 import type { SeamRecord } from './calculation.ts';
@@ -45,13 +45,14 @@ export interface PublishedRow {
   };
 }
 
-// Fixed on 26 October 2026. A replotted series can still reproduce a band
+// Each method's link is fixed at its seam. A replotted series can still reproduce a band
 // and a total, so checking only the numeric shape cannot prove continuity.
 export function linkedMethod(value: unknown): value is Method {
   const m = value as Method | undefined, w = m?.link_window;
-  return m?.id === METHOD_V2_ID && m.effective === METHOD_V2_EFFECTIVE &&
-    m.link_offset === -9.5 && w?.n === LINK_WINDOW_DAYS &&
-    w.first === '2026-09-28' && w.last === '2026-10-25' &&
+  const known = METHODS.find(k => k.id === m?.id);
+  return !!m && !!known && m.effective === known.effective &&
+    m.link_offset === known.link_offset && w?.n === known.link_window.n &&
+    w.first === known.link_window.first && w.last === known.link_window.last &&
     !flaggedObservation(m) && !flaggedObservation(w);
 }
 
@@ -60,7 +61,7 @@ export function linkedMethod(value: unknown): value is Method {
 export function matchesComposite(
   day: string, method: Method, votes: SourceVote[], overall: number, bounds: Bounds, levels: Levels, weights: Weights,
 ): boolean {
-  if (!linkedMethod(method) || day < method.effective || !validBand(overall, bounds) ||
+  if (!linkedMethod(method) || day < method.effective || method.id !== methodFor(day).id || !validBand(overall, bounds) ||
       !validVotes(votes, day, 'api') || !votes.some(v => !v.carried)) return false;
   const c = compositeFromVotes(votes);
   if (c.pillars.demand === null || c.pillars.culture === null) return false;
@@ -134,18 +135,15 @@ export function publishedReading(value: unknown, now = new Date()): value is Pub
 }
 
 // Never substitute a neighbouring date or compare across a changed link.
-// The fixed v2 seam links earlier composite levels. Component definitions
-// changed at the seam, so the client omits cross-method pillar deltas.
+// Each fixed link joins the composite levels across its seam, so readings of
+// two verified methods compare. Component definitions change at a seam, so the client omits cross-method pillar deltas.
 export function comparableDay(latest: PublishedRow, previous: unknown, now = new Date()): previous is PublishedRow {
   return comparableAt(latest, previous, addDays(latest.date, -30), now);
 }
 
 export function comparableAt(latest: PublishedRow, previous: unknown, date: string, now = new Date()): previous is PublishedRow {
   if (!publishedReading(previous, now) || previous.date !== date || date >= latest.date) return false;
-  if (previous.date < METHOD_V2_EFFECTIVE) return true;
-  const a = latest.metadata?.method, b = previous.metadata?.method;
-  return !!a && !!b && a.link_offset === b.link_offset &&
-    a.link_window.first === b.link_window.first && a.link_window.last === b.link_window.last && a.link_window.n === b.link_window.n;
+  return previous.date < METHOD_V2_EFFECTIVE || linkedMethod(latest.metadata?.method);
 }
 
 export function change(current: number | null, previous?: number | null): number | null {

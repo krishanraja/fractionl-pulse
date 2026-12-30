@@ -1,4 +1,4 @@
-import { addDays, METHOD_V2_EFFECTIVE, PILLAR_WEIGHTS, V2_SOURCES } from '../../supabase/functions/_shared/fwi-method.ts';
+import { addDays, METHOD_V2_EFFECTIVE, methodId, PILLAR_WEIGHTS, V2_SOURCES } from '../../supabase/functions/_shared/fwi-method.ts';
 import { archiveReading, change, comparableDay, publishedReading, type ArchiveRow } from '../../supabase/functions/_shared/published.ts';
 import { calendarDay, fraction } from '../../supabase/functions/_shared/reading.ts';
 import { interpretationBasis } from '../../supabase/functions/_shared/interpretation.ts';
@@ -35,7 +35,7 @@ export function dashboardReading(rows: unknown, now = new Date(), target: string
   const previous = !archivedEstimate && latest.momentum_score !== null && comparableDay(
     { ...latest, momentum_score: latest.momentum_score }, prior, now,
   ) ? prior : null;
-  const comparable = previous && (previous.date >= METHOD_V2_EFFECTIVE) === (latest.date >= METHOD_V2_EFFECTIVE)
+  const comparable = previous && methodId(previous.date) === methodId(latest.date)
     ? previous : null;
   const recent = Array.from({ length: 7 }, (_, i) => addDays(latest.date, i - 6));
   const measured = recent.flatMap(day => {

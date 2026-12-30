@@ -25,6 +25,7 @@ export async function postgres() {
   await db.exec(migration('031'));
   await db.exec(migration('032'));
   await db.exec(migration('033'));
+  await db.exec(migration('034'));
   return db;
 }
 

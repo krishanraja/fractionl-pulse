@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { signalWindow } from '../_shared/signal-window.ts';
 import { BACKSTOP_CALLER, mayWriteScore, missingInputs, scoredSource } from '../_shared/backstop.ts';
-import { METHOD_V2_EFFECTIVE, METHOD_V2_ID, V2_SOURCES } from '../_shared/fwi-method.ts';
+import { METHOD_V2_EFFECTIVE, methodFor, V2_SOURCES } from '../_shared/fwi-method.ts';
 import { FREE_PROMOTED, type FreeInput } from '../_shared/free-inputs.ts';
 import type { HealthReceipt } from './repair.ts';
 import { samePublication, storedResult } from '../_shared/calculation.ts';
@@ -215,7 +215,7 @@ export async function writeScore(client: SupabaseClient, day: string, force: boo
       continue;
     }
     const body = await res.json().catch(() => null);
-    if (day >= METHOD_V2_EFFECTIVE ? !calculationReceipt(body, day, METHOD_V2_ID) :
+    if (day >= METHOD_V2_EFFECTIVE ? !calculationReceipt(body, day, methodFor(day).id) :
         body?.date !== day || !indexValue(body?.overall_score) || body?.error) {
       throw new Error('Invalid calculation receipt');
     }

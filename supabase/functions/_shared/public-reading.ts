@@ -1,6 +1,6 @@
 // Public API response as consumed by the build, link previews and the
 // publication checks. Reconstruct the composite without a privileged read.
-import { addDays, coverageFor, type Pillar, type SourceVote, validVotes } from './fwi-method.ts';
+import { addDays, coverageFor, METHOD_V2_EFFECTIVE, type Pillar, type SourceVote, validVotes } from './fwi-method.ts';
 import { citationText, SITE } from './publication.ts';
 import { label } from './calculation.ts';
 import { linkedMethod, matchesComposite } from './published.ts';
@@ -111,7 +111,7 @@ export function exactChange({ meta, score }: Current) {
   const delta = score.delta30d;
   return comparison === addDays(meta.asOf, -30) && typeof delta === 'number' &&
     indexValue(score.overall - delta) &&
-    (comparison >= meta.method.effective
+    (comparison >= METHOD_V2_EFFECTIVE
       ? Number.isInteger(delta)
       : Math.abs(delta * 10 - Math.round(delta * 10)) < 1e-8);
 }

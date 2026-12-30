@@ -1,7 +1,7 @@
 # Data Quality & Evolution Strategy
 
 **Status:** Active. **Owner:** Krish. **Adopted:** 2026-09-21.
-**Waiting for a decision:** [section 7](#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier), 28 December 2026.
+**Waiting for a decision:** [section 7](#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier), 28 December 2026, and going live with method v3, [section 8](#8-method-v3-the-entry-checks-and-how-it-goes-live).
 **Companion:** `docs/WEEKLY_PIPELINE_AUDIT.md` (is it working) — this file is
 *is it getting better*. The two are deliberately separate; see §6.
 
@@ -620,7 +620,7 @@ number means, and that is his call and not an agent's.
 
 ## 7. Proposal, 28 December 2026: an input stuck at 100, and three inputs on one supplier
 
-**Status:** a proposal waiting for Krish. Nothing in this section is built, and no published number changes until he decides. Both parts change the method, so both need a new method version.
+**Status:** Krish asked for the new scoring to be built on 30 December. It is built and switched off: section 8 has the entry checks and the steps to switch it on. The supplier questions below still wait for him.
 
 ### The first problem: the LinkedIn input can no longer move
 
@@ -698,7 +698,54 @@ About half of the index's daily movement came from which Adzuna roles answered. 
 ### What Krish has to decide
 
 1. Done on 30 December: the free replay of options A and B on the stored counts.
-2. After the replay, which option becomes the new method version, and from which Monday. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
+2. Ruled on 30 December: option B, with missing roles held, built for Monday 11 January 2027. Whether it goes live is still his decision, on the entry checks in section 8. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
 3. Whether to apply for the Google Trends API. The application is made in his name.
 4. Whether a second supplier may be collected in the test lane, and with what monthly limit. Recommended: SerpApi's free plan, $0.
 5. Whether a stand-in may ever count towards the published index on a day the first supplier fails, and if so how the two are put on one scale.
+
+## 8. Method v3: the entry checks, and how it goes live
+
+**Status, 30 December 2026:** built, tested and switched off. Until `V3_LINK` in `supabase/functions/_shared/fwi-method.ts` is set, every date is calculated by method v2. Published readings stay as they are in either case.
+
+From Monday 11 January 2027, method v3 changes two rules:
+
+1. A LinkedIn profile count is scored on a log scale that reaches 100 at 1,000,000 profiles, in place of 10,000. The score is worked out from the stored count when the vote is calculated, so no stored row changes.
+2. A role that does not answer keeps its own last answer for up to seven days: CFO, CMO, CTO and COO for LinkedIn, and those four plus CRO and interim CEO for Adzuna. A reading names each held role and the date of its answer in its stored record.
+
+### Entry checks on the 28 published days from 3 to 30 December
+
+`node scripts/seam-v3.mjs` prints these from public data. It keeps every published vote and changes only the two inputs above.
+
+| Check | LinkedIn, new scale | Adzuna, roles held |
+|---|---|---|
+| 0. It measures what it claims | Not shown. No sample of the matched profiles has been reviewed, and a count that grows 49% in 25 days is probably not all real people | Not reviewed. The searches are unchanged |
+| 1. At least 28 days of dated answers | Pass: 40 days | Pass: 66 days |
+| 2. Every role moved, and none at 100 | Pass | **Fail:** the CFO role scored 100 on 17 of the 18 days it answered, and the CRO role never moved |
+| 3. It adds information (below 0.8 against every other input, on 7-day changes) | Pass, on thin evidence: 0.71 with Google Trends, from 13 pairs of days | Pass: 0.48, from 59 pairs |
+| 4. It is not a series held out for validation | Pass | Pass |
+| 5. Impact measured | Below | Below |
+| 6. Krish rules | Open | Open |
+
+Both inputs already vote, so a failed check does not remove either one. The Adzuna failure is there today under method v2, and method v3 does not repair it.
+
+| Impact over the same 28 days | Method v2 | Method v3 |
+|---|---|---|
+| Index, average daily change | 1.6 | 0.6 |
+| Adzuna vote, average daily change | 9.8 | 0.3 |
+| LinkedIn vote, average daily change | 0 | 0.3 |
+
+The whole-number index would have differed on 20 of the 28 days. The largest difference was 5 points, on 13 December: 48 in place of 53. The link measures -8.2 points on this window, against -9.5 now. That is a preview. The final link uses 14 December to 10 January.
+
+### Going live
+
+The link cannot be final before the reading of 10 January is published at about 06:00 UTC, and the release has to be out before the run at 06:00 UTC on 11 January. After Krish says yes, in this order:
+
+1. Apply migration `034_method_v3.sql` to production. It can go in early: it accepts everything the current one accepts.
+2. After the 10 January reading is published, run `node scripts/seam-v3.mjs`. It must print FINAL LINK. Copy the record into `V3_LINK`.
+3. In the same release, update `api/_release.ts`, `public/openapi.json`, `public/product-truth.json`, `public/llms.txt`, the method page and the changelog. `scripts/method-switch.test.mjs` fails until each one carries the new method. The changelog entry is headed "11 January 2027: method v3" and states "Fixed on 10 January 2027: N points, measured over the 28 published days from 2026-12-14 to 2027-01-10".
+4. Merge, then confirm that the edge functions deployed.
+5. On 11 January, read back the reading, its method and its band.
+
+**If the release misses 06:00 UTC on 11 January, do not switch it on that day.** The day would already hold a v2 reading, which readers would then reject. Move the seam to Monday 18 January: change the date and the window in the method module, the migration and the tests, and measure the link again. That is one day after the last start that lets a 30-day streak finish by 15 February.
+
+**To undo it after it is live,** publish a new dated method. A return to v2 is refused by the database, because it would break the linked series.
