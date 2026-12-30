@@ -5,6 +5,7 @@ import { cronAllowed } from '../_cron-auth.js';
 import { WEIGHTED_INPUTS } from '../_release.js';
 import { interpretationReceipt } from '../../supabase/functions/_shared/interpretation.js';
 import { collectionReceipt, count, type IngestResult } from '../../supabase/functions/_shared/collection-receipt.js';
+import { publishedReading } from '../../supabase/functions/_shared/published.js';
 import { fraction } from '../../supabase/functions/_shared/reading.js';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -125,10 +126,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     result!.sources_healthy! < WEIGHTED_INPUTS.length || result!.fwi_result!.confidence < 1);
   const low = ingest.ok && (result!.confidence! < threshold || result!.sources_healthy! < floor);
   const missingInsights = ingest.ok && !kept && !insights.ok;
+  // A collection can end in an error after its reading is out. Look before
+  // the email says which happened. Null means the archive could not be read.
+  let reading: string | false | null = null;
+  if (!ingest.ok) {
+    try {
+      const response = await fetch(`${base}/rest/v1/fwi_scores?date=eq.${today}&select=*`,
+        { headers: rest, cache: 'no-store', signal: AbortSignal.timeout(4000) });
+      const rows = response.ok ? await response.json() : null;
+      if (Array.isArray(rows) && !rows.length) reading = false;
+      else if (Array.isArray(rows) && rows.length === 1 && publishedReading(rows[0]) && rows[0].date === today) {
+        const { overall_score: score, metadata } = rows[0];
+        reading = `${score} (${metadata!.band!.low} to ${metadata!.band!.high})`;
+      }
+    } catch { /* The email says that publication is unconfirmed. */ }
+  }
+  const subject = ingest.ok
+    ? missingInsights ? `Reading published for ${today}, but its written commentary failed`
+      : `Reading published for ${today}, but with too few inputs`
+    : reading ? `Reading published for ${today}, but some data collection failed`
+      : reading === false ? `No reading published yet for ${today}: data collection failed`
+        : `Data collection failed for ${today}, and we could not check whether a reading was published`;
   const problem = ingest.error ?? (missingInsights ? 'Insights unavailable' : null);
   const expected = !ingest.ok || missingInsights || low ? {
-    incident_id: cycle, severity: ingest.ok ? 'warning' : 'critical',
-    subject: `${ingest.ok ? 'Pipeline degraded' : 'Daily ingest failed'} for ${today}`,
+    incident_id: cycle, severity: ingest.ok || reading ? 'warning' : 'critical', subject,
   } as const : undefined;
   const recorded = await record({
     source: 'daily-cron', started_at: start, completed_at: new Date().toISOString(),
@@ -146,7 +167,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let warning: Alert | null = null;
   if (expected || !recorded) {
     const details: Record<string, unknown> = {
-      Date: today, Attempts: ingest.attempts, Error: problem || 'None',
+      Date: today,
+      ...(ingest.ok ? {} : { 'Published reading': reading || (reading === false ? 'None yet. The 08:00 UTC run tries again' : 'Could not check') }),
+      Attempts: ingest.attempts, Error: problem || 'None',
       'Run recorded': recorded, 'Insights attempted': insights.attempts,
     };
     if (low) {

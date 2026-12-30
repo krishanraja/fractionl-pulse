@@ -193,7 +193,7 @@ Pick one part, from the top unless you have a reason. Read its entry. Follow [Th
 | 24 December 2026 | The operations guide was missing from both document lists, and four guides were never checked for broken links | `npm run docs:audit` reads the whole folder and both lists |
 | 1 December 2026 | Every role of one input passed the top of its scale, so it stopped moving | No check yet. The daily score notices after 28 days. A daily notice when every role reads 100 would take one |
 | 22 December 2026 | A rule changed with no changelog entry (8340ea7) | No check yet |
-| 28 to 30 December 2026 | Our 25 second limit cut off nine paid LinkedIn searches, and each day was emailed as a failed ingest although its reading was published | The limit is 50 seconds, held inside the collector budget by `supabase/functions/_shared/dataforseo.test.ts`. Nothing yet corrects the wording of the email |
+| 28 to 30 December 2026 | Our 25 second limit cut off nine paid LinkedIn searches, and each day was emailed as a failed ingest although its reading was published | The limit is 50 seconds, held inside the collector budget by `supabase/functions/_shared/dataforseo.test.ts`. Since 30 December the email checks the archive and says whether the reading was published, held by `scripts/daily-ingest.test.mjs` |
 | 26 October to 30 December 2026 | One input averaged only the roles that answered, so an outage moved its value from 29 to 77.5 | No check yet |
 
 ## Open
