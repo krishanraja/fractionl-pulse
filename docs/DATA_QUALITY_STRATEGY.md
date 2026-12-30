@@ -1,7 +1,7 @@
 # Data Quality & Evolution Strategy
 
 **Status:** Active. **Owner:** Krish. **Adopted:** 2026-09-21.
-**Waiting for a decision:** [section 7](#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier), 28 December 2026, and going live with method v3, [section 8](#8-method-v3-the-entry-checks-and-how-it-goes-live).
+**Waiting for a decision:** [section 7](#7-proposal-28-december-2026-an-input-stuck-at-100-and-three-inputs-on-one-supplier), 28 December 2026.
 **Companion:** `docs/WEEKLY_PIPELINE_AUDIT.md` (is it working) — this file is
 *is it getting better*. The two are deliberately separate; see §6.
 
@@ -698,14 +698,14 @@ About half of the index's daily movement came from which Adzuna roles answered. 
 ### What Krish has to decide
 
 1. Done on 30 December: the free replay of options A and B on the stored counts.
-2. Ruled on 30 December: option B, with missing roles held, built for Monday 11 January 2027. Whether it goes live is still his decision, on the entry checks in section 8. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
+2. Ruled on 30 December: option B, with missing roles held, built for Monday 11 January 2027. He ruled the same day that it goes live, on the entry checks in section 8. The streak can only start once this input moves again. To finish 30 days by 15 February 2027 it has to start by 17 January, so a seam after that date misses the target.
 3. Whether to apply for the Google Trends API. The application is made in his name.
 4. Whether a second supplier may be collected in the test lane, and with what monthly limit. Recommended: SerpApi's free plan, $0.
 5. Whether a stand-in may ever count towards the published index on a day the first supplier fails, and if so how the two are put on one scale.
 
 ## 8. Method v3: the entry checks, and how it goes live
 
-**Status, 30 December 2026:** built, tested and switched off. Until `V3_LINK` in `supabase/functions/_shared/fwi-method.ts` is set, every date is calculated by method v2. Published readings stay as they are in either case.
+**Status, 30 December 2026:** Krish ruled that it goes live on Monday 11 January 2027, on the entry checks below. It is built, tested and switched off until its link is measured on 10 January. Migration 034 was applied to production on 30 December. Until `V3_LINK` in `supabase/functions/_shared/fwi-method.ts` is set, every date is calculated by method v2. Published readings stay as they are in either case.
 
 From Monday 11 January 2027, method v3 changes two rules:
 
@@ -724,7 +724,7 @@ From Monday 11 January 2027, method v3 changes two rules:
 | 3. It adds information (below 0.8 against every other input, on 7-day changes) | Pass, on thin evidence: 0.71 with Google Trends, from 13 pairs of days | Pass: 0.48, from 59 pairs |
 | 4. It is not a series held out for validation | Pass | Pass |
 | 5. Impact measured | Below | Below |
-| 6. Krish rules | Open | Open |
+| 6. Krish rules | Yes, 30 December | Yes, 30 December, knowing check 2 fails |
 
 Both inputs already vote, so a failed check does not remove either one. The Adzuna failure is there today under method v2, and method v3 does not repair it.
 
@@ -738,9 +738,9 @@ The whole-number index would have differed on 20 of the 28 days. The largest dif
 
 ### Going live
 
-The link cannot be final before the reading of 10 January is published at about 06:00 UTC, and the release has to be out before the run at 06:00 UTC on 11 January. After Krish says yes, in this order:
+The link cannot be final before the reading of 10 January is published at about 06:00 UTC, and the release has to be out before the run at 06:00 UTC on 11 January. In this order:
 
-1. Apply migration `034_method_v3.sql` to production. It can go in early: it accepts everything the current one accepts.
+1. Done on 30 December: migration `034_method_v3.sql` is applied to production. It accepts everything the earlier one accepts, so method v2 keeps publishing.
 2. After the 10 January reading is published, run `node scripts/seam-v3.mjs`. It must print FINAL LINK. Copy the record into `V3_LINK`.
 3. In the same release, update `api/_release.ts`, `public/openapi.json`, `public/product-truth.json`, `public/llms.txt`, the method page and the changelog. `scripts/method-switch.test.mjs` fails until each one carries the new method. The changelog entry is headed "11 January 2027: method v3" and states "Fixed on 10 January 2027: N points, measured over the 28 published days from 2026-12-14 to 2027-01-10".
 4. Merge, then confirm that the edge functions deployed.
