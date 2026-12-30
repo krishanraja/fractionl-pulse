@@ -4,12 +4,23 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-30 (steward)
+
+- reconciled at `1fd6a90`: `NOW.md` re-stamped. Product commits since `f8f447a` are #153 (already recorded by the closeout fold), two canon and harness syncs, and the 2026-12-28 and 2026-12-29 citability lines (9.5/10, readings 48); `serpapi_linkedin` moves to 21 of 30 days clearing 2027-01-05 and `trial_trends` to 21 of 30, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
+- fixed: audit finding `too_long`; two dated bullets of "Where it is right now" rolled below into their own days.
+
 ## 2026-12-28 (steward)
 
 - reconciled at `f8f447a`: `NOW.md` re-stamped. Product commits since `907a2dd` are #148 and #151 (already recorded by the closeout folds) and the 2026-12-27 citability line (9.5/10, reading 47, band 42 to 51); `serpapi_linkedin` moves to 21 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
 - fixed: audit findings `too_long`, `recent_too_many` and `where_too_many`; four dated bullets (2026-12-24 and 2026-12-25) of "Where it is right now" and the 2026-12-09 and 2026-12-14 bullets rolled below into their own days.
 
+## 2026-12-27 (steward)
+
+- rolled from NOW.md: Four small faults on the live site are fixed, and no number, data source or account changed. A band at the very top or bottom of the scale now reads "91 to 100" and no longer "91 to100". On a phone, when there is no reading 30 days earlier to compare with, data coverage stands beside the date again under a long level name such as Contracting. The share card for pages with no reading now describes the index in the front page's own words and says it is free to read without an account. The design notes now name the drawing the band mark really follows: a day in the seven-day chart. The North Star number did not move and this work was not meant to move it. (2026-12-27)
+
 ## 2026-12-26 (steward)
+
+- rolled from NOW.md: Pulse has a new look on every page: pink chart paper, one 0 to 100 scale that every figure is read against, and one typeface, B612. It covers the dashboard, the role pages, the answers, the methodology, pricing, sign in, the page for a missing address, the share cards, the icons, the badge other sites can embed and the two emails. No number, data source, account or price changed. The North Star number did not move and this work was not meant to move it; it puts the citation and its button on the first screen beside the reading. One change for Krish to overrule if he wants: the role pages, the answers, the methodology and the changelog used to turn dark for a visitor whose computer or phone is set to dark, and now they stay on the same pink paper as every other page. (2026-12-26)
 
 - reconciled at `907a2dd`: `NOW.md` re-stamped. The only product commit since `137d200` is the 2026-12-26 citability line (9.5/10, reading 47, band 42 to 53); `serpapi_linkedin` moves to 20 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The canon sync (#147) touched only the canon block. The five stale stamps in the digest were not re-read.
 
