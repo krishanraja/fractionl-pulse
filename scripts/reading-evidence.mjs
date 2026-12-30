@@ -1,4 +1,4 @@
-import { METHOD_V2_ID, validVotes, unsupportedVotes } from '../supabase/functions/_shared/fwi-method.ts';
+import { methodFor, METHOD_V3_ID, validVotes, unsupportedVotes } from '../supabase/functions/_shared/fwi-method.ts';
 import { calendarDay, flaggedObservation, fraction } from '../supabase/functions/_shared/reading.ts';
 import { matchesMonthlyRecord } from '../supabase/functions/_shared/monthly-record.ts';
 import { label } from '../supabase/functions/_shared/calculation.ts';
@@ -25,7 +25,7 @@ export function linkPublished(page, method) {
   const n = method.link_offset;
   const w = method.link_window;
   const text = page.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-  const statement = `Fixed at the first v2 run: ${n >= 0 ? '+' : ''}${n} points, measured over the ${w.n} published days from ${w.first} to ${w.last}`;
+  const statement = `Fixed ${method.id === METHOD_V3_ID ? 'on 10 January 2027' : 'at the first v2 run'}: ${n >= 0 ? '+' : ''}${n} points, measured over the ${w.n} published days from ${w.first} to ${w.last}`;
   const start = text.indexOf(statement);
   return start >= 0 && /^(?:$|[\s,.])/.test(text.slice(start + statement.length));
 }
@@ -36,7 +36,7 @@ export function sameReading(history, current) {
   const rows = history.filter(row => row?.date === meta.asOf);
   if (rows.length !== 1) return false;
   const row = rows[0];
-  if (flaggedObservation(row) || row.method !== METHOD_V2_ID || row.method !== meta.method?.id || row.overall !== score.overall ||
+  if (flaggedObservation(row) || row.method !== methodFor(meta.asOf).id || row.method !== meta.method?.id || row.overall !== score.overall ||
       row.band?.low !== score.band.low || row.band?.high !== score.band.high) return false;
   if (!fraction(row.confidence) || row.confidence !== meta.dataCompleteness ||
       (row.label !== undefined && row.label !== label(row.overall))) return false;
@@ -59,8 +59,7 @@ export function sameReading(history, current) {
 // already exists. Reject ambiguous dates, methods and carried-vote lists.
 export function historicalReading(row, archive, method) {
   const day = row?.date, m = archive?.method;
-  if (flaggedObservation(archive) || !calendarDay(day) || day !== archive?.date || !linkedMethod(m) || !linkedMethod(method) ||
-      m.link_offset !== method.link_offset || ['n', 'first', 'last'].some(k => m.link_window[k] !== method.link_window[k]) ||
+  if (flaggedObservation(archive) || !calendarDay(day) || day !== archive?.date || !linkedMethod(m) || !linkedMethod(method) || m.id !== methodFor(day).id ||
       !validVotes(archive.votes, day, 'stored')) return null;
   const components = {};
   for (const p of ['demand', 'supply', 'culture']) {

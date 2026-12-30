@@ -26,6 +26,7 @@ import { dailyDiscrepancies, citingDay, displaysReading, linkedMethod, publicati
 import { dailyRows, dueReading } from './publication-evidence.mjs';
 import { releaseChecks, releaseRecords } from './official-evidence.mjs';
 import { historyGaps, validContributors } from './observations.mjs';
+import { EVIDENCE_DAYS } from '../supabase/functions/_shared/fwi-method.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://pulse.fractionl.ai';
@@ -79,7 +80,7 @@ if (calendarDay(asOf) && asOf >= SEAM) {
   const due = await dueReading(today, cur, history, SB, get);
   check('archive confirms the day due', !!due, publicationText(due) || `unverified ${today}`);
   const [rows, records, unconfirmed, methodPage] = await Promise.all([
-    dailyRows(SB, today, asOf, 14).catch(() => null), releaseRecords(), citationIssues(cur, due),
+    dailyRows(SB, today, asOf, EVIDENCE_DAYS).catch(() => null), releaseRecords(), citationIssues(cur, due),
     get(`${SITE}/methodology`, false),
   ]);
   check('dated citation opens the verified reading', !unconfirmed.length, unconfirmed.join(', ') || 'dated document confirmed');

@@ -2,7 +2,7 @@
 // observation delta for existing clients. Never relabel it as a weekly change.
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { addDays, METHOD_V2_EFFECTIVE } from '../_shared/fwi-method.ts';
+import { addDays, methodId } from '../_shared/fwi-method.ts';
 import { change, comparableAt, publishedReading, type PublishedRow } from '../_shared/published.ts';
 import { datedMovers } from '../_shared/movers.ts';
 import { currentInterpretation, interpretationBasis, withRoles } from '../_shared/interpretation.ts';
@@ -14,7 +14,7 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('
 
 function difference(current: PublishedRow, prior: PublishedRow | null) {
   // The seam links the two levels but the components changed definition.
-  const pillars = prior && (current.date >= METHOD_V2_EFFECTIVE) === (prior.date >= METHOD_V2_EFFECTIVE) ? prior : null;
+  const pillars = prior && methodId(current.date) === methodId(prior.date) ? prior : null;
   return {
     overall: change(current.overall_score, prior?.overall_score),
     demand: change(current.demand_score, pillars?.demand_score),

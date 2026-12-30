@@ -1,5 +1,5 @@
 import { publishedReading } from './published.ts';
-import { METHOD_V2_EFFECTIVE, METHOD_V2_ID, validVotes } from './fwi-method.ts';
+import { METHOD_V2_EFFECTIVE, methodFor, validVotes } from './fwi-method.ts';
 import { flaggedObservation, fraction, indexValue, validBand } from './reading.ts';
 
 export interface SeamRecord { id: string; effective: string; link_offset: number; link_window: { first: string; last: string; n: number }; computed_at: string }
@@ -17,13 +17,13 @@ export function storedResult(record: Record<string, unknown>, day: string, kept:
     throw new Error('Cannot verify the dated publication receipt');
   }
   const md = record.metadata as { method?: SeamRecord; band?: unknown; votes?: unknown; official_supply_via?: unknown; official_supply_error?: unknown } | null;
-  if (!md || flaggedObservation(record) || md.method?.id !== METHOD_V2_ID || record.date !== day || !fraction(record.confidence) ||
+  if (!md || flaggedObservation(record) || md.method?.id !== methodFor(day).id || record.date !== day || !fraction(record.confidence) ||
       !indexValue(record.overall_score) || !validBand(record.overall_score, md.band) ||
       !Array.isArray(md.votes) || !validVotes(md.votes, day, 'stored') || !md.votes.some(v => !v.carried)) {
     throw new Error('Cannot verify the dated publication receipt');
   }
   return {
-    success: true, dry_run: dryRun, kept, date: day, method: METHOD_V2_ID,
+    success: true, dry_run: dryRun, kept, date: day, method: md.method.id,
     overall_score: record.overall_score, band: { low: md.band.low, high: md.band.high }, label: label(record.overall_score),
     demand_score: record.demand_score, supply_score: record.supply_score, momentum_score: record.momentum_score,
     confidence: record.confidence, link_offset: md.method.link_offset, link_window: md.method.link_window,

@@ -1,7 +1,7 @@
 // One anonymous upstream read per call. Verify the returned evidence at
 // receipt time. A successful HTTP status can also be an HTML fallback.
 import { label } from '../_shared/calculation.ts';
-import { addDays, CARRY_FORWARD_DAYS, MEDIAN_VOTE_SOURCES, METHOD_V2_EFFECTIVE, METHOD_V2_ID, V2_SOURCES } from '../_shared/fwi-method.ts';
+import { addDays, CARRY_FORWARD_DAYS, MEDIAN_VOTE_SOURCES, METHOD_V2_EFFECTIVE, methodId, V2_SOURCES } from '../_shared/fwi-method.ts';
 import { historyStart } from '../_shared/http-input.ts';
 import { validTimes, verifiedItems } from '../_shared/interpretation.ts';
 import { citationText, SITE } from '../_shared/publication.ts';
@@ -44,7 +44,7 @@ function historical(row: unknown, from: string, to: string, now: Date) {
       supply_score: row.supply, momentum_score: row.culture, metadata: { data_quality: q },
     }, now);
   }
-  return row.method === METHOD_V2_ID && validBand(row.overall, row.band) && !flaggedObservation(row.band) &&
+  return row.method === methodId(row.date) && validBand(row.overall, row.band) && !flaggedObservation(row.band) &&
     indexValue(row.culture) && object(q) && q.supply_simulation_tag == null &&
     (q.supply === undefined || q.supply === (row.supply === null ? 'unmeasured' : 'measured')) &&
     (q.culture === undefined || q.culture === 'measured') && Array.isArray(q.carried_votes) &&
@@ -65,7 +65,7 @@ function comparison(levels: Fields, prior: unknown, changes: unknown, date: stri
   for (const pillar of ['overall', 'demand', 'supply', 'culture']) {
     const value = changes[pillar];
     const level = levels[pillar];
-    if (prior === null || level === null || (pillar !== 'overall' && prior < METHOD_V2_EFFECTIVE)) {
+    if (prior === null || level === null || (pillar !== 'overall' && methodId(prior) !== methodId(date))) {
       if (value !== null) return false;
     } else if (value === null && pillar === 'supply') {
       continue; // The previous reading can lack supply.
@@ -83,7 +83,7 @@ export function verifiedWeekly(value: unknown, now: Date): value is WeeklyBrief 
   if (!calendarDay(date) || date < METHOD_V2_EFFECTIVE || date > dayOf(now) || value.freshness !== status(date, now) ||
       !indexValue(overall) || !validBand(overall, band) || flaggedObservation(band) || !fraction(confidence) ||
       !indexValue(value.demand) || !optional(value.supply) || !indexValue(value.culture) ||
-      value.method !== METHOD_V2_ID || value.url !== `${SITE}/?week=${date}` ||
+      value.method !== methodId(date) || value.url !== `${SITE}/?week=${date}` ||
       value.citation !== citationText(date, overall, band, confidence, now) || value.methodology_url !== METHOD_URL ||
       value.tracked_inputs !== TRACKED.length || value.source_count_note !== CAVEAT ||
       (value.sources_healthy !== null && (!count(value.sources_healthy) ||

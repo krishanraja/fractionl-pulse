@@ -1,10 +1,12 @@
-// FWI method v2, for target dates on or after METHOD_V2_EFFECTIVE (2026-10-26).
+// FWI methods v2 and v3 (methodFor picks by date), for target dates from
+// METHOD_V2_EFFECTIVE (2026-10-26).
 // Days before the seam are computed by index.ts exactly as before; this file
 // never touches them. Method and rulings: ../_shared/fwi-method.ts and
 // docs/CITABILITY.md "Rulings".
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
-  COMPLETENESS_WEIGHTS_V2, coverageFor, LINK_WINDOW_DAYS, METHOD_V2_EFFECTIVE, METHOD_V2_ID, PILLAR_WEIGHTS, RETIRED_AT_V2,
+  COMPLETENESS_WEIGHTS_V2, coverageFor, EVIDENCE_DAYS, HELD_ROLES, LINK_WINDOW_DAYS, METHOD_V2_EFFECTIVE,
+  METHOD_V2_ID, METHOD_V3_ID, methodFor, PILLAR_WEIGHTS, RETIRED_AT_V2, roleHold,
   addDays, band, compositeFromVotes, linkOffset, officialScore, votesFor, yoy,
   dailySourceValue, distinctObservations, type SignalRow, V2_SOURCES,
 } from '../_shared/fwi-method.ts';
@@ -81,21 +83,31 @@ async function seamRecord(supabase: SupabaseClient, rows: SignalRow[]): Promise<
   return { id: METHOD_V2_ID, effective: METHOD_V2_EFFECTIVE, link_offset: offset, link_window: { first: days[0], last: days.at(-1)!, n }, computed_at: new Date().toISOString() };
 }
 
+function heldRoles(date: string, rows: SignalRow[]) {
+  const byDay = Object.groupBy(rows, r => r.date) as Record<string, SignalRow[]>;
+  return Object.keys(HELD_ROLES).flatMap(source => roleHold(date, source, byDay)
+    .filter(r => r.asOf !== date).map(r => ({ source, role: r.role, as_of: r.asOf })));
+}
+
 export async function calculateV2(supabase: SupabaseClient, targetDate: string, opts: { dryRun?: boolean; force?: boolean } = {}) {
   if (!opts.dryRun && !opts.force) {
     const { data, error } = await supabase.from('fwi_scores').select('*').eq('date', targetDate).maybeSingle();
     if (error) throw error;
     if (data) return { status: 200, body: storedResult(data, targetDate, true) };
   }
-  const link = await fixedLink(supabase);
+  const method = methodFor(targetDate);
+  // v3 carries its measured link in the method module. v2 reads it back from
+  // the first v2 row, or measures it once when no such row exists.
+  const link: SeamRecord | null = method.id === METHOD_V2_ID ? await fixedLink(supabase)
+    : { ...method, computed_at: new Date().toISOString() };
   const linkFrom = addDays(METHOD_V2_EFFECTIVE, -(LINK_WINDOW_DAYS + 3));
   const start = !link && linkFrom < targetDate ? linkFrom : targetDate;
-  const from = addDays(start, -14);
+  const from = addDays(start, -EVIDENCE_DAYS);
   const stored = await signalsBetween(supabase, from, targetDate);
   const todays = stored.filter((r) => r.date === targetDate);
-  if (todays.length === 0) return { status: 404, body: { error: 'No signals found', date: targetDate, method: METHOD_V2_ID } };
-  if (!Object.keys(dailySourceValue(todays)).length) {
-    return { status: 422, body: { error: 'No current measured source votes', date: targetDate, method: METHOD_V2_ID } };
+  if (todays.length === 0) return { status: 404, body: { error: 'No signals found', date: targetDate, method: method.id } };
+  if (!Object.keys(dailySourceValue(todays, method.id)).length) {
+    return { status: 422, body: { error: 'No current measured source votes', date: targetDate, method: method.id } };
   }
   const official = link ? { rows: [], via: null, error: undefined } : await officialRows(stored, from, targetDate);
   const rows = [...stored, ...official.rows];
@@ -106,13 +118,13 @@ export async function calculateV2(supabase: SupabaseClient, targetDate: string, 
   // The storage contract admits unmeasured supply with redistributed
   // weight. Both of the other pillars are mandatory, including in preview.
   if (c.pillars.demand == null || c.pillars.culture == null) {
-    return { status: 422, body: { error: 'Insufficient demand or culture evidence', date: targetDate, method: METHOD_V2_ID } };
+    return { status: 422, body: { error: 'Insufficient demand or culture evidence', date: targetDate, method: method.id } };
   }
   const linked = Math.round((c.raw + seam.link_offset) * 10) / 10;
   const overall = Math.round(linked);
   const b = band(votes, seam.link_offset, targetDate);
   if (!validBand(overall, b)) {
-    return { status: 422, body: { error: 'Index or band outside the publication range', date: targetDate, method: METHOD_V2_ID } };
+    return { status: 422, body: { error: 'Index or band outside the publication range', date: targetDate, method: method.id } };
   }
   const round = (x: number | null) => (x == null ? null : Math.round(x));
 
@@ -132,7 +144,7 @@ export async function calculateV2(supabase: SupabaseClient, targetDate: string, 
     momentum_score: round(c.pillars.culture),
     weights: c.weights,
     confidence,
-    notes: `${label(overall)} - ${votes.length} source votes (method ${METHOD_V2_ID})`,
+    notes: `${label(overall)} - ${votes.length} source votes (method ${method.id})`,
     metadata: {
       method: seam,
       band: { low: b.low, high: b.high, method: 'interquartile range of 500 seeded draws resampling each pillar\'s source votes' },
@@ -152,6 +164,8 @@ export async function calculateV2(supabase: SupabaseClient, targetDate: string, 
         supply_signal_count: count('supply'),
         culture_signal_count: count('culture'),
         carried_votes: votes.filter((v) => v.carried).map((v) => v.source),
+        // v3 only: which roles stood on an earlier answer, and its date.
+        ...(method.id === METHOD_V3_ID ? { held_roles: heldRoles(targetDate, rows) } : {}),
       },
     },
   };

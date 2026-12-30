@@ -3,7 +3,7 @@ import { reading } from './fixtures/reading.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { EXPECTED_METHOD, SCORED_INPUTS, WEIGHTED_INPUTS } from '../api/_release.ts';
-import { METHOD_V2_ID, V2_SOURCES } from '../supabase/functions/_shared/fwi-method.ts';
+import { METHODS, V2_SOURCES } from '../supabase/functions/_shared/fwi-method.ts';
 import { COMPLETENESS_WEIGHTS_V2 } from '../supabase/functions/calculate-fwi/v2.ts';
 
 Object.assign(process.env, {
@@ -63,7 +63,7 @@ function mockCron(t, { patch, calculator, alert, code, info, suppress, logFailed
 }
 
 test('the Vercel monitoring contract matches the Edge calculation', () => {
-  assert.equal(EXPECTED_METHOD, METHOD_V2_ID);
+  assert.equal(EXPECTED_METHOD, METHODS.at(-1).id);
   assert.deepEqual(new Set(SCORED_INPUTS), new Set(Object.keys(V2_SOURCES)));
   assert.deepEqual(new Set(WEIGHTED_INPUTS), new Set(Object.keys(COMPLETENESS_WEIGHTS_V2)));
 });

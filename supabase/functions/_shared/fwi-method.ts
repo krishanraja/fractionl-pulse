@@ -15,6 +15,30 @@ import { calendarDay, flaggedObservation, indexValue } from './reading.ts';
 export const METHOD_V2_EFFECTIVE = '2026-10-26';
 export const METHOD_V2_ID = 'fwi-v2-2026-10-26';
 
+// Method v3 (Ruling, Krish, 2026-12-30), docs/DATA_QUALITY_STRATEGY.md section 7:
+//   1. LinkedIn profiles score on a log scale that tops out at 1,000,000, not
+//      10,000. Every role had scored 100 every day since late November.
+//   2. A role missing from LinkedIn or Adzuna keeps its own last answer for up
+//      to 7 days, so the vote no longer moves because a role failed to answer.
+// Its link is measured over the 28 published days before the seam, which do not
+// all exist until 10 January. While V3_LINK is null, v3 is off and every date
+// keeps v2. To switch it on: node scripts/seam-v3.mjs, then paste its record.
+export interface MethodLink {
+  id: string; effective: string; link_offset: number;
+  link_window: { n: number; first: string; last: string };
+}
+export const METHOD_V3_EFFECTIVE = '2027-01-11';
+export const METHOD_V3_ID = 'fwi-v3-2027-01-11';
+export const V3_LINK: MethodLink | null = null;
+export const V2_LINK: MethodLink = {
+  id: METHOD_V2_ID, effective: METHOD_V2_EFFECTIVE, link_offset: -9.5,
+  link_window: { n: 28, first: '2026-09-28', last: '2026-10-25' },
+};
+// In date order. A reading must carry the record of the method for its date.
+export const METHODS: MethodLink[] = V3_LINK ? [V2_LINK, V3_LINK] : [V2_LINK];
+export const methodFor = (day: string): MethodLink => METHODS.filter(m => m.effective <= day).pop() ?? V2_LINK;
+export const methodId = (day: string) => day < METHOD_V2_EFFECTIVE ? 'fwi-v1' : methodFor(day).id;
+
 export const PILLAR_WEIGHTS = { demand: 0.5, supply: 0.2, culture: 0.3 } as const;
 export type Pillar = keyof typeof PILLAR_WEIGHTS;
 
@@ -71,6 +95,14 @@ export const REPLACED_AT_V2 = ['hn', 'wikipedia_pageviews'] as const;
 export const CARRY_FORWARD_DAYS = 7;
 export const MEDIAN_VOTE_SOURCES: Record<string, number> = { serpapi_linkedin: 14 };
 export const LINK_WINDOW_DAYS = 28;
+// The roles v3 holds, and the days of rows a vote can rest on: a 14-day median
+// whose oldest day can hold a role from 6 days before it.
+export const HELD_ROLES: Record<string, string[]> = {
+  adzuna: ['cfo', 'cmo', 'cto', 'coo', 'cro', 'ceo'],
+  serpapi_linkedin: ['cfo', 'cmo', 'cto', 'coo'],
+};
+export const EVIDENCE_DAYS = 14 + CARRY_FORWARD_DAYS - 1;
+export const profileScore = (count: number) => Math.min(100, Math.round(Math.log10(count + 1) / 6 * 100));
 export const BOOTSTRAP_DRAWS = 500;
 
 export interface SignalRow {
@@ -125,14 +157,17 @@ export function distinctObservations(rows: SignalRow[]): SignalRow[] {
     !(row.source === 'serpapi_jobs' && row.category === 'aggregate' && unreliableTotals.has(row.date)));
 }
 
-export function dailySourceValue(rows: SignalRow[]): Record<string, number> {
+export function dailySourceValue(rows: SignalRow[], method = METHOD_V2_ID): Record<string, number> {
+  const v3 = method === METHOD_V3_ID;
   const by: Record<string, { roles: number[]; agg: number[] }> = {};
   for (const r of distinctObservations(rows)) {
     if (!Object.prototype.hasOwnProperty.call(V2_SOURCES, r.source)) continue;
     if (!Number.isFinite(r.raw_value)) continue;
     if (EMPTY_MEANS_MISSING.includes(r.source) && (r.raw_value == null || !Number.isFinite(r.raw_value) || r.raw_value <= 0)) continue;
-    const v = r.normalized_value;
+    let v = r.normalized_value;
     if (v == null || !Number.isFinite(v) || v < 0 || v > 100) continue;
+    if (v3 && HELD_ROLES[r.source] && !HELD_ROLES[r.source].includes(r.category)) continue;
+    if (v3 && r.source === 'serpapi_linkedin') v = profileScore(r.raw_value!);
     const b = (by[r.source] ||= { roles: [], agg: [] });
     (r.category === 'aggregate' ? b.agg : b.roles).push(v);
   }
@@ -163,20 +198,44 @@ export function validVotes(votes: unknown, day: string, format: 'api' | 'stored'
   return true;
 }
 
-// Votes for `date`, from rows covering at least the 14 days before it.
-export function votesFor(date: string, rows: SignalRow[]): SourceVote[] {
+// v3: each role's newest value in the 7 days ending on `date`.
+export function roleHold(date: string, source: string, byDay: Record<string, SignalRow[]>) {
+  const roles: Array<{ role: string; value: number; asOf: string }> = [];
+  for (const role of HELD_ROLES[source]) {
+    for (let i = 0; i < CARRY_FORWARD_DAYS; i++) {
+      const asOf = addDays(date, -i);
+      const rows = (byDay[asOf] ?? []).filter(r => r.source === source && r.category === role);
+      const value = dailySourceValue(rows, METHOD_V3_ID)[source];
+      if (value !== undefined) { roles.push({ role, value, asOf }); break; }
+    }
+  }
+  return roles;
+}
+
+// Votes for `date`, from rows covering at least the EVIDENCE_DAYS ending on it.
+export function votesFor(date: string, rows: SignalRow[], method = methodFor(date).id): SourceVote[] {
   const byDay: Record<string, SignalRow[]> = {};
   for (const r of rows) if (calendarDay(r.date) && r.date <= date) (byDay[r.date] ||= []).push(r);
   const daily: Record<string, Record<string, number>> = {};
-  for (const [d, rs] of Object.entries(byDay)) daily[d] = dailySourceValue(rs);
+  for (const [d, rs] of Object.entries(byDay)) daily[d] = dailySourceValue(rs, method);
   const votes: SourceVote[] = [];
   for (const [source, pillar] of Object.entries(V2_SOURCES)) {
     const window = MEDIAN_VOTE_SOURCES[source];
+    const held = method === METHOD_V3_ID && HELD_ROLES[source];
+    if (held && !window) {
+      const roles = roleHold(date, source, byDay);
+      if (roles.length) {
+        const asOf = roles.map(r => r.asOf).sort().pop()!;
+        votes.push({ source, pillar, value: mean(roles.map(r => r.value)), asOf, carried: asOf !== date });
+      }
+      continue;
+    }
     if (window) {
       const vals: number[] = []; let last: string | null = null;
       for (let i = 0; i < window; i++) {
         const d = addDays(date, -i); const v = daily[d]?.[source];
-        if (v !== undefined) { vals.push(v); last ||= d; }
+        // A day counts only when at least one role answered on it.
+        if (v !== undefined) { vals.push(held ? mean(roleHold(d, source, byDay).map(r => r.value)) : v); last ||= d; }
       }
       if (vals.length) votes.push({ source, pillar, value: median(vals), asOf: last!, carried: last !== date });
       continue;

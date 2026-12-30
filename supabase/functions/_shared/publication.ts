@@ -1,5 +1,5 @@
 import { label } from './calculation.ts';
-import { METHOD_V2_EFFECTIVE, METHOD_V2_ID } from './fwi-method.ts';
+import { METHOD_V2_EFFECTIVE, methodId } from './fwi-method.ts';
 import { calendarDay, fraction, indexValue, isDueReading, validBand } from './reading.ts';
 import { TRACKED, VOTERS } from './source-health.ts';
 import { inputNames } from './input-names.ts';
@@ -31,7 +31,7 @@ export function publication(row: PublishedRow, now: Date) {
   const band = v2 && metadata?.band ? { low: metadata.band.low, high: metadata.band.high } : null;
   const carried = v2 ? (metadata?.votes ?? []).filter(v => v.carried)
     .map(({ source, as_of }) => ({ source, name: inputNames[source], as_of })) : [];
-  const details = publicationDetails(score, band, confidence, carried, v2 ? metadata!.votes!.length : null);
+  const details = publicationDetails(date, score, band, confidence, carried, v2 ? metadata!.votes!.length : null);
   return {
     band, carried, ...details,
     url: `${SITE}/?week=${date}`,
@@ -45,13 +45,13 @@ export type Carried = { name: string; source: string; as_of: string };
 // The JSON brief contains enough evidence to reproduce the same Markdown
 // in the agent adapter without fetching or trusting a second document.
 export function publicationDetails(
-  score: number, band: Range | null, confidence: number, carried: Carried[], votes: number | null,
+  date: string, score: number, band: Range | null, confidence: number, carried: Carried[], votes: number | null,
 ) {
   const v2 = votes !== null;
   const held = carried.map(v => `${v.name} from ${v.as_of}`).join(', ');
   const coverage = `Weighted data coverage ${Math.round(confidence * 100)}%.${held ? ' Carried forward ' + held + '.' : ''}`;
   const count = v2 ? TRACKED.length : 20;
-  const method = v2 ? METHOD_V2_ID : 'fwi-v1';
+  const method = v2 ? methodId(date) : 'fwi-v1';
   const scope = v2
     ? `${count} tracked inputs. ${VOTERS.length} can enter the index and ${count - VOTERS.length} provide context. ${votes} contributed to this reading.`
     : 'The earlier method tracked 20 inputs with mixed availability. It published no band.';

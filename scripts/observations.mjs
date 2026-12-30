@@ -1,5 +1,5 @@
 // Citability and publication must judge the same signals as calculate-fwi.
-import { addDays, METHOD_V2_ID, V2_SOURCES, dailySourceValue } from '../supabase/functions/_shared/fwi-method.ts';
+import { addDays, methodFor, V2_SOURCES, dailySourceValue } from '../supabase/functions/_shared/fwi-method.ts';
 import { calendarDay, flaggedObservation, indexValue, validBand } from '../supabase/functions/_shared/reading.ts';
 
 export const MONTHLY = ['census_bfs_pbs', 'bls_incorporated'];
@@ -10,7 +10,7 @@ export function historyGaps(history, date, seam) {
   const days = new Map();
   for (const row of history) {
     if (!calendarDay(row?.date) || flaggedObservation(row)) continue;
-    const valid = row.date >= seam ? row.method === METHOD_V2_ID && validBand(row.overall, row.band) : indexValue(row.overall);
+    const valid = row.date >= seam ? row.method === methodFor(row.date).id && validBand(row.overall, row.band) : indexValue(row.overall);
     // Two incompatible observations for one date are not one reliable reading.
     days.set(row.date, !days.has(row.date) && valid);
   }
@@ -26,7 +26,7 @@ export function dailyEvidence(rows, source, today) {
   }
   const values = new Map();
   for (const [day, batch] of byDay) {
-    const value = dailySourceValue(batch)[source];
+    const value = dailySourceValue(batch, methodFor(today).id)[source];
     if (value !== undefined) values.set(day, value);
   }
   const missed = Array.from({ length: 30 }, (_, i) => addDays(today, i - 29)).filter(day => !values.has(day));
