@@ -1,8 +1,8 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2026-12-30
-head: 1fd6a90
+as_of: 2026-12-31
+head: f1221ac
 lifecycle: live
 production_url: https://pulse.fractionl.ai
 state_doc: docs/DOCUMENTATION_GOVERNANCE.md
@@ -31,7 +31,7 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2026-12-30)
+## Where it is right now (as of 2026-12-31)
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-29, is 9.5/10 (reading 48, band 44 to 52); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 21 of 30 days (clears 2027-01-05), `trial_wikipedia` 25 (2027-01-09), `trial_trends` 21 (2027-01-20). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-20 at the earliest and reaches 30 days on 2027-02-18 (computed from the log).
 
@@ -58,9 +58,6 @@ Objection it answers: "One person with AI can prototype, but cannot run a data p
 - 2026-12-22 the public key shipped in the website was enough to start a paid collection or send an alert email, a single input failing at 06:00 was never tried again, a change to a shared file left indirect users undeployed, and an unknown address answered 200 with the home page.
 - 2026-12-21 2026-12-21 One busy answer failed the whole Wikipedia reading, so the last one was carried and the AI observatory's weekly report held on `pulse_not_collected`. The stored error was not read, so a passing failure is the likely cause, not a proven one.
 - 2026-12-21 Waiting for January would not have started the streak. The notes followed delivery dates, but `serpapi_linkedin` also stopped moving (first flagged in the 2026-12-20 score): its scale tops out at 10,000 profiles, the smallest role now counts about 45,000, and every role reads 100 every day.
-- 2026-12-20 An empty score feed can no longer turn the fallback zero into a contracting market on the dashboard. Stale readings carry a warning.
-- 2026-12-19 GitHub ran the 09:15 check up to 20 hours late, before the 06:00 ingest, and recorded 2026-12-11 to 2026-12-14 and 2026-12-16 at 8/10 with "missing: <that day>"; once the streak can start, one late run would have reset it. Those past lines are left as written.
-- 2026-12-15 AI assistants can read each public page as Markdown with exactly the words people see, and the site can count which assistants read it.
 
 
 ## What is next and what is waiting on Krish

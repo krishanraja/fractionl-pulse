@@ -4,6 +4,11 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2026-12-31 (steward)
+
+- reconciled at `f1221ac`: `NOW.md` re-stamped. Product commits since `1fd6a90` are #158, #159, #160 and #161 (already recorded by the closeout folds) and the 2026-12-30 citability line (9.5/10).
+- fixed: audit finding `recent_too_many`; the 2026-12-15, 2026-12-19 and 2026-12-20 bullets of "What changed recently" rolled below into their own days.
+
 ## 2026-12-30 (steward)
 
 - reconciled at `1fd6a90`: `NOW.md` re-stamped. Product commits since `f8f447a` are #153 (already recorded by the closeout fold), two canon and harness syncs, and the 2026-12-28 and 2026-12-29 citability lines (9.5/10, readings 48); `serpapi_linkedin` moves to 21 of 30 days clearing 2027-01-05 and `trial_trends` to 21 of 30, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
@@ -65,9 +70,13 @@ describes current behaviour; NOW.md and the state doc do.
 
 ## 2026-12-20
 
+- rolled from NOW.md: An empty score feed can no longer turn the fallback zero into a contracting market on the dashboard. Stale readings carry a warning.
+
 - rolled from NOW.md: Desktop and mobile dashboard checks now cover missing evidence and recovery to a dated reading. These checks used fixtures, not the live pipeline. (2026-12-20)
 
 ## 2026-12-19 (steward)
+
+- rolled from NOW.md: GitHub ran the 09:15 check up to 20 hours late, before the 06:00 ingest, and recorded 2026-12-11 to 2026-12-14 and 2026-12-16 at 8/10 with "missing: <that day>"; once the streak can start, one late run would have reset it. Those past lines are left as written.
 
 - reconciled at `15f3033`: `NOW.md` re-stamped. Product commits since `4969b78` are the false-green sweep (#118, already recorded by the closeout fold) and daily citability lines; the 2026-12-19 line (9.5/10, reading 50, band 45 to 54) shows `trial_trends` slipping to 24 of 30, so the earliest streak start moves to 2027-01-04 (inferred from the log, not re-run). The five stale stamps in the digest were not re-read.
 - fixed: audit finding `recent_too_old`; two bullets rolled below.
@@ -77,6 +86,8 @@ describes current behaviour; NOW.md and the state doc do.
 - rolled from NOW.md: The daily check, the scorer and the weekly audit judge the day whose reading is due (from 09:00 UTC, `scripts/publication-day.mjs`), so a late run no longer costs a point. Deploys diff from the last successful deploy and fail instead of rolling production back. All 23 repository functions were deployed from main on 2026-12-08 (`docs/history/LOG.md`) and the Radar set again on 2026-12-14 (run 49354684517). (2026-12-19)
 
 ## 2026-12-15 (steward)
+
+- rolled from NOW.md: AI assistants can read each public page as Markdown with exactly the words people see, and the site can count which assistants read it.
 
 - reconciled at `1d1bf1d`: `NOW.md` re-stamped. Product commits since `bafc749` are #110 and #111 (atomic weekly Radar generation, migration 027, already recorded in NOW.md by the closeout fold) and the daily citability line (2026-12-15, 8.5/10, reading 51 with band 47 to 55). Fixed a stale sentence that still called the Radar change unmerged. The five stale stamps in the digest were not re-read.
 
