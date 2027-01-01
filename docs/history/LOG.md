@@ -4,6 +4,11 @@ Newest first. Entries are written by the docs steward (see the steward link in
 NOW.md) and by humans doing the same job by hand. Nothing in this file
 describes current behaviour; NOW.md and the state doc do.
 
+## 2027-01-01 (steward)
+
+- reconciled at `9a42dd6`: `NOW.md` re-stamped. Product commits since `f1221ac` are the 2026-12-31 citability line (9.5/10, reading 46, band 40 to 51) and a canon sync (#162); delivery moves to 23, 26 and 22 of 30 days, the clearing dates are unchanged, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
+- fixed: audit findings `too_long` and `where_too_many`; four dated bullets of "Where it is right now" rolled below into their own days.
+
 ## 2026-12-31 (steward)
 
 - reconciled at `f1221ac`: `NOW.md` re-stamped. Product commits since `1fd6a90` are #158, #159, #160 and #161 (already recorded by the closeout folds) and the 2026-12-30 citability line (9.5/10).
@@ -11,10 +16,18 @@ describes current behaviour; NOW.md and the state doc do.
 
 ## 2026-12-30 (steward)
 
+- rolled from NOW.md: The alert email now checks whether the day's reading was published before it says what failed. A published reading gives a warning that names the reading; only a missing or unconfirmed reading is marked critical. The run is still recorded as failed. On the North Star: This does not move the citability streak. (2026-12-30)
+
+- rolled from NOW.md: The longer LinkedIn time limit merged on 30 December (#158). The free replay of new scoring rules for LinkedIn and Adzuna is done and written in docs/DATA_QUALITY_STRATEGY.md section 7. Scoring LinkedIn against its own past fails: a steady climb always scores about 66. A higher ceiling moves slowly, 81.3 to 83.5. Holding a missing Adzuna role at its last answer for up to seven days halves the index's average daily change, from 1.6 to 0.8 points, and leaves its level the same. No method or published number changed. On the North Star: The streak cannot start until the LinkedIn input can move, and a start after 17 January misses the 15 February deadline. (2026-12-30)
+
+- rolled from NOW.md: The "Daily ingest failed" emails of 28, 29 and 30 December came from our own 25 second limit on four paid LinkedIn searches that now take 10 to 24 seconds or longer; those of 24 and 25 December came from the same limit on Google Trends, already raised. The reading was still published each day. The LinkedIn limit is now 50 seconds, and the free check on a lost answer has 25 seconds in place of 10. Tested with stand-ins, not deployed, not yet seen against the real supplier. Finding, not fixed: Adzuna answered for all six roles on only 13 of the 66 days from 26 October to 30 December (HTTP 503 in the receipts since 22 December). The method averages the roles that answered, so the input's vote ran from 29 to 77.5. With each missing role held at its last value for up to 14 days it runs from 46 to 54. The largest effect on one day's index was 5 points (13 December), and the rounded index differs on 39 of 66 days. Changing this is a method change and needs Krish's ruling. On the North Star: This protects the delivery half of point 2; the streak still cannot start until the LinkedIn scale is changed. (2026-12-30)
+
 - reconciled at `1fd6a90`: `NOW.md` re-stamped. Product commits since `f8f447a` are #153 (already recorded by the closeout fold), two canon and harness syncs, and the 2026-12-28 and 2026-12-29 citability lines (9.5/10, readings 48); `serpapi_linkedin` moves to 21 of 30 days clearing 2027-01-05 and `trial_trends` to 21 of 30, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
 - fixed: audit finding `too_long`; two dated bullets of "Where it is right now" rolled below into their own days.
 
 ## 2026-12-28 (steward)
+
+- rolled from NOW.md: The code is written and tested with a made-up supplier. It is not deployed and has not met the real DataForSEO. When the answer to a paid request is lost, the functions now ask DataForSEO, for free, whether it received the request. If it did, the result is used and nothing is bought. If it provably did not, the missing part is bought once, at most once a day (Krish said yes to this on 28 December 2026). If the answer is unclear, nothing is bought and an alert is raised the same day. A day on which some searches of an input failed is now marked `partial_day` in its collection receipt. No reading, weight, score or past record changed. No migration is needed. (2026-12-28)
 
 - reconciled at `f8f447a`: `NOW.md` re-stamped. Product commits since `907a2dd` are #148 and #151 (already recorded by the closeout folds) and the 2026-12-27 citability line (9.5/10, reading 47, band 42 to 51); `serpapi_linkedin` moves to 21 of 30 days, the other delivery dates are unchanged, so the earliest streak start stays 2027-01-20. The five stale stamps in the digest were not re-read.
 - fixed: audit findings `too_long`, `recent_too_many` and `where_too_many`; four dated bullets (2026-12-24 and 2026-12-25) of "Where it is right now" and the 2026-12-09 and 2026-12-14 bullets rolled below into their own days.
