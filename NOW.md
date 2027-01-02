@@ -1,8 +1,8 @@
 ---
 repo: krishanraja/fractionl-pulse
 product: Pulse by Fractionl
-as_of: 2027-01-01
-head: 9a42dd6
+as_of: 2027-01-02
+head: f2062d0
 lifecycle: live
 production_url: https://pulse.fractionl.ai
 state_doc: docs/DOCUMENTATION_GOVERNANCE.md
@@ -31,7 +31,7 @@ Angles a writer can use (the registry anonymises this repo; say "a side build", 
 
 Objection it answers: "One person with AI can prototype, but cannot run a data product." Here is one that has collected daily since June 2026, with its audit trail in the open.
 
-## Where it is right now (as of 2027-01-01)
+## Where it is right now (as of 2027-01-02)
 
 <!-- north-star-state {"week_of": "2026-12-21", "week_target": 1, "current": 0, "current_as_of": "2026-12-21", "current_source": "docs/citability-log.jsonl", "urgency": 5, "urgency_reason": "0 with no movement for more than 14 days; the streak cannot start while serpapi_linkedin reads a constant 100"} --> **North Star number: U5, stalled.** Days in a row at 10/10 citability: 0 of 30, short by 30. The 16 December 2026 deadline was missed and the streak has not started. New ladder: 1 in the week of 11 January 2027, 30 by 15 February 2027. The latest daily score, 2026-12-31, is 9.5/10 (reading 46, band 40 to 51); nine of the ten points score 1 and point 2 (every input delivering and moving) holds the rest. Two things stop it. **Delivery:** `serpapi_linkedin` 23 of 30 days (clears 2027-01-05), `trial_wikipedia` 26 (2027-01-09), `trial_trends` 22 (2027-01-20). **Movement:** `serpapi_linkedin` has read exactly 100 for 28 days, so point 2 fails even once delivery clears. With no further miss and the movement fault fixed, the streak starts on 2027-01-20 at the earliest and reaches 30 days on 2027-02-18 (computed from the log).
 
